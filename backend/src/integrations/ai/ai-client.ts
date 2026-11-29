@@ -9,6 +9,7 @@ import {
   validateAiRespondResponse,
   type AiRespondRequest,
   type AiRespondResponse,
+  type AiResumeRequest,
 } from './ai-contract.js';
 
 export interface AiHealthResponse {
@@ -38,7 +39,7 @@ function resolveBoundedTimeoutMs(requestedTimeoutMs?: number): number {
 async function fetchAiJson(
   path: string,
   options: {
-    method: 'GET' | 'POST';
+    method: 'GET' | 'POST' | 'DELETE';
     token: string;
     requestId?: string;
     timeoutMs: number;
@@ -266,4 +267,64 @@ export async function requestAiRetrieve(input: AiRetrieveCallInput): Promise<Rec
   }
 
   return rawBody as Record<string, unknown>;
+}
+
+export async function requestAiResume(
+  input: Omit<AiResumeRequest, 'contractVersion' | 'deadlineAtMs' | 'requestId'> & { requestId?: string },
+  options: AiRespondCallOptions = {},
+): Promise<AiRespondResponse> {
+  const timeoutMs = resolveBoundedTimeoutMs(options.timeoutMs);
+  const requestId = normalizeRequestId(input.requestId);
+  const deadlineAtMs = Date.now() + timeoutMs;
+
+  const validatedRequest: AiResumeRequest = {
+    contractVersion: AI_CONTRACT_VERSION,
+    requestId,
+    deadlineAtMs,
+    scope: input.scope,
+    assistant: input.assistant,
+    threadId: input.threadId,
+    workflowRunId: input.workflowRunId,
+    interruptId: input.interruptId,
+    actionVersion: input.actionVersion,
+    decision: input.decision,
+    approvalId: input.approvalId,
+    bookingId: input.bookingId,
+    bookingStatus: input.bookingStatus,
+    reason: input.reason,
+  };
+
+  const token = createInternalServiceToken('ai:respond:resume', {
+    delegation: buildDelegationClaims(validatedRequest as unknown as AiRespondRequest),
+  });
+
+  const payload = await fetchAiJson('/api/v1/internal/respond/resume', {
+    method: 'POST',
+    token,
+    requestId,
+    timeoutMs,
+    body: JSON.stringify(validatedRequest),
+    extraHeaders: {
+      'x-request-deadline-ms': String(deadlineAtMs),
+    },
+  });
+
+  return validateAiRespondResponse(payload, requestId);
+}
+
+export async function deleteAiConversationCheckpoints(
+  businessId: string,
+  conversationId: string,
+  requestId?: string,
+): Promise<void> {
+  const token = createInternalServiceToken('ai:checkpoints:delete');
+  await fetchAiJson(
+    `/api/v1/internal/checkpoints/threads/${encodeURIComponent(businessId)}/${encodeURIComponent(conversationId)}`,
+    {
+      method: 'DELETE',
+      token,
+      ...(requestId ? { requestId } : {}),
+      timeoutMs: env.aiServiceTimeoutMs,
+    },
+  );
 }

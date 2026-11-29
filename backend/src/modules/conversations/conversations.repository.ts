@@ -24,6 +24,8 @@ interface ConversationRow {
   assistant_version_id: string;
   channel: ConversationChannel;
   status: ConversationStatus;
+  assigned_operator_user_id: string | null;
+  handoff_reason: string | null;
   created_by_user_id: string | null;
   idempotency_key: string | null;
   message_count: number;
@@ -48,7 +50,7 @@ interface ConversationMessageRow {
 
 const CONVERSATION_COLUMNS = `
   id, business_id, location_id, assistant_id, assistant_version_id,
-  channel, status, created_by_user_id, idempotency_key,
+  channel, status, assigned_operator_user_id, handoff_reason, created_by_user_id, idempotency_key,
   message_count, last_message_at, retain_until, created_at, updated_at
 `;
 
@@ -66,6 +68,8 @@ function mapConversationRow(row: ConversationRow): Conversation {
     assistantVersionId: row.assistant_version_id,
     channel: row.channel,
     status: row.status,
+    assignedOperatorUserId: row.assigned_operator_user_id,
+    handoffReason: row.handoff_reason,
     createdByUserId: row.created_by_user_id,
     messageCount: row.message_count,
     lastMessageAt: row.last_message_at,
@@ -540,6 +544,339 @@ export async function listMessagesForConversation(
   };
 }
 
+export async function cancelPendingApprovalsForConversation(
+  businessId: string,
+  conversationId: string,
+  actorUserId: string | null,
+  queryable?: Pick<PoolClient, 'query'>,
+): Promise<number> {
+  const q = queryable ?? postgresPool;
+  const cancelled = await q.query<{ id: string; target_resource_id: string }>(
+    `UPDATE approval_requests
+     SET status = 'cancelled'
+     WHERE business_id = $1
+       AND conversation_id = $2
+       AND status = 'pending'
+     RETURNING id, target_resource_id`,
+    [businessId, conversationId],
+  );
+  for (const row of cancelled.rows) {
+    await q.query(
+      `UPDATE booking_requests
+       SET status = 'cancelled'
+       WHERE business_id = $1 AND id = $2 AND status = 'pending_approval'`,
+      [businessId, row.target_resource_id],
+    );
+    await q.query(
+      `INSERT INTO approval_audit_events (
+         business_id, approval_id, event_type, actor_user_id, previous_status, new_status, metadata
+       ) VALUES ($1, $2, 'cancelled', $3, 'pending', 'cancelled', $4::jsonb)`,
+      [
+        businessId,
+        row.id,
+        actorUserId,
+        JSON.stringify({ conversationId, reason: 'conversation_closed_or_deleted' }),
+      ],
+    );
+  }
+  return cancelled.rows.length;
+}
+
+export interface ConversationHandoffRecord {
+  id: string;
+  businessId: string;
+  locationId: string | null;
+  conversationId: string;
+  requestedByActorType: 'staff' | 'visitor' | 'ai';
+  requestedByUserId: string | null;
+  assignedOperatorUserId: string | null;
+  status: 'pending' | 'accepted' | 'resolved' | 'cancelled';
+  reason: string;
+  acceptedAt: Date | null;
+  resolvedAt: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export async function createConversationHandoff(params: {
+  businessId: string;
+  locationId: string | null;
+  conversationId: string;
+  requestedByActorType: 'staff' | 'visitor' | 'ai';
+  requestedByUserId: string | null;
+  reason: string;
+}): Promise<{ handoff: ConversationHandoffRecord; created: boolean }> {
+  return runInTransaction(async (client) => {
+    const convRes = await client.query<{ id: string; status: ConversationStatus }>(
+      `SELECT id, status
+       FROM conversations
+       WHERE business_id = $1 AND id = $2 AND deleted_at IS NULL
+       FOR UPDATE`,
+      [params.businessId, params.conversationId],
+    );
+    const conv = convRes.rows[0];
+    if (!conv) {
+      throw new HttpError(404, 'CONVERSATION_NOT_FOUND', 'Conversation not found.');
+    }
+    if (conv.status === 'closed') {
+      throw new HttpError(409, 'CONVERSATION_CLOSED', 'Cannot hand off a closed conversation.');
+    }
+
+    const existing = await client.query<{
+      id: string;
+      business_id: string;
+      location_id: string | null;
+      conversation_id: string;
+      requested_by_actor_type: 'staff' | 'visitor' | 'ai';
+      requested_by_user_id: string | null;
+      assigned_operator_user_id: string | null;
+      status: 'pending' | 'accepted' | 'resolved' | 'cancelled';
+      reason: string;
+      accepted_at: Date | null;
+      resolved_at: Date | null;
+      created_at: Date;
+      updated_at: Date;
+    }>(
+      `SELECT id, business_id, location_id, conversation_id, requested_by_actor_type,
+              requested_by_user_id, assigned_operator_user_id, status, reason,
+              accepted_at, resolved_at, created_at, updated_at
+       FROM conversation_handoffs
+       WHERE business_id = $1 AND conversation_id = $2 AND status IN ('pending', 'accepted')
+       LIMIT 1`,
+      [params.businessId, params.conversationId],
+    );
+    if (existing.rows[0]) {
+      const r = existing.rows[0];
+      return {
+        handoff: {
+          id: r.id,
+          businessId: r.business_id,
+          locationId: r.location_id,
+          conversationId: r.conversation_id,
+          requestedByActorType: r.requested_by_actor_type,
+          requestedByUserId: r.requested_by_user_id,
+          assignedOperatorUserId: r.assigned_operator_user_id,
+          status: r.status,
+          reason: r.reason,
+          acceptedAt: r.accepted_at,
+          resolvedAt: r.resolved_at,
+          createdAt: r.created_at,
+          updatedAt: r.updated_at,
+        },
+        created: false,
+      };
+    }
+
+    const inserted = await client.query<typeof existing.rows[number]>(
+      `INSERT INTO conversation_handoffs (
+         business_id, location_id, conversation_id, requested_by_actor_type,
+         requested_by_user_id, status, reason
+       ) VALUES ($1, $2, $3, $4, $5, 'pending', $6)
+       RETURNING id, business_id, location_id, conversation_id, requested_by_actor_type,
+                 requested_by_user_id, assigned_operator_user_id, status, reason,
+                 accepted_at, resolved_at, created_at, updated_at`,
+      [
+        params.businessId,
+        params.locationId,
+        params.conversationId,
+        params.requestedByActorType,
+        params.requestedByUserId,
+        params.reason,
+      ],
+    );
+    await client.query(
+      `UPDATE conversations
+       SET status = 'pending_human', handoff_reason = $3
+       WHERE business_id = $1 AND id = $2`,
+      [params.businessId, params.conversationId, params.reason],
+    );
+    const r = inserted.rows[0]!;
+    return {
+      handoff: {
+        id: r.id,
+        businessId: r.business_id,
+        locationId: r.location_id,
+        conversationId: r.conversation_id,
+        requestedByActorType: r.requested_by_actor_type,
+        requestedByUserId: r.requested_by_user_id,
+        assignedOperatorUserId: r.assigned_operator_user_id,
+        status: r.status,
+        reason: r.reason,
+        acceptedAt: r.accepted_at,
+        resolvedAt: r.resolved_at,
+        createdAt: r.created_at,
+        updatedAt: r.updated_at,
+      },
+      created: true,
+    };
+  });
+}
+
+export async function acceptConversationHandoff(params: {
+  businessId: string;
+  conversationId: string;
+  operatorUserId: string;
+}): Promise<{ conversation: Conversation; handoff: ConversationHandoffRecord }> {
+  return runInTransaction(async (client) => {
+    const convRes = await client.query<ConversationRow>(
+      `SELECT ${CONVERSATION_COLUMNS}
+       FROM conversations
+       WHERE business_id = $1 AND id = $2 AND deleted_at IS NULL
+       FOR UPDATE`,
+      [params.businessId, params.conversationId],
+    );
+    const conv = convRes.rows[0];
+    if (!conv) {
+      throw new HttpError(404, 'CONVERSATION_NOT_FOUND', 'Conversation not found.');
+    }
+    if (conv.status === 'closed') {
+      throw new HttpError(409, 'CONVERSATION_CLOSED', 'Cannot accept handoff on a closed conversation.');
+    }
+
+    const handoffRes = await client.query<{
+      id: string;
+      business_id: string;
+      location_id: string | null;
+      conversation_id: string;
+      requested_by_actor_type: 'staff' | 'visitor' | 'ai';
+      requested_by_user_id: string | null;
+      assigned_operator_user_id: string | null;
+      status: 'pending' | 'accepted' | 'resolved' | 'cancelled';
+      reason: string;
+      accepted_at: Date | null;
+      resolved_at: Date | null;
+      created_at: Date;
+      updated_at: Date;
+    }>(
+      `SELECT id, business_id, location_id, conversation_id, requested_by_actor_type,
+              requested_by_user_id, assigned_operator_user_id, status, reason,
+              accepted_at, resolved_at, created_at, updated_at
+       FROM conversation_handoffs
+       WHERE business_id = $1 AND conversation_id = $2 AND status IN ('pending', 'accepted')
+       FOR UPDATE`,
+      [params.businessId, params.conversationId],
+    );
+    const handoff = handoffRes.rows[0];
+    if (!handoff) {
+      throw new HttpError(409, 'HANDOFF_NOT_PENDING', 'No pending handoff request for this conversation.');
+    }
+    if (handoff.status === 'accepted') {
+      throw new HttpError(
+        409,
+        'HANDOFF_ALREADY_ACCEPTED',
+        'Conversation handoff has already been accepted by an operator.',
+      );
+    }
+
+    const updatedHandoff = await client.query<typeof handoffRes.rows[number]>(
+      `UPDATE conversation_handoffs
+       SET status = 'accepted', assigned_operator_user_id = $3, accepted_at = CURRENT_TIMESTAMP
+       WHERE business_id = $1 AND id = $2
+       RETURNING id, business_id, location_id, conversation_id, requested_by_actor_type,
+                 requested_by_user_id, assigned_operator_user_id, status, reason,
+                 accepted_at, resolved_at, created_at, updated_at`,
+      [params.businessId, handoff.id, params.operatorUserId],
+    );
+    const updatedConv = await client.query<ConversationRow>(
+      `UPDATE conversations
+       SET status = 'human_active', assigned_operator_user_id = $3
+       WHERE business_id = $1 AND id = $2
+       RETURNING ${CONVERSATION_COLUMNS}`,
+      [params.businessId, params.conversationId, params.operatorUserId],
+    );
+
+    const r = updatedHandoff.rows[0]!;
+    return {
+      conversation: mapConversationRow(updatedConv.rows[0]!),
+      handoff: {
+        id: r.id,
+        businessId: r.business_id,
+        locationId: r.location_id,
+        conversationId: r.conversation_id,
+        requestedByActorType: r.requested_by_actor_type,
+        requestedByUserId: r.requested_by_user_id,
+        assignedOperatorUserId: r.assigned_operator_user_id,
+        status: r.status,
+        reason: r.reason,
+        acceptedAt: r.accepted_at,
+        resolvedAt: r.resolved_at,
+        createdAt: r.created_at,
+        updatedAt: r.updated_at,
+      },
+    };
+  });
+}
+
+export async function returnConversationToAi(params: {
+  businessId: string;
+  conversationId: string;
+  actorUserId: string;
+  actorRole: 'owner' | 'operator';
+}): Promise<Conversation> {
+  return runInTransaction(async (client) => {
+    const convRes = await client.query<ConversationRow & { assigned_operator_user_id: string | null }>(
+      `SELECT ${CONVERSATION_COLUMNS}, assigned_operator_user_id
+       FROM conversations
+       WHERE business_id = $1 AND id = $2 AND deleted_at IS NULL
+       FOR UPDATE`,
+      [params.businessId, params.conversationId],
+    );
+    const conv = convRes.rows[0];
+    if (!conv) {
+      throw new HttpError(404, 'CONVERSATION_NOT_FOUND', 'Conversation not found.');
+    }
+    if (conv.status === 'closed') {
+      throw new HttpError(409, 'CONVERSATION_CLOSED', 'Closed conversations cannot return to AI.');
+    }
+    if (
+      conv.status === 'human_active' &&
+      conv.assigned_operator_user_id &&
+      conv.assigned_operator_user_id !== params.actorUserId &&
+      params.actorRole !== 'owner'
+    ) {
+      throw new HttpError(
+        403,
+        'HANDOFF_OWNED_BY_OTHER_OPERATOR',
+        'Only the assigned operator or business owner can return this conversation to AI.',
+      );
+    }
+
+    await client.query(
+      `UPDATE conversation_handoffs
+       SET status = 'resolved', resolved_at = CURRENT_TIMESTAMP
+       WHERE business_id = $1 AND conversation_id = $2 AND status IN ('pending', 'accepted')`,
+      [params.businessId, params.conversationId],
+    );
+    const updatedConv = await client.query<ConversationRow>(
+      `UPDATE conversations
+       SET status = 'active', assigned_operator_user_id = NULL, handoff_reason = NULL
+       WHERE business_id = $1 AND id = $2
+       RETURNING ${CONVERSATION_COLUMNS}`,
+      [params.businessId, params.conversationId],
+    );
+    return mapConversationRow(updatedConv.rows[0]!);
+  });
+}
+
+export async function getConversationOwnershipForOperatorMessage(
+  businessId: string,
+  conversationId: string,
+): Promise<{ status: ConversationStatus; assignedOperatorUserId: string | null } | null> {
+  const res = await postgresPool.query<{
+    status: ConversationStatus;
+    assigned_operator_user_id: string | null;
+  }>(
+    `SELECT status, assigned_operator_user_id
+     FROM conversations
+     WHERE business_id = $1 AND id = $2 AND deleted_at IS NULL`,
+    [businessId, conversationId],
+  );
+  const row = res.rows[0];
+  return row
+    ? { status: row.status, assignedOperatorUserId: row.assigned_operator_user_id }
+    : null;
+}
+
 export async function softDeleteConversationForTenant(
   businessId: string,
   conversationId: string,
@@ -557,6 +894,188 @@ export async function softDeleteConversationForTenant(
 
   const row = result.rows[0];
   return row ? { id: row.id, deletedAt: row.deleted_at } : null;
+}
+
+export async function acquireConversationTurnLease(params: {
+  businessId: string;
+  conversationId: string;
+  requestId: string;
+  ttlMs: number;
+}): Promise<boolean> {
+  const result = await postgresPool.query<{ request_id: string }>(
+    `INSERT INTO conversation_turn_leases (conversation_id, business_id, request_id, expires_at)
+     VALUES ($1, $2, $3, CURRENT_TIMESTAMP + ($4::integer * INTERVAL '1 millisecond'))
+     ON CONFLICT (conversation_id) DO UPDATE
+       SET request_id = EXCLUDED.request_id,
+           acquired_at = CURRENT_TIMESTAMP,
+           expires_at = EXCLUDED.expires_at
+       WHERE conversation_turn_leases.expires_at <= CURRENT_TIMESTAMP
+     RETURNING request_id`,
+    [params.conversationId, params.businessId, params.requestId, params.ttlMs],
+  );
+  return result.rows[0]?.request_id === params.requestId;
+}
+
+export async function releaseConversationTurnLease(
+  businessId: string,
+  conversationId: string,
+  requestId: string,
+): Promise<boolean> {
+  const result = await postgresPool.query<{ request_id: string }>(
+    `DELETE FROM conversation_turn_leases
+     WHERE business_id = $1 AND conversation_id = $2 AND request_id = $3
+     RETURNING request_id`,
+    [businessId, conversationId, requestId],
+  );
+  return Boolean(result.rows[0]);
+}
+
+export async function renewConversationTurnLease(params: {
+  businessId: string;
+  conversationId: string;
+  requestId: string;
+  ttlMs: number;
+}): Promise<boolean> {
+  const result = await postgresPool.query<{ request_id: string }>(
+    `UPDATE conversation_turn_leases
+     SET expires_at = CURRENT_TIMESTAMP + ($4::integer * INTERVAL '1 millisecond')
+     WHERE business_id = $1
+       AND conversation_id = $2
+       AND request_id = $3
+       AND expires_at > CURRENT_TIMESTAMP
+     RETURNING request_id`,
+    [params.businessId, params.conversationId, params.requestId, params.ttlMs],
+  );
+  return result.rows[0]?.request_id === params.requestId;
+}
+
+export async function verifyConversationTurnLease(params: {
+  businessId: string;
+  conversationId: string;
+  requestId: string;
+}): Promise<boolean> {
+  const result = await postgresPool.query<{ active: boolean }>(
+    `SELECT EXISTS (
+       SELECT 1
+       FROM conversation_turn_leases
+       WHERE business_id = $1
+         AND conversation_id = $2
+         AND request_id = $3
+         AND expires_at > CURRENT_TIMESTAMP
+     ) AS active`,
+    [params.businessId, params.conversationId, params.requestId],
+  );
+  return result.rows[0]?.active === true;
+}
+
+export interface CheckpointCleanupJob {
+  id: string;
+  businessId: string;
+  conversationId: string;
+  threadId: string;
+  reason: 'soft_delete' | 'purge' | 'retention';
+  status: 'pending' | 'completed' | 'failed';
+  retryCount: number;
+  maxRetries: number;
+}
+
+export async function enqueueCheckpointCleanupJob(params: {
+  businessId: string;
+  conversationId: string;
+  reason: 'soft_delete' | 'purge' | 'retention';
+}): Promise<CheckpointCleanupJob> {
+  const threadId = `tenant:${params.businessId}:conv:${params.conversationId}`;
+  const result = await postgresPool.query<{
+    id: string;
+    business_id: string;
+    conversation_id: string;
+    thread_id: string;
+    reason: 'soft_delete' | 'purge' | 'retention';
+    status: 'pending' | 'completed' | 'failed';
+    retry_count: number;
+    max_retries: number;
+  }>(
+    `INSERT INTO checkpoint_cleanup_jobs (business_id, conversation_id, thread_id, reason)
+     VALUES ($1, $2, $3, $4)
+     RETURNING id, business_id, conversation_id, thread_id, reason, status, retry_count, max_retries`,
+    [params.businessId, params.conversationId, threadId, params.reason],
+  );
+  const row = result.rows[0];
+  if (!row) {
+    throw new HttpError(500, 'INTERNAL_ERROR', 'Failed to enqueue checkpoint cleanup job.');
+  }
+  return {
+    id: row.id,
+    businessId: row.business_id,
+    conversationId: row.conversation_id,
+    threadId: row.thread_id,
+    reason: row.reason,
+    status: row.status,
+    retryCount: row.retry_count,
+    maxRetries: row.max_retries,
+  };
+}
+
+export async function markCheckpointCleanupCompleted(jobId: string): Promise<void> {
+  await postgresPool.query(
+    `UPDATE checkpoint_cleanup_jobs
+     SET status = 'completed', completed_at = CURRENT_TIMESTAMP, last_error_code = NULL
+     WHERE id = $1`,
+    [jobId],
+  );
+}
+
+export async function markCheckpointCleanupFailed(
+  jobId: string,
+  errorCode: string,
+): Promise<void> {
+  await postgresPool.query(
+    `UPDATE checkpoint_cleanup_jobs
+     SET
+       retry_count = retry_count + 1,
+       status = CASE WHEN retry_count + 1 >= max_retries THEN 'failed' ELSE 'pending' END,
+       next_retry_at = CURRENT_TIMESTAMP + make_interval(secs => LEAST(60, (1 << LEAST(retry_count, 5)))),
+       last_error_code = $2
+     WHERE id = $1`,
+    [jobId, errorCode.slice(0, 64)],
+  );
+}
+
+export async function processPendingCheckpointCleanupJobs(
+  deleteFn: (businessId: string, conversationId: string) => Promise<void>,
+  limit = 10,
+): Promise<{ processed: number; completed: number; failed: number }> {
+  const claimed = await runInTransaction(async (client) => {
+    const res = await client.query<{
+      id: string;
+      business_id: string;
+      conversation_id: string;
+    }>(
+      `SELECT id, business_id, conversation_id
+       FROM checkpoint_cleanup_jobs
+       WHERE status = 'pending' AND next_retry_at <= CURRENT_TIMESTAMP
+       ORDER BY created_at ASC
+       LIMIT $1
+       FOR UPDATE SKIP LOCKED`,
+      [limit],
+    );
+    return res.rows;
+  });
+
+  let completed = 0;
+  let failed = 0;
+  for (const job of claimed) {
+    try {
+      await deleteFn(job.business_id, job.conversation_id);
+      await markCheckpointCleanupCompleted(job.id);
+      completed += 1;
+    } catch (error) {
+      const code = error instanceof HttpError ? error.code : 'CHECKPOINT_CLEANUP_FAILED';
+      await markCheckpointCleanupFailed(job.id, code);
+      failed += 1;
+    }
+  }
+  return { processed: claimed.length, completed, failed };
 }
 
 export async function purgeConversationForTenant(
@@ -670,6 +1189,7 @@ export async function persistConversationTurn(params: {
   assistantContent: string;
   assistantMetadata: MessageMetadata;
   idempotencyKey: string | null;
+  allowPendingHuman?: boolean;
 }): Promise<{
   userMessage: ConversationMessage;
   assistantMessage: ConversationMessage;
@@ -702,7 +1222,10 @@ export async function persistConversationTurn(params: {
         );
       }
 
-      if (conv.status !== 'active') {
+      const allowedStatuses: ConversationStatus[] = params.allowPendingHuman
+        ? ['active', 'pending_human']
+        : ['active'];
+      if (!allowedStatuses.includes(conv.status)) {
         throw new HttpError(
           409,
           'CONVERSATION_NOT_ACTIVE',

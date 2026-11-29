@@ -62,6 +62,7 @@ function serializeSlot(s: AppointmentSlot) {
     startsAt: s.startsAt.toISOString(),
     endsAt: s.endsAt.toISOString(),
     capacity: s.capacity,
+    confirmedCount: s.confirmedCount,
     status: s.status,
     createdAt: s.createdAt.toISOString(),
     updatedAt: s.updatedAt.toISOString(),

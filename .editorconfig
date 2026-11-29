@@ -1,0 +1,5 @@
+# Protect applied SQL migrations from automatic newline/whitespace rewrites.
+[backend/database/migrations/*.sql]
+insert_final_newline = unset
+trim_trailing_whitespace = unset
+

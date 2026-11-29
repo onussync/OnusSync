@@ -91,9 +91,9 @@ Function calling proposes an operation; business execution remains deterministic
 
 | Step | Deliverable | Dependency | Verification / exit condition |
 | --- | --- | --- | --- |
-| 08.01 | One bounded intent/retrieve/tool-proposal LangGraph workflow with explicit state and decision summaries (`FR-12`) | 07.04 | Branch tests; max steps/time/tool calls and deterministic fallback verified |
-| 08.02 | Tenant/conversation-scoped checkpoints and bounded short-term message memory | 08.01 | Restart/resume and ownership checks; context limits and deletion verified; no hidden reasoning persisted |
-| 08.03 | Durable approvals, authorized resume API, human handoff state transitions, operator reply API, explicit return-to-AI API, and transactional final booking (`FR-10`, `FR-13`) | 08.02 | Expiry, argument mutation, replay, duplicate resume, concurrent-slot conflict, and AI-paused-during-human-ownership tests |
+| 08.01 | One bounded intent/retrieve/tool-proposal LangGraph workflow with explicit state and decision summaries (`FR-12`) | 07.04 | **Verified** in [PROGRESS.md](PROGRESS.md) (branch tests, max steps/time/tool calls, and deterministic fallback verified) |
+| 08.02 | Tenant/conversation-scoped checkpoints and bounded short-term message memory | 08.01 | **Verified** in [PROGRESS.md](PROGRESS.md) (PostgreSQL `langgraph_checkpoints` schema, least-privilege role, restart/resume, turn leases, cleanup retries, and grounding fix verified) |
+| 08.03 | Durable approvals, authorized resume API, human handoff state transitions, operator reply API, explicit return-to-AI API, and transactional final booking (`FR-10`, `FR-13`) | 08.02 | **Verified** in [PROGRESS.md](PROGRESS.md) (backend + Phase 08 dashboard UI for approvals, capacity/cancellation, and handoffs verified locally) |
 
 Long-term cross-session preferences and multi-agent teams remain optional in Phase 15. Planning/decision-making means observable bounded choices, not unbounded autonomous execution.
 

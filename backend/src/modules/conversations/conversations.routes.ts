@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { requireTenantMembership } from '../../middlewares/tenant.js';
 import {
+  handleAcceptConversationHandoff,
   handleCreateConversation,
   handleCreateConversationTurn,
   handleDeleteConversation,
@@ -8,7 +9,9 @@ import {
   handleListConversationMessages,
   handleListConversations,
   handlePostConversationMessage,
+  handlePostOperatorMessage,
   handlePurgeConversation,
+  handleReturnConversationToAi,
   handleUpdateConversationStatus,
 } from './conversations.controller.js';
 
@@ -58,5 +61,20 @@ conversationsRouter.post(
   '/:conversationId/turns',
   requireTenantMembership(['owner', 'operator']),
   handleCreateConversationTurn,
+);
+conversationsRouter.post(
+  '/:conversationId/handoff/accept',
+  requireTenantMembership(['owner', 'operator']),
+  handleAcceptConversationHandoff,
+);
+conversationsRouter.post(
+  '/:conversationId/operator-messages',
+  requireTenantMembership(['owner', 'operator']),
+  handlePostOperatorMessage,
+);
+conversationsRouter.post(
+  '/:conversationId/handoff/return-to-ai',
+  requireTenantMembership(['owner', 'operator']),
+  handleReturnConversationToAi,
 );
 

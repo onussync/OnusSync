@@ -11,6 +11,7 @@ export const ROUTES = {
   assistants: '/assistants',
   knowledge: '/knowledge',
   operations: '/operations',
+  approvals: '/approvals',
   conversations: '/conversations',
   diagnostics: '/diagnostics',
 } as const;
@@ -80,6 +81,14 @@ export const DASHBOARD_NAV_ITEMS: readonly NavItemConfig[] = [
     label: 'Leads & Bookings',
     description: 'Consented lead capture, fixed appointment slots, and pending booking requests.',
     icon: 'clock',
+    implemented: true,
+    section: 'workspace',
+  },
+  {
+    path: ROUTES.approvals,
+    label: 'Approvals',
+    description: 'Staff booking approvals, audit history, and suspended AI workflow resumption.',
+    icon: 'check',
     implemented: true,
     section: 'workspace',
   },

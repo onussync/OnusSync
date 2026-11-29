@@ -17,6 +17,7 @@ from app.core.exceptions import (
 from app.core.logging import configure_logging
 from app.integrations.gemini_client import GeminiAdapter
 from app.integrations.gemini_embeddings import EmbeddingAdapter
+from app.integrations.langgraph_checkpointer import LangGraphCheckpointerManager
 from app.middleware.body_limit import MaxBodySizeMiddleware
 from app.middleware.request_id import RequestIdMiddleware
 from app.modules.ingestion.indexer import build_embedding_adapter
@@ -26,12 +27,36 @@ logger = logging.getLogger(__name__)
 
 @asynccontextmanager
 async def lifespan(application: FastAPI) -> AsyncIterator[None]:
-    """Manage startup and shutdown; close the async Gemini client cleanly."""
-    configure_logging(application.state.settings.log_level)
+    """Manage startup and shutdown; initialize checkpointer and close clients cleanly."""
+    app_settings: Settings = application.state.settings
+    configure_logging(app_settings.log_level)
     logger.info("Starting %s", application.title)
+    checkpointer_manager: LangGraphCheckpointerManager | None = None
+    if app_settings.checkpoint_enabled:
+        if app_settings.checkpoint_database_url is None:
+            raise ValueError(
+                "AI_CHECKPOINT_DATABASE_URL is required when AI_CHECKPOINT_ENABLED is true."
+            )
+        checkpointer_manager = LangGraphCheckpointerManager(
+            database_url=app_settings.checkpoint_database_url.get_secret_value(),
+            schema=app_settings.checkpoint_schema,
+            min_size=app_settings.checkpoint_pool_min_size,
+            max_size=app_settings.checkpoint_pool_max_size,
+            connect_timeout_ms=app_settings.checkpoint_connect_timeout_ms,
+        )
+        await checkpointer_manager.initialize()
+        application.state.checkpointer_manager = checkpointer_manager
     try:
         yield
     finally:
+        if checkpointer_manager is not None:
+            try:
+                await checkpointer_manager.close()
+            except Exception as exc:
+                logger.warning(
+                    "Failed to close LangGraph checkpointer pool: %s", type(exc).__name__
+                )
+        application.state.checkpointer_manager = None
         adapter: GeminiAdapter | None = getattr(
             application.state, "gemini_adapter", None
         )
@@ -71,6 +96,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         else None
     )
     application.state.embedding_adapter = build_embedding_adapter(application_settings)
+    application.state.checkpointer_manager = None
     application.add_exception_handler(
         RequestValidationError, validation_exception_handler
     )

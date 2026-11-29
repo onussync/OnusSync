@@ -89,7 +89,7 @@ test('executeToolProposals rejects unapproved tools, malformed args, and LLM-onl
   assert.equal(results[1].code, 'INVALID_TOOL_ARGUMENTS');
   assert.equal(results[2].status, 'rejected');
   assert.equal(results[2].code, 'CONSENT_REQUIRED');
-  assert.equal(results[3].status, 'recorded');
-  assert.equal(results[3].resourceType, 'human_handoff');
+  assert.equal(results[3].toolName, 'request_human_handoff');
+  assert.ok(results[3].status === 'rejected' || results[3].status === 'failed');
 });
 

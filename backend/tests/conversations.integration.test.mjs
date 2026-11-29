@@ -63,6 +63,11 @@ test('live conversation & message persistence, ordering, pagination, idempotency
       const parsed = raw ? JSON.parse(raw) : null;
       aiRequests.push({ path: req.url, requestId: req.headers['x-request-id'], body: parsed });
 
+      if (req.method === 'DELETE' && req.url?.startsWith('/api/v1/internal/checkpoints/threads/')) {
+        res.writeHead(200, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({ deleted: true, threadId: 'mock-thread' }));
+        return;
+      }
       if (aiReplyBehavior.mode === 'fail-503') {
         res.writeHead(503, { 'content-type': 'application/json' });
         res.end(JSON.stringify({ detail: 'AI unavailable' }));

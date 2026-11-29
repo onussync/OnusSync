@@ -1,0 +1,118 @@
+.approvals-page {
+  display: grid;
+  gap: 1.25rem;
+}
+
+.approvals-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.9rem;
+  align-items: flex-end;
+}
+
+.approvals-filters > * {
+  min-width: 12rem;
+  flex: 1 1 12rem;
+}
+
+.approvals-workspace {
+  display: grid;
+  grid-template-columns: minmax(18rem, 24rem) minmax(0, 1fr);
+  gap: 1.25rem;
+  align-items: start;
+}
+
+.approvals-list {
+  display: grid;
+  gap: 0.65rem;
+}
+
+.approval-list-item {
+  width: 100%;
+  text-align: left;
+  padding: 0.85rem 0.95rem;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  display: grid;
+  gap: 0.35rem;
+  cursor: pointer;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.approval-list-item:hover {
+  border-color: var(--border-strong);
+}
+
+.approval-list-item[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--bg-elevated);
+}
+
+.approval-list-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.approval-meta-line {
+  font-size: 0.84rem;
+  color: var(--text-secondary);
+}
+
+.approval-detail-grid {
+  display: grid;
+  gap: 1rem;
+}
+
+.approval-kv-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: 0.75rem 1rem;
+  margin: 0;
+}
+
+.approval-kv-grid dt {
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-secondary);
+}
+
+.approval-kv-grid dd {
+  margin: 0.2rem 0 0;
+  font-size: 0.94rem;
+  word-break: break-word;
+}
+
+.approval-actions-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  align-items: center;
+}
+
+.approval-audit-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 0.6rem;
+}
+
+.approval-audit-item {
+  padding: 0.7rem 0.85rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  display: grid;
+  gap: 0.2rem;
+}
+
+@media (max-width: 900px) {
+  .approvals-workspace {
+    grid-template-columns: 1fr;
+  }
+}
+

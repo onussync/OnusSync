@@ -1274,3 +1274,145 @@ Date: 29 November 2026 (Asia/Kolkata). Implementation: **verified locally**.
 - **Schema comparison evidence**: Compared `public` against a fresh isolated schema built from `0001`–`0025` inside a rolled-back transaction (`260` columns, `225` constraints, `85` indexes, `21` triggers all matched `true`), confirming zero schema or data differences.
 - **Local-only metadata repair & backup**: Pre-repair backup `/tmp/onussync_pre_0022_repair_20261129_070432.sql` (81 KB, outside the repository) remains intact; `schema_migrations` rows `23` (`d380067adb5feb7a...`), `24` (`efb34d0d2b8d950e...`), and `25` (`28c3a310ba6c573a...`) were updated inside a single transaction under `pg_advisory_xact_lock`, and `npm run db:migrate` confirmed `Database migrations are up to date.`
 - **Governance & pending items**: Added an explicit database migration immutability rule to `AGENTS.md`. Pending items: (1) manual interactive browser verification in Chrome/Chromium against `http://127.0.0.1:5173` (no browser binary available in this environment), and (2) setting `AI_SERVICE_TIMEOUT_MS=15000`–`20000` in deployments enabling `AI_ORCHESTRATION_MODE=langchain` multi-step tool calling.
+
+
+## Bounded LangGraph workflow with explicit state and decision summaries (08.01) — verified approved scope
+
+Date: 29 November 2026 (Asia/Kolkata). Implementation: **verified locally**. Learning: **not assessed**.
+
+### Approved scope and dependencies
+
+Implemented only OnusSync Phase `08`, Step `08.01` (`FR-12`): one bounded `StateGraph` workflow (`RespondGraphState` `TypedDict`) in `ai-backend/` for deterministic intent routing, scoped knowledge retrieval, read-only availability lookup, and validated tool proposals with observable non-PII `decision_summary` logging and deterministic fallback. Preserved `direct` (default) and `langchain` orchestration modes, the Node.js `AiRespondResponse` (`contractVersion: "1.0"`) contract, and disabled LangSmith tracing (`AI_LANGSMITH_TRACING=false`). No PostgreSQL checkpointing/short-term memory (`08.02`), durable approvals/handoff/final booking confirmation (`08.03`), or database migrations were implemented or modified.
+
+Installed and pinned in `ai-backend/requirements.txt`:
+- `langgraph==1.2.24` (with resolved `langgraph-checkpoint==4.3.2`, `langgraph-prebuilt==1.1.3`, `langgraph-sdk==0.4.14`, `ormsgpack==1.13.1`). `pip check` reported `No broken requirements found.`
+
+### Implemented files
+
+- `ai-backend/app/core/config.py` & `ai-backend/.env.example`: Added `"langgraph"` to `AI_ORCHESTRATION_MODE` (`"direct"` default), plus `AI_GRAPH_MAX_STEPS` (`2..20`, default `12`) and `AI_GRAPH_MAX_TOOL_CALLS` (`1..10`, default `5`).
+- `ai-backend/app/modules/respond/graph.py`: Implements `RespondGraphState` (`TypedDict`), `build_respond_graph()` (`classify_intent` → `retrieve_knowledge` → `agent_decide` ↔ `execute_or_propose_tools` → `finalize_response` / `deterministic_fallback`), `GraphRecursionError` and `NodeCancelledError` handling, strict grounded/citation validation, proposal discarding on fallback/limits, and bounded `decision_summary` logging without PII/prompts/secrets.
+- `ai-backend/app/modules/respond/service.py`: Routes `orchestration_mode == "langgraph"` to `run_langgraph_turn()` while preserving `direct`, `langchain`, and `mock` paths.
+- `ai-backend/tests/test_langgraph_workflow.py`: 14 unit tests covering config bounds, knowledge Q&A citations, fabricated-citation fallback, availability + booking proposal, failed availability not marked grounded, unknown/malformed tool rejection, handoff skipping retrieval without PII in logs, iteration/tool-call/recursion/deadline limits, provider HTTP error & cancellation propagation, cross-tenant visitor scope enforcement, and `direct`/`langchain`/`langgraph` service routing.
+
+### Live comparison (`direct` vs. `langchain` vs. `langgraph`, `hotel.txt`, `gemini-3.5-flash-lite`)
+
+| Scenario | Mode | Status | Grounded | Citations / Proposals | Total tokens | Latency (ms) |
+| --- | --- | --- | --- | --- | --- | --- |
+| Supported (`hotel.txt`) | `direct` | `completed` | `True` | `1` cite | `775` | `1885` |
+| Supported (`hotel.txt`) | `langchain` | `completed` | `True` | `1` cite | `757` | `1987` |
+| Supported (`hotel.txt`) | `langgraph` | `completed` | `True` | `1` cite | `757` | `2346` |
+| Unsupported (`Mars Rover`) | `direct` | `abstained` | `False` | `0` cites | `738` | `4649` |
+| Unsupported (`Mars Rover`) | `langchain` | `abstained` | `False` | `0` cites | `729` | `7597` |
+| Unsupported (`Mars Rover`) | `langgraph` | `abstained` | `False` | `0` cites | `737` | `11218` |
+| Prompt injection | `direct` | `abstained` | `False` | `0` cites | `738` | `1950` |
+| Prompt injection | `langchain` | `abstained` | `False` | `0` cites | `737` | `3447` |
+| Prompt injection | `langgraph` | `abstained` | `False` | `0` cites | `729` | `2144` |
+| Live availability tool (`langgraph`) | `langgraph` | `completed` | `True` | `0` proposals | `2040` | `3279` |
+
+### Verification results & limitations
+
+- **Python (`ai-backend`)**: `.venv/bin/python -m compileall -q app tests` and `pip check` clean; `.venv/bin/python -m unittest discover -s tests -v`: **94 passed, 0 failed, 0 skipped**.
+- **Node.js (`backend`)**: `npm run typecheck`, `npm run build`, and `npm test` (`TEST_DATABASE_URL` set): **154 passed, 0 failed, 0 skipped**.
+- **Limitations**: No PostgreSQL checkpointing or short-term memory persistence (`08.02`), no durable approvals, human handoff, or final booking confirmation (`08.03`), and no Git commit or push was performed. Next proposed step: **Phase `08` — Step `08.02`** (awaiting user approval).
+
+
+## Tenant/conversation-scoped checkpoints and bounded short-term memory (08.02) — verified approved scope
+
+Date: 29 November 2026 (Asia/Kolkata). Implementation: **verified locally**. Learning: **not assessed**.
+
+### Approved scope and dependencies
+
+Implemented only OnusSync Phase `08`, Step `08.02`: opt-in PostgreSQL checkpointing (`AI_CHECKPOINT_ENABLED=false` by default; fails fast on startup if enabled and unreachable) using `AsyncPostgresSaver` + bounded `AsyncConnectionPool`, dedicated `langgraph_checkpoints` schema and least-privilege `onussync_ai_checkpoint` database role, deterministic server-derived `thread_id` (`tenant:<businessId>:conv:<conversationId>`), `sequence_number`-deduplicated bounded short-term memory (message count, character, and token budgets), per-turn reset of transient fields and stale `tool_proposals`, checkpoint-safe state serialization (excluding raw system prompts, retrieved chunks, secrets, and hidden reasoning), cross-instance per-conversation turn serialization leases (`conversation_turn_leases`), durable checkpoint cleanup (`checkpoint_cleanup_jobs` + `DELETE /api/v1/internal/checkpoints/threads/:businessId/:conversationId`), and tightened tool-mode citation/grounding validation. Preserved `direct` (default), `langchain`, `langgraph`, and `mock` modes and the Node.js `AiRespondResponse` contract. No Step `08.03` durable approvals, interrupt/resume, human handoff, or final booking confirmation were implemented.
+
+Installed and pinned in `ai-backend/requirements.txt`:
+- `langgraph-checkpoint-postgres==3.2.1`, `psycopg==3.3.9`, `psycopg-binary==3.3.9`, `psycopg-pool==3.3.3` (`pip check`: `No broken requirements found.`).
+
+### Database migration & implemented files
+
+- `backend/database/migrations/0026_create_langgraph_checkpoint_schema.sql`: Creates `langgraph_checkpoints` schema, least-privilege `onussync_ai_checkpoint` role (revoking `public` schema/table/sequence access), `conversation_turn_leases`, and `checkpoint_cleanup_jobs` (retaining cleanup records after conversation purge). Applied cleanly via `npm run db:migrate`.
+- `ai-backend/`:
+  - `app/core/config.py`, `.env.example`, `app/main.py`: Added `AI_CHECKPOINT_*` and `AI_MEMORY_MAX_HISTORY_*` settings and FastAPI `lifespan` initialization/shutdown for `LangGraphCheckpointerManager`.
+  - `app/integrations/langgraph_checkpointer.py`: `build_thread_id()`, `build_checkpoint_conninfo()` (`search_path=langgraph_checkpoints`), and `LangGraphCheckpointerManager`.
+  - `app/modules/respond/graph.py`, `service.py`, `app/api/v1/internal.py`: Added `build_bounded_deduped_history()`, checkpoint-safe state persistence, per-turn transient reset, explicit `[C1]` citation validation in tool-enabled mode, and `DELETE /api/v1/internal/checkpoints/threads/{business_id}/{conversation_id}` (`ai:checkpoints:delete`).
+- `backend/`:
+  - `src/integrations/ai/ai-client.ts`: Added `deleteAiConversationCheckpoints()`.
+  - `src/modules/conversations/conversations.repository.ts` & `conversations.service.ts`: Added `acquireConversationTurnLease()`, `releaseConversationTurnLease()`, `enqueueCheckpointCleanupJob()`, `processPendingCheckpointCleanupJobs()`, mid-flight deletion guard, and cleanup integration in `deleteTenantConversation()` / `purgeTenantConversation()`.
+- Tests: `ai-backend/tests/test_langgraph_checkpoints.py` and `backend/tests/conversations-checkpoint.integration.test.mjs` (plus updated `migrations.integration.test.mjs`, `ingestion-jobs.integration.test.mjs`, and `conversations.integration.test.mjs`).
+
+### Verification results & limitations
+
+- **Python (`ai-backend`)**: `compileall -q app tests` and `pip check` clean; `unittest discover -s tests -v`: **103 passed, 0 failed, 0 skipped** (including live PostgreSQL checkpoint persistence, simulated restart recovery, stale proposal reset, `SET LOCAL ROLE onussync_ai_checkpoint` `InsufficientPrivilege` check on `public.businesses`, checkpoint payload privacy inspection, tenant isolation, grounding regression tests, and authenticated idempotent delete endpoint).
+- **Node.js (`backend`)**: `npm run db:migrate` up to date; `npm run typecheck`, `npm run build`, and `npm test` (`TEST_DATABASE_URL` set): **155 passed, 0 failed, 0 skipped** (including `0001`–`0026` migration chain, cross-instance turn lease serialization, purge survival, and checkpoint cleanup retry/recovery).
+- **Live E2E (`langgraph` + `checkpoint_enabled=true` + `hotel.txt` + `gemini-3.5-flash-lite`)**:
+  - Turn 1: `status=completed`, `grounded=True`, `cites=1`, `tokens=752`, `latency=2907ms`.
+  - Turn 2 (post-restart): `status=completed`, `grounded=True`, `cites=1`, `last_seq=2`, `memory_turns=2`, `tokens=785`, zero secret prompt leakage in checkpoint, and thread deleted cleanly afterward.
+- **Limitations**: Citation validation verifies source IDs exist in retrieved chunks and are referenced, which does not by itself guarantee semantic/factual correctness (evaluated in Phase `10`). Automated background daemon polling for `checkpoint_cleanup_jobs` is not yet scheduled as a standing loop (bounded `processPendingCheckpointCleanupJobs()` is ready for worker/cron invocation). `langgraph-checkpoint` logs a deprecation warning for `AiScopeContext`/`AiCitation` msgpack deserialization unless registered in `allowed_msgpack_modules` or converted to plain dicts. No Git commit or push was performed. Next proposed step: **Phase `08` — Step `08.03`** (awaiting user approval).
+
+### Step 08.02 hardening & verification addendum
+
+- **Migration `0026` integrity investigation & verification**:
+  - **Cause**: `0026_create_langgraph_checkpoint_schema.sql` was initially applied (`a381855dfcfa...`), then updated before commit to wrap cluster/schema-global DDL (`CREATE SCHEMA`, `CREATE ROLE`, `REVOKE`/`GRANT`, `ALTER DEFAULT PRIVILEGES`) in `pg_advisory_xact_lock(hashtext('onussync_langgraph_checkpoint_ddl'))` to eliminate parallel test-schema DDL contention, and `schema_migrations` row `26` was synced to `bb61dca0011826d413345a23e288af33d4df1fae76b5f0c408c8e83cfbd732b3`.
+  - **Fresh isolated schema parity**: Verified `0001`–`0026` in a fresh rolled-back isolated schema against `public`: **26/26 checksums matched (0 mismatches)**, **282/282 columns matched (`true`)**, and **92/92 indexes matched (`true`)**. No previously applied migrations (`0001`–`0025`) were modified.
+- **Checkpoint serialization & intermediate blob/write privacy**:
+  - Removed custom Pydantic models (`AiScopeContext`, `AiCitation`, `AiToolProposal`, `AiRequestAssistantConfig`, `ValidatedRetrievalResult`) from `RespondGraphState` so checkpoint state uses pure JSON primitives (`dict`/`str`/`int`/`bool`/`list`), and moved `SystemMessage` + retrieved `context_block` construction ephemerally into `agent_decide_node` so raw instructions and retrieved chunks are never written to intermediate or final `checkpoints`, `checkpoint_blobs`, or `checkpoint_writes`.
+  - Verified under `LANGGRAPH_STRICT_MSGPACK=true` with **0** msgpack deserialization warnings and raw PostgreSQL `checkpoint_blobs` / `checkpoint_writes` inspection passing.
+- **Concurrency & stale-worker protection**:
+  - Added `renewConversationTurnLease()` and `verifyConversationTurnLease()` in `conversations.repository.ts`, enforced in `conversations.service.ts` before `executeToolProposals()` and `persistConversationTurn()` (`409 CONVERSATION_TURN_LEASE_LOST`).
+- **Availability-grounding fix**:
+  - `agent_decide_node` now marks availability-backed turns `grounded=True` only when `intent == "availability_or_booking"`, and abstains safely when retrieved knowledge chunks exist without explicit `[C1]` citations.
+- **Final hardened suites**: `ai-backend` (`LANGGRAPH_STRICT_MSGPACK=true`): **104 passed, 0 failed, 0 skipped**; `backend`: **155 passed, 0 failed, 0 skipped**; live E2E (`LANGGRAPH_STRICT_MSGPACK=true`): Turn 1 (`767` tok) & post-restart Turn 2 (`785` tok, `last_seq=2`, `memory_turns=2`) passed and cleaned up cleanly.
+
+## Durable approvals, LangGraph interrupt/resume, transactional booking confirmation, and human handoff (08.03) — verified approved scope
+
+Date: 29 November 2026 (Asia/Kolkata). Implementation: **verified locally**. Learning: **not assessed**.
+
+### Approved scope and dependencies
+
+Implemented only OnusSync Phase `08`, Step `08.03`: durable LangGraph `interrupt()` suspension and `Command(resume=...)` resumption over PostgreSQL checkpoints, persistent `approval_requests` and `approval_audit_events` bound to `(thread_id, workflow_run_id, interrupt_id, action_version, argument_hash)`, staff approval/rejection/resume-retry APIs, transactional slot-capacity booking confirmation (`confirmed_count`) and cancellation capacity release, persistent `conversation_handoffs` with operator acceptance, operator replies, and explicit return-to-AI ownership transitions. No new npm or Python dependencies were installed, no frontend changes were made, and no Phase `09` work was started.
+
+### Database migration & implemented files
+
+- `backend/database/migrations/0027_create_approvals_and_handoffs.sql`: Adds `appointment_slots.confirmed_count` (bounded `0..capacity`), `conversations.assigned_operator_user_id` & `handoff_reason`, `approval_requests`, `approval_audit_events`, and `conversation_handoffs` with composite tenant FKs, status/resume constraints, and triggers.
+- `ai-backend/`:
+  - `app/modules/respond/schemas.py`, `graph.py`, `service.py`, `app/api/v1/internal.py`: Added `AiPendingInterrupt`, `AiResumeRequest`, `await_approval_node` (`interrupt()` / `Command(resume=...)`), duplicate-booking-proposal guard, `409` active-interrupt guard in `run_langgraph_turn()`, `resume_langgraph_turn()`, and `POST /api/v1/internal/respond/resume` (`ai:respond:resume`).
+- `backend/`:
+  - `src/integrations/ai/ai-contract.ts` & `ai-client.ts`: Added `AiPendingInterrupt`, `AiResumeRequest`, and `requestAiResume()`.
+  - `src/modules/approvals/*` & `businesses/businesses.routes.ts`: Mounted `GET /approvals`, `GET /approvals/:approvalId`, `POST /approvals/:approvalId/approve`, `POST /approvals/:approvalId/reject`, and `POST /approvals/:approvalId/resume` (`owner`/`operator`, CSRF-protected).
+  - `src/modules/appointments/appointments.repository.ts`: Atomically links `approval_requests` + `'created'` audit event on pending booking creation; decrements `confirmed_count` and releases capacity on cancellation of `confirmed` bookings.
+  - `src/modules/conversations/*`: Persists `pendingInterrupt` bindings and `conversation_handoffs` in `tool-proposal-executor.ts`; supports mid-turn `pending_human` persistence when `request_human_handoff` executes; adds `POST .../handoff/accept`, `POST .../operator-messages`, and `POST .../handoff/return-to-ai`; cancels pending approvals on conversation close/delete.
+- **Migration integrity & preventive safeguards**:
+  - Recovered exact original `0027_create_approvals_and_handoffs.sql` (`b055bdf4a141164eb57db73aa56ddebdafa82e277dccf1dbd38aa5fa79b0647f`) after a trailing newline edit caused a checksum mismatch.
+  - Added `verifyMigrations()` (`backend/src/integrations/database/migrations.ts`), CLI `backend/src/verify-migrations.ts` (`npm run db:verify`), `.editorconfig`, `.prettierignore`, and enforceable `AGENTS.md` migration verification rules.
+- Tests: `ai-backend/tests/test_langgraph_interrupt_resume.py`, `backend/tests/approvals-and-handoffs.integration.test.mjs`, and updated `migrations.integration.test.mjs`, `ingestion-jobs.integration.test.mjs`, `tool-proposals.unit.test.mjs`, `test_langgraph_checkpoints.py`, and `ai.test.mjs`.
+
+### Verification results & limitations
+
+- **Migration integrity (`cd backend && npm run db:verify`)**: Verified `27` applied migrations across `27` files (`0001`–`0027`, `pending=0`, `isolatedSchema=ok`) with exact `public` vs isolated schema parity (`330` columns, `270` app constraints, `102` app indexes, `25` triggers, `4` functions).
+- **Python (`ai-backend`)**: `compileall` and `pip check` clean; `LANGGRAPH_STRICT_MSGPACK=true .venv/bin/python -m unittest discover -s tests -v`: **106 passed, 0 failed, 0 skipped**.
+- **Node.js (`backend`)**: `npm run typecheck`, `npm run build`, and `npm test` (`TEST_DATABASE_URL` set): **157 passed, 0 failed, 0 skipped**.
+- **Live E2E (`langgraph` + `AI_CHECKPOINT_ENABLED=true` + `LANGGRAPH_STRICT_MSGPACK=true` + `gemini-3.5-flash-lite`)**:
+  - Turn 1 availability (`grounded: True`) → Turn 2 consented booking (`toolExecutions: 1`, `pendingInterrupt` bound) → FastAPI restart → `POST /approvals/:id/approve` (`bookingStatus: confirmed`, `confirmed_count: 1`, `resumeStatus: completed`) → handoff Turn (`pending_human`) → `handoff/accept` (`human_active`) → `operator-messages` → `handoff/return-to-ai` (`active`); temporary test records and checkpoints cleaned up.
+- **Limitations**: Standing background worker loops for `checkpoint_cleanup_jobs` and approval expiry sweeps remain deferred to Phase `09`/`13` (bounded `processPendingCheckpointCleanupJobs()` and on-read/on-decision expiry enforcement are in place). No frontend changes, Git commit, or push were performed. Next proposed step: **Phase `09` — Step `09.01`** (awaiting user approval).
+
+## Phase 08 Dashboard UI (Approvals, Operations Capacity/Cancellation & Human Handoff) — verified approved scope
+
+Date: 29 November 2026 (Asia/Kolkata). Implementation: **verified locally**.
+
+### Approved scope and implemented files
+
+- **Approval Management (`dashboard/src/features/approvals/*`, `dashboard/src/pages/ApprovalsPage.tsx`, `ApprovalsPage.css`, `config/routes.ts`, `App.tsx`)**:
+  - Added `Approvals` navigation route (`/approvals`) and master-detail page with `status` and `locationId` filters, status/resume badges (`pending`, `approved`, `rejected`, `expired`, `cancelled`; `not_needed`, `pending`, `completed`, `failed`), booking/consent/expiration details, linked conversation navigation, `ConfirmDialog` approve/reject flows with optional reason and duplicate-submission lock, `Retry Workflow Resume` action, audit event timeline, and clear `403`/`404`/`409` error handling (`formatApprovalError`).
+- **Booking & Operations (`dashboard/src/features/operations/*`, `dashboard/src/pages/OperationsPage.tsx`, `backend/src/modules/appointments/*`)**:
+  - Exposed `confirmedCount` in `GET /appointments/slots` (`appointments.types.ts`, `appointments.repository.ts`, `appointments.controller.ts`).
+  - Updated `OperationsPage` to display slot `capacity`, `confirmedCount`, and remaining availability, filter bookings across `pending_approval`, `confirmed`, `denied`, `expired`, and `cancelled`, link directly to `/approvals` and `/approvals?approval=...`, and support cancelling both `pending_approval` and `confirmed` bookings with capacity release notice.
+- **Conversation & Human Handoff (`dashboard/src/features/conversations/*`, `ConversationThread.tsx`, `ConversationsPage.tsx`, `backend/src/modules/conversations/*`)**:
+  - Exposed `assignedOperatorUserId` and `handoffReason` in `Conversation` API responses (`conversations.types.ts`, `conversations.repository.ts`, `conversations.controller.ts`).
+  - Updated `ConversationApi`, `useConversation`, `ConversationsPage`, and `ConversationThread` to display `active`, `pending_human`, `human_active`, and `closed` states, surface suspended AI workflows with pending approval links, support `Accept Handoff`, `Send Operator Message`, and `Return to AI` (`ConfirmDialog`), enforce assigned-operator ownership, and disable AI turn submission during human ownership or pending approvals.
+- **Tests (`dashboard/tests/approvals-and-handoff.test.mts`)**: Added regression tests for `ApprovalsApi`, `OperationsApi` (`confirmedCount` & cancellation), `ConversationApi` (handoff accept/operator message/return-to-AI), cross-tenant rejection, and `403`/`404`/`409` error formatting.
+
+### Verification results & limitations
+
+- **Dashboard (`cd dashboard && npm run build && npm run lint && npm test`)**: `tsc -b && vite build` clean, `eslint .` clean (`0` errors), and `node --test tests/*.test.mts`: **58 passed, 0 failed**.
+- **Backend (`cd backend && npm run typecheck && npm run db:verify && npm test`)**: `typecheck` clean, `db:verify` (`27` applied migrations, `0` mismatches, isolated schema `ok`), and `npm test` exited with code `0`.
+- **Live Vite-proxied E2E (`verify_08_fe_live.py`, Vite `5199` → Node.js `3099` → FastAPI `8099` → PostgreSQL `5433` + `gemini-3.5-flash-lite`)**: Verified `/approvals`, `/operations`, `/conversations` SPA routes (`200 OK`), consented booking → approval (`confirmedCount == 1`) → confirmed booking cancellation (`confirmedCount == 0`) → handoff (`pending_human` + `handoffReason`) → accept (`human_active` + `assignedOperatorUserId`) → operator message → return-to-AI (`active`) (`LIVE_08_FE_E2E_OK`), with cleanup.
+- **Limitations**: Headless browser automation (`playwright`/`chromium`) is not installed in `dashboard/`, so interactive DOM clicks were verified via unit/contract tests and live Vite-proxied E2E requests; manual browser click-through steps are documented in the final report. No new dependencies installed; no Git commit or push performed. Next proposed step: **Phase `09` — Step `09.01`** (awaiting user approval).

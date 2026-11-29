@@ -3,7 +3,24 @@ export type ConversationStatus = typeof STATUSES[number];
 export interface Conversation {
   id: string; businessId: string; assistantId: string; assistantVersionId: string;
   locationId: string | null; channel: 'playground' | 'visitor'; status: ConversationStatus;
+  assignedOperatorUserId?: string | null; handoffReason?: string | null;
   messageCount: number; createdAt: string; updatedAt: string;
+}
+
+export interface ConversationHandoff {
+  id: string;
+  businessId: string;
+  locationId: string | null;
+  conversationId: string;
+  requestedByActorType: 'staff' | 'visitor' | 'ai';
+  requestedByUserId: string | null;
+  assignedOperatorUserId: string | null;
+  status: 'pending' | 'accepted' | 'resolved' | 'cancelled';
+  reason: string;
+  acceptedAt: string | null;
+  resolvedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
 }
 export interface Message {
   id: string; businessId: string; conversationId: string; sequenceNumber: number;

@@ -1,5 +1,9 @@
 import { postgresPool } from '../../integrations/database/postgres.js';
 import { HttpError } from '../../utils/http-error.js';
+import {
+  createApprovalForBooking,
+  insertApprovalAuditEvent,
+} from '../approvals/approvals.repository.js';
 import type {
   AppointmentResource,
   AppointmentSlot,
@@ -32,6 +36,7 @@ interface SlotRow {
   starts_at: Date;
   ends_at: Date;
   capacity: number;
+  confirmed_count: number;
   status: AppointmentSlot['status'];
   created_at: Date;
   updated_at: Date;
@@ -86,6 +91,7 @@ function mapSlot(row: SlotRow): AppointmentSlot {
     startsAt: row.starts_at,
     endsAt: row.ends_at,
     capacity: row.capacity,
+    confirmedCount: row.confirmed_count,
     status: row.status,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -270,6 +276,11 @@ export async function createPendingBookingRequest(
   businessId: string,
   userId: string,
   input: CreateBookingRequestInput,
+  approvalBinding?: {
+    threadId?: string | null | undefined;
+    workflowRunId?: string | null | undefined;
+    interruptId?: string | null | undefined;
+  },
 ): Promise<{ bookingRequest: BookingRequest; replayed: boolean }> {
   const client = await postgresPool.connect();
   try {
@@ -361,8 +372,28 @@ export async function createPendingBookingRequest(
       ],
     );
 
+    const insertedRow = inserted.rows[0]!;
+    await createApprovalForBooking(
+      {
+        businessId,
+        locationId: slot.location_id,
+        conversationId: input.conversationId,
+        bookingId: insertedRow.id,
+        slotId: slot.id,
+        customerName: input.customerName,
+        customerEmail: input.customerEmail,
+        customerPhone: input.customerPhone,
+        consentGranted: input.consentGranted,
+        requestedByUserId: userId,
+        threadId: approvalBinding?.threadId ?? null,
+        workflowRunId: approvalBinding?.workflowRunId ?? null,
+        interruptId: approvalBinding?.interruptId ?? null,
+      },
+      client,
+    );
+
     await client.query('COMMIT');
-    return { bookingRequest: mapBooking(inserted.rows[0]!), replayed: false };
+    return { bookingRequest: mapBooking(insertedRow), replayed: false };
   } catch (error) {
     await client.query('ROLLBACK').catch(() => undefined);
     if ((error as { code?: string }).code === '23505') {
@@ -436,31 +467,95 @@ export async function getBookingRequestById(
 export async function cancelPendingBookingRequest(
   businessId: string,
   bookingId: string,
+  actorUserId: string | null = null,
 ): Promise<BookingRequest> {
-  const res = await postgresPool.query<BookingRow>(
-    `UPDATE booking_requests
-     SET status = 'cancelled'
-     WHERE business_id = $1 AND id = $2 AND status = 'pending_approval'
-     RETURNING ${BOOKING_COLUMNS}`,
-    [businessId, bookingId],
-  );
-  const updated = res.rows[0];
-  if (updated) {
-    return mapBooking(updated);
-  }
+  const client = await postgresPool.connect();
+  try {
+    await client.query('BEGIN');
+    const bookingRes = await client.query<BookingRow>(
+      `SELECT ${BOOKING_COLUMNS}
+       FROM booking_requests
+       WHERE business_id = $1 AND id = $2
+       FOR UPDATE`,
+      [businessId, bookingId],
+    );
+    const existing = bookingRes.rows[0];
+    if (!existing) {
+      throw new HttpError(404, 'BOOKING_REQUEST_NOT_FOUND', 'Booking request not found.');
+    }
+    if (existing.status !== 'pending_approval' && existing.status !== 'confirmed') {
+      throw new HttpError(
+        409,
+        'BOOKING_NOT_PENDING',
+        'Only pending_approval or confirmed booking requests can be cancelled.',
+      );
+    }
 
-  const existing = await postgresPool.query<{ id: string; status: string }>(
-    `SELECT id, status FROM booking_requests WHERE business_id = $1 AND id = $2`,
-    [businessId, bookingId],
-  );
-  if (existing.rows.length === 0) {
-    throw new HttpError(404, 'BOOKING_REQUEST_NOT_FOUND', 'Booking request not found.');
+    if (existing.status === 'confirmed') {
+      const slotRes = await client.query<{
+        id: string;
+        capacity: number;
+        confirmed_count: number;
+        status: string;
+      }>(
+        `SELECT id, capacity, confirmed_count, status
+         FROM appointment_slots
+         WHERE business_id = $1 AND id = $2
+         FOR UPDATE`,
+        [businessId, existing.slot_id],
+      );
+      const slot = slotRes.rows[0];
+      if (slot && slot.confirmed_count > 0) {
+        const nextCount = slot.confirmed_count - 1;
+        const nextStatus =
+          slot.status === 'booked' && nextCount < slot.capacity ? 'available' : slot.status;
+        await client.query(
+          `UPDATE appointment_slots
+           SET confirmed_count = $3, status = $4
+           WHERE business_id = $1 AND id = $2`,
+          [businessId, slot.id, nextCount, nextStatus],
+        );
+      }
+    }
+
+    const updatedRes = await client.query<BookingRow>(
+      `UPDATE booking_requests
+       SET status = 'cancelled'
+       WHERE business_id = $1 AND id = $2
+       RETURNING ${BOOKING_COLUMNS}`,
+      [businessId, bookingId],
+    );
+
+    const cancelledApprovals = await client.query<{ id: string }>(
+      `UPDATE approval_requests
+       SET status = 'cancelled'
+       WHERE business_id = $1
+         AND target_resource_type = 'booking_request'
+         AND target_resource_id = $2
+         AND status = 'pending'
+       RETURNING id`,
+      [businessId, bookingId],
+    );
+    for (const appRow of cancelledApprovals.rows) {
+      await insertApprovalAuditEvent(client, {
+        businessId,
+        approvalId: appRow.id,
+        eventType: 'cancelled',
+        actorUserId,
+        previousStatus: 'pending',
+        newStatus: 'cancelled',
+        metadata: { bookingId },
+      });
+    }
+
+    await client.query('COMMIT');
+    return mapBooking(updatedRes.rows[0]!);
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() => undefined);
+    throw error;
+  } finally {
+    client.release();
   }
-  throw new HttpError(
-    409,
-    'BOOKING_NOT_PENDING',
-    'Only pending_approval booking requests can be cancelled.',
-  );
 }
 
 export async function queryInternalAvailability(

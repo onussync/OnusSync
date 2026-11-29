@@ -55,6 +55,7 @@ function isSlot(v: unknown, businessId: string): v is AppointmentSlot {
     typeof v.startsAt === 'string' &&
     typeof v.endsAt === 'string' &&
     typeof v.capacity === 'number' &&
+    (v.confirmedCount === undefined || typeof v.confirmedCount === 'number') &&
     SLOT_STATUSES.includes(v.status as AppointmentSlot['status'])
   );
 }

@@ -112,7 +112,7 @@ test('live migrations and core tenant schema', { skip: !databaseUrl, timeout: 45
   const postgresModule = await import('../dist/integrations/database/postgres.js');
   const { postgresPool } = postgresModule;
   closeDatabasePool = postgresModule.closeDatabasePool;
-  const { runMigrations } = await import('../dist/integrations/database/migrations.js');
+  const { runMigrations, verifyMigrations } = await import('../dist/integrations/database/migrations.js');
 
   async function inTransaction(check) {
     const client = await postgresPool.connect();
@@ -169,7 +169,7 @@ test('live migrations and core tenant schema', { skip: !databaseUrl, timeout: 45
         assert.equal(signal, null);
       }
       const combined = first.output() + second.output();
-      assert.equal(combined.match(/Applied migration:/g)?.length, 25);
+      assert.equal(combined.match(/Applied migration:/g)?.length, 27);
       assert.match(combined, /Database migrations are up to date/);
       assert.ok(!combined.includes(scopedUrl.href));
       if (scopedUrl.password) assert.ok(!combined.includes(scopedUrl.password));
@@ -178,7 +178,7 @@ test('live migrations and core tenant schema', { skip: !databaseUrl, timeout: 45
       lock.release();
     }
     const versions = await postgresPool.query('SELECT version FROM schema_migrations ORDER BY version');
-    assert.deepEqual(versions.rows.map((row) => row.version), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25]);
+    assert.deepEqual(versions.rows.map((row) => row.version), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27]);
   });
 
   await t.test('repeated execution preserves history and reports no pending migrations', async () => {
@@ -204,6 +204,14 @@ test('live migrations and core tenant schema', { skip: !databaseUrl, timeout: 45
       { tablename: 'appointment_slots', indexname: 'appointment_slots_pkey' },
       { tablename: 'appointment_slots', indexname: 'appointment_slots_resource_window_idx' },
       { tablename: 'appointment_slots', indexname: 'appointment_slots_resource_window_unique' },
+      { tablename: 'approval_audit_events', indexname: 'approval_audit_events_approval_idx' },
+      { tablename: 'approval_audit_events', indexname: 'approval_audit_events_pkey' },
+      { tablename: 'approval_requests', indexname: 'approval_requests_business_conv_idx' },
+      { tablename: 'approval_requests', indexname: 'approval_requests_business_id_unique' },
+      { tablename: 'approval_requests', indexname: 'approval_requests_business_status_idx' },
+      { tablename: 'approval_requests', indexname: 'approval_requests_idempotency_unique' },
+      { tablename: 'approval_requests', indexname: 'approval_requests_one_pending_per_target_idx' },
+      { tablename: 'approval_requests', indexname: 'approval_requests_pkey' },
       { tablename: 'assistant_version_knowledge_locations', indexname: 'assistant_version_knowledge_locations_loc_idx' },
       { tablename: 'assistant_version_knowledge_locations', indexname: 'assistant_version_knowledge_locations_pkey' },
       { tablename: 'assistant_versions', indexname: 'assistant_versions_assistant_id_unique' },
@@ -234,10 +242,18 @@ test('live migrations and core tenant schema', { skip: !databaseUrl, timeout: 45
       { tablename: 'business_members', indexname: 'business_members_pkey' },
       { tablename: 'business_members', indexname: 'business_members_user_id_idx' },
       { tablename: 'businesses', indexname: 'businesses_pkey' },
+      { tablename: 'checkpoint_cleanup_jobs', indexname: 'checkpoint_cleanup_jobs_pkey' },
+      { tablename: 'checkpoint_cleanup_jobs', indexname: 'idx_checkpoint_cleanup_jobs_pending' },
+      { tablename: 'checkpoint_cleanup_jobs', indexname: 'idx_checkpoint_cleanup_jobs_tenant_conv' },
+      { tablename: 'conversation_handoffs', indexname: 'conversation_handoffs_business_status_idx' },
+      { tablename: 'conversation_handoffs', indexname: 'conversation_handoffs_one_active_idx' },
+      { tablename: 'conversation_handoffs', indexname: 'conversation_handoffs_pkey' },
       { tablename: 'conversation_messages', indexname: 'conversation_messages_conv_seq_idx' },
       { tablename: 'conversation_messages', indexname: 'conversation_messages_idempotency_unique' },
       { tablename: 'conversation_messages', indexname: 'conversation_messages_pkey' },
       { tablename: 'conversation_messages', indexname: 'conversation_messages_sequence_unique' },
+      { tablename: 'conversation_turn_leases', indexname: 'conversation_turn_leases_pkey' },
+      { tablename: 'conversation_turn_leases', indexname: 'idx_conversation_turn_leases_expires_at' },
       { tablename: 'conversations', indexname: 'conversations_business_active_idx' },
       { tablename: 'conversations', indexname: 'conversations_business_channel_status_idx' },
       { tablename: 'conversations', indexname: 'conversations_business_id_unique' },
@@ -413,6 +429,22 @@ test('live migrations and core tenant schema', { skip: !databaseUrl, timeout: 45
     });
   });
 
+  await t.test('verifyMigrations detects checksum drift and validates isolated migration chains', async (subtest) => {
+    const clean = await verifyMigrations({ verifyIsolated: true });
+    assert.equal(clean.appliedCount, 27);
+    assert.equal(clean.totalFiles, 27);
+    assert.deepEqual(clean.pendingFiles, []);
+    assert.deepEqual(clean.mismatches, []);
+    assert.equal(clean.isolatedVerified, true);
+
+    const modifiedDir = await migrationFixture(subtest);
+    await writeFile(new URL('0001_create_users.sql', modifiedDir), 'SELECT 1;\n');
+    const drifted = await verifyMigrations({ directory: modifiedDir, verifyIsolated: false });
+    assert.equal(drifted.mismatches.length, 1);
+    assert.equal(drifted.mismatches[0].version, 1);
+    assert.equal(drifted.mismatches[0].expectedFilename, '0001_create_users.sql');
+  });
+
   await t.test('edited, renamed, removed, and older inserted migrations cannot change history', async (subtest) => {
     for (const change of ['edit', 'rename', 'remove', 'older']) {
       const directory = await migrationFixture(subtest);
@@ -426,7 +458,7 @@ test('live migrations and core tenant schema', { skip: !databaseUrl, timeout: 45
       }
       await assert.rejects(runMigrations(directory), /Migration history differs from local files/);
       const history = await postgresPool.query('SELECT count(*)::integer AS count FROM schema_migrations');
-      assert.equal(history.rows[0].count, 25);
+      assert.equal(history.rows[0].count, 27);
     }
   });
 
@@ -452,7 +484,7 @@ test('live migrations and core tenant schema', { skip: !databaseUrl, timeout: 45
     const rolledBack = await postgresPool.query("SELECT to_regclass('pending_probe') AS pending, to_regclass('partial_probe') AS partial");
     assert.deepEqual(rolledBack.rows, [{ pending: null, partial: null }]);
     const history = await postgresPool.query('SELECT version FROM schema_migrations ORDER BY version');
-    assert.deepEqual(history.rows.map((row) => row.version), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25]);
+    assert.deepEqual(history.rows.map((row) => row.version), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27]);
 
     await writeFile(failingFile, 'CREATE TABLE corrected_probe (id integer);');
     assert.deepEqual(await runMigrations(directory), ['0098_pending.sql', '0099_failure.sql']);

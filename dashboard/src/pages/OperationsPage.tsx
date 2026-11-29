@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { Alert } from '../components/ui/Alert';
 import { Badge } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
@@ -8,13 +9,18 @@ import { FormField } from '../components/ui/FormField';
 import { SelectField } from '../components/ui/SelectField';
 import { Spinner } from '../components/ui/Spinner';
 import { TextareaField } from '../components/ui/TextareaField';
+import { ROUTES } from '../config/routes';
+import { ApprovalsApi } from '../features/approvals/api';
+import type { ApprovalRequest } from '../features/approvals/types';
 import { useTenant } from '../features/businesses/useTenant';
 import { OperationsApi } from '../features/operations/api';
 import {
+  BOOKING_STATUSES,
   LEAD_STATUSES,
   type AppointmentResource,
   type AppointmentSlot,
   type BookingRequest,
+  type BookingRequestStatus,
   type LeadRecord,
   type LeadStatus,
 } from '../features/operations/types';
@@ -48,6 +54,8 @@ export function OperationsPage() {
   const [resources, setResources] = useState<AppointmentResource[]>([]);
   const [slots, setSlots] = useState<AppointmentSlot[]>([]);
   const [bookings, setBookings] = useState<BookingRequest[]>([]);
+  const [approvals, setApprovals] = useState<ApprovalRequest[]>([]);
+  const [bookingFilter, setBookingFilter] = useState<BookingRequestStatus | 'all'>('all');
   const [cancelTarget, setCancelTarget] = useState<BookingRequest | null>(null);
 
   // Lead form (consent defaults to false)
@@ -83,17 +91,20 @@ export function OperationsPage() {
     async function load() {
       try {
         const api = new OperationsApi(membership, ctrl.signal);
-        const [l, r, s, b] = await Promise.all([
+        const approvalsApi = new ApprovalsApi(membership, ctrl.signal);
+        const [l, r, s, b, a] = await Promise.all([
           api.listLeads(leadFilter === 'all' ? undefined : leadFilter),
           api.listResources(),
           api.listSlots(),
           api.listBookings(),
+          approvalsApi.listApprovals({ limit: 100 }),
         ]);
         if (ctrl.signal.aborted) return;
         setLeads(l);
         setResources(r);
         setSlots(s);
         setBookings(b);
+        setApprovals(a.approvals);
       } catch (e) {
         if (!ctrl.signal.aborted) setError(e instanceof Error ? e.message : 'Failed to load operations.');
       } finally {
@@ -310,13 +321,15 @@ export function OperationsPage() {
                 <ul className="ops-list">
                   {slots.map((slot) => {
                     const res = resources.find((r) => r.id === slot.resourceId);
+                    const confirmedCount = slot.confirmedCount ?? 0;
+                    const remaining = Math.max(0, slot.capacity - confirmedCount);
                     return (
                       <li key={slot.id} className="ops-item">
                         <div>
                           <strong>{res?.name ?? slot.resourceId}</strong>{' '}
                           <Badge tone={slot.status === 'available' ? 'success' : 'neutral'}>{slot.status}</Badge>
                           <div className="ops-meta">
-                            {new Date(slot.startsAt).toLocaleString()} – {new Date(slot.endsAt).toLocaleTimeString()} · Capacity {slot.capacity}
+                            {new Date(slot.startsAt).toLocaleString()} – {new Date(slot.endsAt).toLocaleTimeString()} · Capacity {slot.capacity} · Confirmed {confirmedCount} · Remaining {remaining}
                           </div>
                         </div>
                       </li>
@@ -334,7 +347,7 @@ export function OperationsPage() {
           <Card>
             <CardHeader
               title="Request Pending Booking"
-              subtitle="Creates a pending_approval request only. Final confirmation is deferred to Phase 08."
+              subtitle="Creates a pending_approval request. Staff must approve in Approvals before a slot is confirmed."
             />
             <CardBody>
               <form
@@ -363,7 +376,7 @@ export function OperationsPage() {
                     );
                     setBookName(''); setBookEmail(''); setBookPhone(''); setBookNotes('');
                     setBookConsent(false);
-                    setNotice('Pending booking request created (awaiting Phase 08 approval).');
+                    setNotice('Pending booking request created. Review and confirm it in Approvals.');
                   });
                 }}
               >
@@ -392,24 +405,60 @@ export function OperationsPage() {
           </Card>
 
           <Card>
-            <CardHeader title="Booking Requests" subtitle="Awaiting approval or cancelled" />
+            <CardHeader
+              title="Booking Requests"
+              subtitle="Pending, confirmed, denied, expired, and cancelled bookings"
+              actions={<Link to={ROUTES.approvals}>Review Approvals</Link>}
+            />
             <CardBody>
-              {bookings.length === 0 ? <p className="ops-empty">No booking requests yet.</p> : (
+              <SelectField
+                id="booking-status-filter"
+                label="Filter bookings by status"
+                value={bookingFilter}
+                onChange={(e) => setBookingFilter(e.target.value as BookingRequestStatus | 'all')}
+              >
+                <option value="all">All bookings</option>
+                {BOOKING_STATUSES.map((st) => (
+                  <option key={st} value={st}>
+                    {st.replaceAll('_', ' ')}
+                  </option>
+                ))}
+              </SelectField>
+              {bookings.filter((b) => bookingFilter === 'all' || b.status === bookingFilter).length === 0 ? (
+                <p className="ops-empty">No booking requests match this filter.</p>
+              ) : (
                 <ul className="ops-list">
-                  {bookings.map((b) => (
-                    <li key={b.id} className="ops-item">
-                      <div>
-                        <strong>{b.customerName}</strong>{' '}
-                        <Badge tone={bookingTone(b.status)}>{b.status.replaceAll('_', ' ')}</Badge>
-                        <div className="ops-meta">{[b.customerEmail, b.customerPhone].filter(Boolean).join(' · ')}</div>
-                      </div>
-                      {b.status === 'pending_approval' && (
-                        <Button variant="secondary" disabled={busy} onClick={() => setCancelTarget(b)}>
-                          Cancel
-                        </Button>
-                      )}
-                    </li>
-                  ))}
+                  {bookings
+                    .filter((b) => bookingFilter === 'all' || b.status === bookingFilter)
+                    .map((b) => {
+                      const slot = slots.find((s) => s.id === b.slotId);
+                      const linkedApproval = approvals.find((a) => a.targetResourceId === b.id);
+                      const remaining = slot ? Math.max(0, slot.capacity - (slot.confirmedCount ?? 0)) : null;
+                      return (
+                        <li key={b.id} className="ops-item">
+                          <div>
+                            <strong>{b.customerName}</strong>{' '}
+                            <Badge tone={bookingTone(b.status)}>{b.status.replaceAll('_', ' ')}</Badge>
+                            <div className="ops-meta">
+                              {[b.customerEmail, b.customerPhone].filter(Boolean).join(' · ')}
+                              {slot ? ` · ${new Date(slot.startsAt).toLocaleString()} (${remaining} remaining)` : ''}
+                            </div>
+                          </div>
+                          <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+                            {linkedApproval && (
+                              <Link to={`${ROUTES.approvals}?approval=${encodeURIComponent(linkedApproval.id)}`}>
+                                Approval
+                              </Link>
+                            )}
+                            {(b.status === 'pending_approval' || b.status === 'confirmed') && (
+                              <Button variant="secondary" disabled={busy} onClick={() => setCancelTarget(b)}>
+                                Cancel
+                              </Button>
+                            )}
+                          </div>
+                        </li>
+                      );
+                    })}
                 </ul>
               )}
             </CardBody>
@@ -419,9 +468,13 @@ export function OperationsPage() {
 
       <ConfirmDialog
         open={Boolean(cancelTarget)}
-        title="Cancel pending booking request?"
-        description="This cancels the pending_approval request. Confirmed booking approvals are deferred to Phase 08."
-        confirmLabel="Cancel request"
+        title={cancelTarget?.status === 'confirmed' ? 'Cancel confirmed booking?' : 'Cancel pending booking request?'}
+        description={
+          cancelTarget?.status === 'confirmed'
+            ? 'This cancels the confirmed booking and releases its reserved slot capacity.'
+            : 'This cancels the pending_approval request and any linked pending approval.'
+        }
+        confirmLabel="Cancel booking"
         loading={busy}
         onCancel={() => setCancelTarget(null)}
         onConfirm={() => {
@@ -430,7 +483,11 @@ export function OperationsPage() {
           if (!target) return;
           void runAction(async (api) => {
             await api.cancelBooking(target.id);
-            setNotice('Pending booking request cancelled.');
+            setNotice(
+              target.status === 'confirmed'
+                ? 'Confirmed booking cancelled and slot capacity released.'
+                : 'Pending booking request cancelled.',
+            );
           });
         }}
       />

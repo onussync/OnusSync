@@ -1,11 +1,35 @@
 import { apiRequest, ApiClientError, type ApiRequestOptions } from '../../services/api/client.ts';
 import type { UserMembershipSummary } from '../auth/types';
-import { STATUSES, type Conversation, type Message, type Pagination, type Turn, type TurnConsentPayload } from './types.ts';
+import { STATUSES, type Conversation, type ConversationHandoff, type Message, type Pagination, type Turn, type TurnConsentPayload } from './types.ts';
 const record = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 export function isConversation(v: unknown, businessId: string): v is Conversation {
   return record(v) && v.businessId === businessId && ['id', 'assistantId', 'assistantVersionId', 'createdAt', 'updatedAt'].every(k => typeof v[k] === 'string')
     && (v.locationId === null || typeof v.locationId === 'string') && ['playground', 'visitor'].includes(String(v.channel))
+    && (v.assignedOperatorUserId === undefined || v.assignedOperatorUserId === null || typeof v.assignedOperatorUserId === 'string')
+    && (v.handoffReason === undefined || v.handoffReason === null || typeof v.handoffReason === 'string')
     && STATUSES.includes(v.status as typeof STATUSES[number]) && Number.isInteger(v.messageCount);
+}
+
+export function formatConversationError(error: unknown): string {
+  if (error instanceof ApiClientError) {
+    if (error.status === 403) {
+      return 'You do not have permission for this conversation or handoff action.';
+    }
+    if (error.status === 404) {
+      return 'This conversation or handoff record was not found.';
+    }
+    if (error.code === 'CONVERSATION_NOT_ACTIVE') {
+      return 'AI replies are disabled while this conversation is under human handoff or closed.';
+    }
+    if (error.code === 'CONVERSATION_PENDING_APPROVAL') {
+      return 'AI workflow is suspended awaiting a pending booking approval.';
+    }
+    if (error.code === 'CONVERSATION_TURN_IN_PROGRESS') {
+      return 'Another turn is currently in progress. Wait a moment and retry.';
+    }
+    return error.message;
+  }
+  return error instanceof Error ? error.message : 'Request failed. Retry safely.';
 }
 export function isMessage(v: unknown, businessId: string, conversationId: string): v is Message {
   return record(v) && v.businessId === businessId && v.conversationId === conversationId && typeof v.id === 'string'
@@ -66,6 +90,27 @@ export class ConversationApi {
   }
   async status(id: string, status: Conversation['status']) {
     const r = await this.request(`/${encodeURIComponent(id)}`, { method: 'PATCH', body: { status } });
+    if (!isConversation(r.conversation, this.membership.businessId) || r.conversation.id !== id) this.invalid();
+    return r.conversation;
+  }
+  async acceptHandoff(id: string): Promise<{ conversation: Conversation; handoff: ConversationHandoff }> {
+    const r = await this.request(`/${encodeURIComponent(id)}/handoff/accept`, { method: 'POST', body: {} });
+    if (!isConversation(r.conversation, this.membership.businessId) || r.conversation.id !== id || !record(r.handoff)) this.invalid();
+    return r as unknown as { conversation: Conversation; handoff: ConversationHandoff };
+  }
+  async sendOperatorMessage(id: string, content: string, key: string): Promise<{ message: Message; idempotentReplay: boolean }> {
+    const r = await this.request(`/${encodeURIComponent(id)}/operator-messages`, {
+      method: 'POST',
+      headers: { 'Idempotency-Key': key },
+      body: { content },
+    });
+    if (r.conversationId !== id || !isMessage(r.message, this.membership.businessId, id) || r.message.role !== 'operator' || typeof r.idempotentReplay !== 'boolean') {
+      this.invalid();
+    }
+    return r as unknown as { message: Message; idempotentReplay: boolean };
+  }
+  async returnToAi(id: string): Promise<Conversation> {
+    const r = await this.request(`/${encodeURIComponent(id)}/handoff/return-to-ai`, { method: 'POST', body: {} });
     if (!isConversation(r.conversation, this.membership.businessId) || r.conversation.id !== id) this.invalid();
     return r.conversation;
   }

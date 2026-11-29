@@ -32,6 +32,7 @@ export interface AppointmentSlot {
   startsAt: Date;
   endsAt: Date;
   capacity: number;
+  confirmedCount: number;
   status: SlotStatus;
   createdAt: Date;
   updatedAt: Date;

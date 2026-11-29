@@ -2,14 +2,17 @@ import type { Request, Response } from 'express';
 import { HttpError } from '../../utils/http-error.js';
 import { validateUuid } from '../auth/auth.validation.js';
 import {
+  acceptTenantConversationHandoff,
   createStaffConversation,
   deleteTenantConversation,
   executeStaffConversationTurn,
   getTenantConversationById,
   getTenantConversationMessages,
   getTenantConversations,
+  postOperatorHandoffMessage,
   postStaffConversationMessage,
   purgeTenantConversation,
+  returnTenantConversationToAi,
   updateTenantConversationStatus,
 } from './conversations.service.js';
 import type { Conversation, ConversationMessage } from './conversations.types.js';
@@ -47,6 +50,8 @@ function serializeConversation(conversation: Conversation) {
     assistantVersionId: conversation.assistantVersionId,
     channel: conversation.channel,
     status: conversation.status,
+    assignedOperatorUserId: conversation.assignedOperatorUserId,
+    handoffReason: conversation.handoffReason,
     createdByUserId: conversation.createdByUserId,
     messageCount: conversation.messageCount,
     lastMessageAt: conversation.lastMessageAt ? conversation.lastMessageAt.toISOString() : null,
@@ -202,6 +207,52 @@ export async function handlePurgeConversation(req: Request, res: Response): Prom
   res.status(200).json({
     businessId: tenant.businessId,
     purgedConversationId: conversationId,
+  });
+}
+
+export async function handleAcceptConversationHandoff(req: Request, res: Response): Promise<void> {
+  res.set('Cache-Control', 'no-store');
+  const auth = requireVerifiedAuth(req);
+  const tenant = requireVerifiedTenant(req);
+  const conversationId = validateUuid(req.params.conversationId, 'conversationId');
+  const result = await acceptTenantConversationHandoff(tenant, auth, conversationId);
+
+  res.status(200).json({
+    businessId: tenant.businessId,
+    conversation: serializeConversation(result.conversation),
+    handoff: result.handoff,
+  });
+}
+
+export async function handlePostOperatorMessage(req: Request, res: Response): Promise<void> {
+  res.set('Cache-Control', 'no-store');
+  const auth = requireVerifiedAuth(req);
+  const tenant = requireVerifiedTenant(req);
+  const conversationId = validateUuid(req.params.conversationId, 'conversationId');
+  const input = validateCreateTurnInput(req.body, req.header('idempotency-key'));
+  const result = await postOperatorHandoffMessage(tenant, auth, conversationId, {
+    content: input.content,
+    idempotencyKey: input.idempotencyKey,
+  });
+
+  res.status(result.created ? 201 : 200).json({
+    businessId: tenant.businessId,
+    conversationId,
+    message: serializeMessage(result.message),
+    idempotentReplay: !result.created,
+  });
+}
+
+export async function handleReturnConversationToAi(req: Request, res: Response): Promise<void> {
+  res.set('Cache-Control', 'no-store');
+  const auth = requireVerifiedAuth(req);
+  const tenant = requireVerifiedTenant(req);
+  const conversationId = validateUuid(req.params.conversationId, 'conversationId');
+  const conversation = await returnTenantConversationToAi(tenant, auth, conversationId);
+
+  res.status(200).json({
+    businessId: tenant.businessId,
+    conversation: serializeConversation(conversation),
   });
 }
 

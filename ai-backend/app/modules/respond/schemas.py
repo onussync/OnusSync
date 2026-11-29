@@ -1,7 +1,7 @@
 """Strict Pydantic contracts matching Node.js backend/src/integrations/ai/ai-contract.ts."""
 
 import re
-from typing import Literal
+from typing import Any, Literal
 from uuid import UUID
 
 from pydantic import (
@@ -11,6 +11,7 @@ from pydantic import (
     StrictBool,
     StrictFloat,
     StrictInt,
+    model_serializer,
     model_validator,
 )
 
@@ -226,6 +227,17 @@ class AiUsageMetadata(StrictContractModel):
     latency_ms: StrictInt = Field(alias="latencyMs", ge=0)
 
 
+class AiPendingInterrupt(StrictContractModel):
+    """Metadata describing a suspended LangGraph interrupt awaiting staff approval."""
+
+    interrupt_id: str = Field(alias="interruptId", min_length=1, max_length=128)
+    thread_id: str = Field(alias="threadId", min_length=1, max_length=160)
+    workflow_run_id: str = Field(alias="workflowRunId", min_length=1, max_length=128)
+    action_version: StrictInt = Field(alias="actionVersion", ge=1)
+    kind: Literal["booking_approval"] = "booking_approval"
+    proposal_count: StrictInt = Field(alias="proposalCount", ge=1)
+
+
 class AiRespondResponse(StrictContractModel):
     """Validated response contract returned from FastAPI to Node.js."""
 
@@ -243,5 +255,45 @@ class AiRespondResponse(StrictContractModel):
     tool_proposals: list[AiToolProposal] = Field(
         default_factory=list, alias="toolProposals", max_length=5
     )
+    pending_interrupt: AiPendingInterrupt | None = Field(
+        default=None, alias="pendingInterrupt"
+    )
     usage: AiUsageMetadata
+
+    @model_serializer(mode="wrap")
+    def _omit_none_pending_interrupt(self, handler: Any) -> dict[str, Any]:
+        data = handler(self)
+        if data.get("pendingInterrupt") is None:
+            data.pop("pendingInterrupt", None)
+        return data
+
+
+class AiResumeRequest(StrictContractModel):
+    """Authenticated Node.js-to-FastAPI request to resume an interrupted LangGraph workflow."""
+
+    contract_version: Literal["1.0"] = Field(alias="contractVersion")
+    request_id: str = Field(alias="requestId", min_length=8, max_length=64)
+    deadline_at_ms: StrictInt = Field(alias="deadlineAtMs", ge=1)
+    scope: AiScopeContext
+    assistant: AiRequestAssistantConfig
+    thread_id: str = Field(alias="threadId", min_length=1, max_length=160)
+    workflow_run_id: str = Field(alias="workflowRunId", min_length=1, max_length=128)
+    interrupt_id: str = Field(alias="interruptId", min_length=1, max_length=128)
+    action_version: StrictInt = Field(alias="actionVersion", ge=1)
+    decision: Literal["approved", "rejected"]
+    approval_id: UUID = Field(alias="approvalId")
+    booking_id: UUID = Field(alias="bookingId")
+    booking_status: Literal["confirmed", "denied", "cancelled", "expired"] = Field(
+        alias="bookingStatus"
+    )
+    reason: str | None = Field(default=None, max_length=1000)
+
+    @model_validator(mode="after")
+    def validate_resume_binding(self) -> "AiResumeRequest":
+        if not REQUEST_ID_PATTERN.match(self.request_id):
+            raise ValueError("Invalid requestId format.")
+        expected_thread = f"tenant:{self.scope.business_id}:conv:{self.scope.conversation_id}"
+        if self.thread_id != expected_thread:
+            raise ValueError("threadId does not match scoped businessId and conversationId.")
+        return self
 

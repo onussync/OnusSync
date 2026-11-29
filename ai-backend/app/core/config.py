@@ -106,7 +106,7 @@ class Settings(BaseSettings):
     retrieval_default_score_threshold: float = Field(default=0.35, ge=0.0, le=1.0)
 
     rag_enabled: bool = True
-    orchestration_mode: Literal["direct", "langchain"] = "direct"
+    orchestration_mode: Literal["direct", "langchain", "langgraph"] = "direct"
     langsmith_tracing: bool = False
     rag_max_context_chunks: int = Field(default=5, ge=1, le=20)
     rag_max_context_chars: int = Field(default=6000, ge=500, le=32_000)
@@ -114,6 +114,19 @@ class Settings(BaseSettings):
     rag_max_output_tokens: int = Field(default=1024, ge=64, le=2048)
     tool_calling_max_iterations: int = Field(default=3, ge=1, le=5)
     tool_timeout_ms: int = Field(default=5000, ge=100, le=30_000)
+    graph_max_steps: int = Field(default=12, ge=2, le=20)
+    graph_max_tool_calls: int = Field(default=5, ge=1, le=10)
+
+    checkpoint_enabled: bool = False
+    checkpoint_database_url: SecretStr | None = None
+    checkpoint_schema: str = Field(
+        default="langgraph_checkpoints", min_length=1, max_length=64
+    )
+    checkpoint_pool_min_size: int = Field(default=1, ge=1, le=10)
+    checkpoint_pool_max_size: int = Field(default=5, ge=1, le=20)
+    checkpoint_connect_timeout_ms: int = Field(default=5000, ge=500, le=30_000)
+    memory_max_history_chars: int = Field(default=8000, ge=500, le=32_000)
+    memory_max_history_tokens: int = Field(default=2000, ge=128, le=8000)
 
     @field_validator("internal_auth_secret", mode="before")
     @classmethod
@@ -241,5 +254,42 @@ class Settings(BaseSettings):
         if self.generation_mode == "gemini" and self.gemini_api_key is None:
             raise ValueError(
                 "AI_GEMINI_API_KEY is required when AI_GENERATION_MODE is gemini."
+            )
+        return self
+
+    @field_validator("checkpoint_schema")
+    @classmethod
+    def validate_checkpoint_schema(cls, value: str) -> str:
+        """Accept only safe PostgreSQL schema identifiers."""
+        if not re.match(r"^[A-Za-z_][A-Za-z0-9_]*$", value):
+            raise ValueError("AI_CHECKPOINT_SCHEMA must be a valid PostgreSQL identifier.")
+        return value
+
+    @field_validator("checkpoint_database_url", mode="before")
+    @classmethod
+    def validate_checkpoint_database_url(cls, value: object) -> object:
+        """Validate PostgreSQL DSN scheme when provided."""
+        if value is None:
+            return None
+        raw = value.get_secret_value() if isinstance(value, SecretStr) else value
+        if not isinstance(raw, str) or not raw.strip():
+            raise ValueError("AI_CHECKPOINT_DATABASE_URL must not be empty.")
+        parsed = urlsplit(raw.strip())
+        if parsed.scheme not in {"postgresql", "postgres"} or not parsed.netloc:
+            raise ValueError(
+                "AI_CHECKPOINT_DATABASE_URL must be a valid postgresql:// or postgres:// URL."
+            )
+        return value
+
+    @model_validator(mode="after")
+    def validate_checkpoint_settings(self) -> "Settings":
+        """Require checkpoint DSN when checkpointing is enabled and check pool bounds."""
+        if self.checkpoint_pool_min_size > self.checkpoint_pool_max_size:
+            raise ValueError(
+                "AI_CHECKPOINT_POOL_MIN_SIZE must be <= AI_CHECKPOINT_POOL_MAX_SIZE."
+            )
+        if self.checkpoint_enabled and self.checkpoint_database_url is None:
+            raise ValueError(
+                "AI_CHECKPOINT_DATABASE_URL is required when AI_CHECKPOINT_ENABLED is true."
             )
         return self

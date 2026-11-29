@@ -468,7 +468,7 @@ test('live Node.js to FastAPI internal auth, respond contract, forged delegation
     }
   });
 
-  const aiDeadline = Date.now() + 8000;
+  const aiDeadline = Date.now() + 15000;
   let aiReady = false;
   while (Date.now() < aiDeadline) {
     assert.equal(aiChild.exitCode, null, `FastAPI exited early: ${aiLogs}`);

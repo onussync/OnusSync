@@ -102,6 +102,15 @@ export interface AiUsageMetadata {
   latencyMs: number;
 }
 
+export interface AiPendingInterrupt {
+  interruptId: string;
+  threadId: string;
+  workflowRunId: string;
+  actionVersion: number;
+  kind: 'booking_approval';
+  proposalCount: number;
+}
+
 export interface AiRespondResponse {
   contractVersion: typeof AI_CONTRACT_VERSION;
   requestId: string;
@@ -113,7 +122,25 @@ export interface AiRespondResponse {
   answer: string;
   citations: AiCitation[];
   toolProposals: AiToolProposal[];
+  pendingInterrupt?: AiPendingInterrupt | null;
   usage: AiUsageMetadata;
+}
+
+export interface AiResumeRequest {
+  contractVersion: typeof AI_CONTRACT_VERSION;
+  requestId: string;
+  deadlineAtMs: number;
+  scope: AiRespondRequest['scope'];
+  assistant: AiRequestAssistantConfig;
+  threadId: string;
+  workflowRunId: string;
+  interruptId: string;
+  actionVersion: number;
+  decision: 'approved' | 'rejected';
+  approvalId: string;
+  bookingId: string;
+  bookingStatus: 'confirmed' | 'denied' | 'cancelled' | 'expired';
+  reason: string | null;
 }
 
 function asStrictRecord(value: unknown, expectedKeys: readonly string[], label: string): Record<string, unknown> {
@@ -460,6 +487,7 @@ export function validateAiRespondResponse(value: unknown, expectedRequestId: str
     'answer',
     'citations',
     'toolProposals',
+    'pendingInterrupt',
     'usage',
   ]);
 
@@ -552,6 +580,43 @@ export function validateAiRespondResponse(value: unknown, expectedRequestId: str
     throw new Error('Invalid AI usage keys.');
   }
 
+  let pendingInterrupt: AiPendingInterrupt | null | undefined;
+  if (record.pendingInterrupt !== undefined && record.pendingInterrupt !== null) {
+    if (typeof record.pendingInterrupt !== 'object' || Array.isArray(record.pendingInterrupt)) {
+      throw new Error('Invalid AI response pendingInterrupt.');
+    }
+    const pi = record.pendingInterrupt as Record<string, unknown>;
+    const piKeys = new Set([
+      'interruptId',
+      'threadId',
+      'workflowRunId',
+      'actionVersion',
+      'kind',
+      'proposalCount',
+    ]);
+    if (Object.keys(pi).some((k) => !piKeys.has(k))) {
+      throw new Error('Invalid pendingInterrupt keys.');
+    }
+    if (
+      typeof pi.interruptId !== 'string' || !pi.interruptId ||
+      typeof pi.threadId !== 'string' || !pi.threadId ||
+      typeof pi.workflowRunId !== 'string' || !pi.workflowRunId ||
+      pi.kind !== 'booking_approval' ||
+      typeof pi.actionVersion !== 'number' || !Number.isInteger(pi.actionVersion) || pi.actionVersion < 1 ||
+      typeof pi.proposalCount !== 'number' || !Number.isInteger(pi.proposalCount) || pi.proposalCount < 1
+    ) {
+      throw new Error('Invalid pendingInterrupt shape.');
+    }
+    pendingInterrupt = {
+      interruptId: pi.interruptId,
+      threadId: pi.threadId,
+      workflowRunId: pi.workflowRunId,
+      actionVersion: pi.actionVersion,
+      kind: 'booking_approval',
+      proposalCount: pi.proposalCount,
+    };
+  }
+
   return {
     contractVersion: AI_CONTRACT_VERSION,
     requestId: expectedRequestId,
@@ -563,6 +628,7 @@ export function validateAiRespondResponse(value: unknown, expectedRequestId: str
     answer: record.answer,
     citations,
     toolProposals,
+    ...(pendingInterrupt !== undefined ? { pendingInterrupt } : {}),
     usage: {
       inputTokens: validateNonNegativeInt(usageRecord.inputTokens, 'inputTokens'),
       outputTokens: validateNonNegativeInt(usageRecord.outputTokens, 'outputTokens'),

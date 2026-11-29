@@ -1,9 +1,10 @@
-import type { AiToolProposal } from '../../integrations/ai/ai-contract.js';
+import type { AiPendingInterrupt, AiToolProposal } from '../../integrations/ai/ai-contract.js';
 import { HttpError } from '../../utils/http-error.js';
 import { createPendingBookingRequest } from '../appointments/appointments.repository.js';
 import { postgresPool } from '../../integrations/database/postgres.js';
 import { validateUuid } from '../auth/auth.validation.js';
 import { APPROVED_TOOL_REGISTRY, type ApprovedToolId } from '../assistants/assistants.types.js';
+import { createConversationHandoff } from './conversations.repository.js';
 import { createLead } from '../leads/leads.repository.js';
 import {
   computeCanonicalHash,
@@ -54,6 +55,7 @@ export interface ExecuteToolProposalsParams {
   turnIdempotencyKey: string | null;
   aiRequestId: string;
   consent?: TurnConsentInput | undefined;
+  pendingInterrupt?: AiPendingInterrupt | null | undefined;
   proposals: AiToolProposal[];
 }
 
@@ -296,6 +298,13 @@ export async function executeToolProposals(
             idempotencyKey,
             requestHash,
           },
+          params.pendingInterrupt
+            ? {
+                threadId: params.pendingInterrupt.threadId,
+                workflowRunId: params.pendingInterrupt.workflowRunId,
+                interruptId: params.pendingInterrupt.interruptId,
+              }
+            : undefined,
         );
 
         results.push({
@@ -330,11 +339,22 @@ export async function executeToolProposals(
         ) {
           throw new HttpError(400, 'INVALID_TOOL_ARGUMENTS', 'reason must be 1 to 500 characters.');
         }
+        const { handoff, created } = await createConversationHandoff({
+          businessId: params.businessId,
+          locationId: params.locationId,
+          conversationId: params.conversationId,
+          requestedByActorType: 'ai',
+          requestedByUserId: params.userId,
+          reason: args.reason.trim(),
+        });
         results.push({
           toolName,
-          status: 'recorded',
-          message: 'Human handoff proposal recorded (operator workflow pending Phase 08).',
+          status: created ? 'executed' : 'replayed',
+          message: created
+            ? 'Human handoff requested; conversation is now pending human operator.'
+            : 'Human handoff already active for this conversation.',
           resourceType: 'human_handoff',
+          resourceId: handoff.id,
         });
       } catch (error) {
         const httpErr = error instanceof HttpError ? error : null;

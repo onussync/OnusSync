@@ -14,6 +14,7 @@ import { LocationsPage } from './pages/LocationsPage';
 import { LoginPage } from './pages/LoginPage';
 import { ModulePlaceholderPage } from './pages/ModulePlaceholderPage';
 import { AssistantsPage } from './pages/AssistantsPage';
+import { ApprovalsPage } from './pages/ApprovalsPage';
 import { ConversationsPage } from './pages/ConversationsPage';
 import { KnowledgePage } from './pages/KnowledgePage';
 import { OperationsPage } from './pages/OperationsPage';
@@ -99,6 +100,8 @@ function DashboardRoutes() {
         <Route path={ROUTES.knowledge} element={<AppShell branding={system.branding} themePreference={preference} onSelectTheme={setPreference} pageTitle="Knowledge Base"><KnowledgePage /></AppShell>} />
 
         <Route path={ROUTES.operations} element={<AppShell branding={system.branding} themePreference={preference} onSelectTheme={setPreference} pageTitle="Leads & Bookings"><OperationsPage /></AppShell>} />
+
+        <Route path={ROUTES.approvals} element={<AppShell branding={system.branding} themePreference={preference} onSelectTheme={setPreference} pageTitle="Approvals"><ApprovalsPage /></AppShell>} />
 
         <Route
           path={ROUTES.staff}

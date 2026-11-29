@@ -25,6 +25,8 @@ export interface Conversation {
   assistantVersionId: string;
   channel: ConversationChannel;
   status: ConversationStatus;
+  assignedOperatorUserId: string | null;
+  handoffReason: string | null;
   createdByUserId: string | null;
   messageCount: number;
   lastMessageAt: Date | null;
