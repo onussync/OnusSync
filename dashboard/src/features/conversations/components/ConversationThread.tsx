@@ -10,13 +10,45 @@ import { SelectField } from '../../../components/ui/SelectField';
 import { Spinner } from '../../../components/ui/Spinner';
 import { TextareaField } from '../../../components/ui/TextareaField';
 import type { UserMembershipSummary } from '../../auth/types';
-import { STATUSES, type ConversationStatus } from '../types';
+import { STATUSES, type ConversationStatus, type ToolExecutionSummary } from '../types';
 import { useConversation } from '../useConversation';
 
 interface StoredCitation {
   sourceId: string;
   chunkId: string;
   title: string;
+}
+
+function parseToolExecutions(raw: unknown): ToolExecutionSummary[] {
+  if (typeof raw !== 'string' || !raw.trim()) return [];
+  try {
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (item): item is ToolExecutionSummary =>
+        typeof item === 'object' &&
+        item !== null &&
+        typeof item.toolName === 'string' &&
+        typeof item.status === 'string' &&
+        typeof item.message === 'string',
+    );
+  } catch {
+    return [];
+  }
+}
+
+function executionBadgeTone(item: ToolExecutionSummary) {
+  if (item.status === 'rejected' || item.status === 'failed') return 'danger';
+  if (item.bookingStatus === 'pending_approval') return 'warning';
+  if (item.status === 'recorded') return 'neutral';
+  return 'success';
+}
+
+function executionBadgeLabel(item: ToolExecutionSummary): string {
+  if (item.bookingStatus === 'pending_approval') return 'Pending Approval';
+  if (item.resourceType === 'human_handoff') return 'Human Handoff Proposed';
+  if (item.status === 'replayed') return 'Replayed';
+  return item.status;
 }
 
 function parseCitations(raw: unknown): StoredCitation[] {
@@ -55,13 +87,37 @@ export function ConversationThread({ membership, id, onRemoved }: { membership: 
         {!thread.messages.length && <div className="conversation-empty">No messages yet. Send a question to test this assistant.</div>}
         {thread.messages.map(m => {
           const citations = m.role === 'assistant' ? parseCitations(m.metadata.citationsJson) : [];
+          const executions = m.role === 'assistant' ? parseToolExecutions(m.metadata.toolExecutionsJson) : [];
           const isAbstained = m.role === 'assistant' && m.metadata.aiStatus === 'abstained';
           const isGrounded = m.role === 'assistant' && m.metadata.grounded === true;
-          return <article key={m.id} className={`conversation-bubble conversation-bubble--${m.role}`}><header><strong>{m.role === 'user' ? 'You' : m.role === 'assistant' ? 'Assistant' : m.role}</strong>{isGrounded && <Badge tone="success">Grounded</Badge>}{isAbstained && <Badge tone="warning">Abstained</Badge>}<time dateTime={m.createdAt}>{new Date(m.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</time></header><p>{m.content}</p>{citations.length > 0 && <div className="conversation-citations"><small><strong>Sources:</strong> {citations.map(cit => `${cit.title} (${cit.chunkId.slice(0, 8)})`).join(' · ')}</small></div>}{m.role === 'assistant' && <details className="conversation-metadata"><summary>Response details</summary><small>{['mode', 'model', 'promptVersion', 'aiStatus', 'grounded', 'inputTokens', 'outputTokens', 'totalTokens', 'latencyMs'].filter(k => m.metadata[k] !== undefined).map(k => `${k}: ${String(m.metadata[k])}`).join(' · ')}</small></details>}</article>;
+          return <article key={m.id} className={`conversation-bubble conversation-bubble--${m.role}`}><header><strong>{m.role === 'user' ? 'You' : m.role === 'assistant' ? 'Assistant' : m.role}</strong>{isGrounded && <Badge tone="success">Grounded</Badge>}{isAbstained && <Badge tone="warning">Abstained</Badge>}<time dateTime={m.createdAt}>{new Date(m.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</time></header><p>{m.content}</p>{citations.length > 0 && <div className="conversation-citations"><small><strong>Sources:</strong> {citations.map(cit => `${cit.title} (${cit.chunkId.slice(0, 8)})`).join(' · ')}</small></div>}{executions.length > 0 && <div className="conversation-citations" aria-label="Tool execution results">{executions.map((ex, idx) => <div key={`${ex.toolName}-${idx}`}><Badge tone={executionBadgeTone(ex)}>{executionBadgeLabel(ex)}</Badge> <small><strong>{ex.toolName}</strong>{ex.code ? ` (${ex.code})` : ''}: {ex.message}</small></div>)}</div>}{m.role === 'assistant' && <details className="conversation-metadata"><summary>Response details</summary><small>{['mode', 'model', 'promptVersion', 'aiStatus', 'grounded', 'inputTokens', 'outputTokens', 'totalTokens', 'latencyMs'].filter(k => m.metadata[k] !== undefined).map(k => `${k}: ${String(m.metadata[k])}`).join(' · ')}</small></details>}</article>;
         })}
         {thread.busy && <p role="status" className="conversation-generating"><Spinner size="sm" />Working… waiting for the complete response.</p>}<div ref={end} />
       </div>
       <CardBody className="conversation-composer"><form onSubmit={e => { e.preventDefault(); void thread.send(); }}>
+        <div className="conversation-consent" style={{ display: 'grid', gap: '0.4rem', marginBottom: '0.6rem', fontSize: '0.85rem' }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '1rem' }}>
+            <label style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+              <input type="checkbox" checked={thread.grantLeadConsent} disabled={thread.busy} onChange={e => thread.setGrantLeadConsent(e.target.checked)} />
+              <span>Explicit consent: Lead capture</span>
+            </label>
+            <label style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+              <input type="checkbox" checked={thread.grantBookingConsent} disabled={thread.busy} onChange={e => thread.setGrantBookingConsent(e.target.checked)} />
+              <span>Explicit consent: Pending booking request</span>
+            </label>
+          </div>
+          {(thread.grantLeadConsent || thread.grantBookingConsent) && (
+            <input
+              type="text"
+              aria-label="Consent statement"
+              value={thread.consentText}
+              disabled={thread.busy}
+              onChange={e => thread.setConsentText(e.target.value)}
+              placeholder="Explicit customer consent statement"
+              style={{ padding: '0.35rem 0.5rem', borderRadius: '0.375rem', border: '1px solid var(--border-subtle, #cbd5e1)' }}
+            />
+          )}
+        </div>
         <TextareaField id="playground-message" label="Message to assistant" rows={2} maxLength={4000} value={thread.text} disabled={thread.busy || c.channel !== 'playground' || c.status !== 'active'} onChange={e => thread.setText(e.target.value)} onKeyDown={event => {
           if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
             event.preventDefault();

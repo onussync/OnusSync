@@ -10,6 +10,7 @@ export const ROUTES = {
   staff: '/staff',
   assistants: '/assistants',
   knowledge: '/knowledge',
+  operations: '/operations',
   conversations: '/conversations',
   diagnostics: '/diagnostics',
 } as const;
@@ -71,6 +72,14 @@ export const DASHBOARD_NAV_ITEMS: readonly NavItemConfig[] = [
     label: 'Knowledge Base',
     description: 'TXT and Markdown uploads, visibility, versions, ingestion jobs, and chunks.',
     icon: 'fileText',
+    implemented: true,
+    section: 'workspace',
+  },
+  {
+    path: ROUTES.operations,
+    label: 'Leads & Bookings',
+    description: 'Consented lead capture, fixed appointment slots, and pending booking requests.',
+    icon: 'clock',
     implemented: true,
     section: 'workspace',
   },

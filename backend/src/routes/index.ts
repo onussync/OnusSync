@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { aiRouter } from '../modules/ai/ai.routes.js';
+import { internalAppointmentsRouter } from '../modules/appointments/appointments.routes.js';
 import { authRouter } from '../modules/auth/auth.routes.js';
 import { brandingRouter } from '../modules/branding/branding.routes.js';
 import { businessesRouter } from '../modules/businesses/businesses.routes.js';
@@ -15,6 +16,7 @@ apiRouter.use('/branding', brandingRouter);
 apiRouter.use('/ai', aiRouter);
 apiRouter.use('/auth', authRouter);
 apiRouter.use('/businesses', businessesRouter);
+apiRouter.use('/internal/appointments', internalAppointmentsRouter);
 apiRouter.use('/internal/ingestion-jobs', internalIngestionJobsRouter);
 apiRouter.use('/internal/retrieval', internalRetrievalRouter);
 apiRouter.use('/internal/vector-cleanup-jobs', internalVectorCleanupRouter);

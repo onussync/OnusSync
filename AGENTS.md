@@ -47,6 +47,7 @@ These are planned choices, not instructions to install or initialize them immedi
 - Introduce infrastructure and frameworks only when required by an approved feature.
 - Maintain centralized branding configuration when application development begins, so the product name can be changed later. Avoid scattering product-name literals throughout application code.
 - Use only OnusSync branding. Do not introduce branding from other projects or reference products.
+- **Database migration immutability**: Never modify, reformat, or delete previously applied SQL migration files (`backend/database/migrations/NNNN_*.sql`), even for whitespace or comments. Any schema or constraint change after a migration has been applied must be introduced as a new, higher-numbered forward migration file.
 - Explain meaningful design decisions and tradeoffs in a way that supports learning and interview preparation.
 
 ## Security, validation, and testing

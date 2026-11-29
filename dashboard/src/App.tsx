@@ -16,6 +16,7 @@ import { ModulePlaceholderPage } from './pages/ModulePlaceholderPage';
 import { AssistantsPage } from './pages/AssistantsPage';
 import { ConversationsPage } from './pages/ConversationsPage';
 import { KnowledgePage } from './pages/KnowledgePage';
+import { OperationsPage } from './pages/OperationsPage';
 import { StaffPage } from './pages/StaffPage';
 
 function DashboardRoutes() {
@@ -96,6 +97,8 @@ function DashboardRoutes() {
         <Route path={ROUTES.assistants} element={<AppShell branding={system.branding} themePreference={preference} onSelectTheme={setPreference} pageTitle="AI Assistants"><AssistantsPage /></AppShell>} />
 
         <Route path={ROUTES.knowledge} element={<AppShell branding={system.branding} themePreference={preference} onSelectTheme={setPreference} pageTitle="Knowledge Base"><KnowledgePage /></AppShell>} />
+
+        <Route path={ROUTES.operations} element={<AppShell branding={system.branding} themePreference={preference} onSelectTheme={setPreference} pageTitle="Leads & Bookings"><OperationsPage /></AppShell>} />
 
         <Route
           path={ROUTES.staff}

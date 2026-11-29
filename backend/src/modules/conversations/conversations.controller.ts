@@ -174,6 +174,7 @@ export async function handleCreateConversationTurn(req: Request, res: Response):
     userMessage: serializeMessage(result.userMessage),
     assistantMessage: serializeMessage(result.assistantMessage),
     ai: result.ai,
+    toolExecutions: result.toolExecutions,
     idempotentReplay: !result.created,
   });
 }

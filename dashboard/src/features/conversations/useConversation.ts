@@ -4,12 +4,15 @@ import { assistantRequest } from '../assistants/api';
 import type { AssistantVersion } from '../assistants/types';
 import { ConversationApi } from './api';
 import { logicalRequest, validateMessage } from './validation';
-import type { Conversation, Message } from './types';
+import type { Conversation, Message, TurnConsentPayload, TurnConsentScope } from './types';
 export function useConversation(membership: UserMembershipSummary, id: string) {
   const [conversation, setConversation] = useState<Conversation | null>(null);
   const [version, setVersion] = useState<AssistantVersion | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
   const [text, setText] = useState('');
+  const [grantLeadConsent, setGrantLeadConsent] = useState(false);
+  const [grantBookingConsent, setGrantBookingConsent] = useState(false);
+  const [consentText, setConsentText] = useState('Customer explicitly consented to this action.');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [revision, setRevision] = useState(0);
@@ -38,16 +41,31 @@ export function useConversation(membership: UserMembershipSummary, id: string) {
   }
   async function send() {
     const issue = validateMessage(text); if (issue) { setError(issue); return; }
+    const scopes: TurnConsentScope[] = [];
+    if (grantLeadConsent) scopes.push('lead_capture');
+    if (grantBookingConsent) scopes.push('appointment_booking');
+    if (scopes.length > 0 && !consentText.trim()) {
+      setError('Consent statement is required when customer consent is enabled.');
+      return;
+    }
+    const consent: TurnConsentPayload | undefined = scopes.length > 0
+      ? { granted: true, consentText: consentText.trim(), scope: scopes }
+      : undefined;
     await perform(async api => {
       const logical = logicalRequest(pending.current, text.trim()); pending.current = logical;
-      const result = await api.turn(id, logical.content, logical.key);
+      const result = await api.turn(id, logical.content, logical.key, consent);
       setMessages(previous => { const map = new Map(previous.map(m => [m.id, m])); map.set(result.userMessage.id, result.userMessage); map.set(result.assistantMessage.id, result.assistantMessage); return [...map.values()].sort((a, b) => a.sequenceNumber - b.sequenceNumber); });
       setText(''); pending.current = null;
+      setGrantLeadConsent(false); setGrantBookingConsent(false);
     });
   }
   function retry() { setError(''); setConversation(null); setRevision(n => n + 1); }
-  return {    
-conversation, version, messages, text, setText, error, busy, send, retry, perform,
-    changeStatus: (status: Conversation['status']) => perform(async api => setConversation(await api.status(id, status)))  
-};
+  return {
+    conversation, version, messages, text, setText,
+    grantLeadConsent, setGrantLeadConsent,
+    grantBookingConsent, setGrantBookingConsent,
+    consentText, setConsentText,
+    error, busy, send, retry, perform,
+    changeStatus: (status: Conversation['status']) => perform(async api => setConversation(await api.status(id, status)))
+  };
 }

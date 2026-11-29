@@ -2,8 +2,10 @@ import { Router } from 'express';
 import { requireAuth, requireCsrf } from '../../middlewares/auth.js';
 import { requireTenantMembership } from '../../middlewares/tenant.js';
 import { assistantsRouter } from '../assistants/assistants.routes.js';
+import { appointmentsRouter } from '../appointments/appointments.routes.js';
 import { conversationsRouter } from '../conversations/conversations.routes.js';
 import { documentsRouter } from '../documents/documents.routes.js';
+import { leadsRouter } from '../leads/leads.routes.js';
 import { knowledgeSearchRouter } from '../retrieval/retrieval.routes.js';
 import {
   handleArchiveBusinessLocation,
@@ -62,6 +64,8 @@ businessesRouter.get(
 );
 
 businessesRouter.use('/:businessId/assistants', assistantsRouter);
+businessesRouter.use('/:businessId/appointments', appointmentsRouter);
 businessesRouter.use('/:businessId/conversations', conversationsRouter);
 businessesRouter.use('/:businessId/documents', documentsRouter);
 businessesRouter.use('/:businessId/knowledge', knowledgeSearchRouter);
+businessesRouter.use('/:businessId/leads', leadsRouter);

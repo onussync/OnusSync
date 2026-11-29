@@ -1,0 +1,66 @@
+.ops-page {
+  display: grid;
+  gap: 1.25rem;
+}
+
+.ops-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.ops-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 1.25rem;
+  align-items: start;
+}
+
+.ops-form {
+  display: grid;
+  gap: 0.85rem;
+}
+
+.ops-checkbox {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+
+.ops-divider {
+  border: 0;
+  border-top: 1px solid var(--border-subtle, #e2e8f0);
+  margin: 1.25rem 0;
+}
+
+.ops-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.75rem;
+}
+
+.ops-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.75rem;
+  border: 1px solid var(--border-subtle, #e2e8f0);
+  border-radius: 0.5rem;
+}
+
+.ops-meta {
+  font-size: 0.82rem;
+  color: var(--text-muted, #64748b);
+  margin-top: 0.25rem;
+}
+
+.ops-empty {
+  color: var(--text-muted, #64748b);
+  margin: 0;
+}
+

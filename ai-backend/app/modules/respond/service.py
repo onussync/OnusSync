@@ -6,12 +6,15 @@ from app.core.async_boundary import run_cpu_bound
 from app.core.config import Settings
 from app.integrations.gemini_client import GeminiAdapter
 from app.integrations.gemini_embeddings import EmbeddingAdapter
+from app.integrations.langchain_gemini import LangChainGeminiAdapter
+from app.modules.respond.langchain_rag import generate_langchain_rag_response
 from app.modules.respond.prompts import (
     PROMPT_VERSION,
     build_gemini_contents,
     build_system_instruction,
 )
 from app.modules.respond.rag import generate_rag_response
+from app.modules.respond.tools import run_bounded_tool_turn
 from app.modules.respond.schemas import (
     AiRespondRequest,
     AiRespondResponse,
@@ -73,6 +76,26 @@ async def generate_ai_response(
         )
 
     if settings.rag_enabled and embedding_adapter is not None:
+        if settings.orchestration_mode == "langchain":
+            if settings.gemini_api_key is None:
+                raise ValueError("AI_GEMINI_API_KEY is required in gemini mode.")
+            langchain_adapter = LangChainGeminiAdapter(
+                api_key=settings.gemini_api_key.get_secret_value(),
+                default_model=settings.gemini_model,
+            )
+            if request_data.assistant.allowed_tools:
+                return await run_bounded_tool_turn(
+                    request_data,
+                    settings,
+                    langchain_adapter,
+                    embedding_adapter=embedding_adapter,
+                )
+            return await generate_langchain_rag_response(
+                request_data,
+                settings,
+                langchain_adapter,
+                embedding_adapter,
+            )
         return await generate_rag_response(
             request_data,
             settings,

@@ -169,7 +169,7 @@ test('live migrations and core tenant schema', { skip: !databaseUrl, timeout: 45
         assert.equal(signal, null);
       }
       const combined = first.output() + second.output();
-      assert.equal(combined.match(/Applied migration:/g)?.length, 22);
+      assert.equal(combined.match(/Applied migration:/g)?.length, 25);
       assert.match(combined, /Database migrations are up to date/);
       assert.ok(!combined.includes(scopedUrl.href));
       if (scopedUrl.password) assert.ok(!combined.includes(scopedUrl.password));
@@ -178,7 +178,7 @@ test('live migrations and core tenant schema', { skip: !databaseUrl, timeout: 45
       lock.release();
     }
     const versions = await postgresPool.query('SELECT version FROM schema_migrations ORDER BY version');
-    assert.deepEqual(versions.rows.map((row) => row.version), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22]);
+    assert.deepEqual(versions.rows.map((row) => row.version), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25]);
   });
 
   await t.test('repeated execution preserves history and reports no pending migrations', async () => {
@@ -196,6 +196,14 @@ test('live migrations and core tenant schema', { skip: !databaseUrl, timeout: 45
       ORDER BY tablename, indexname
     `, [schema]);
     assert.deepEqual(indexes.rows, [
+      { tablename: 'appointment_resources', indexname: 'appointment_resources_business_id_unique' },
+      { tablename: 'appointment_resources', indexname: 'appointment_resources_business_name_unique' },
+      { tablename: 'appointment_resources', indexname: 'appointment_resources_pkey' },
+      { tablename: 'appointment_slots', indexname: 'appointment_slots_business_id_unique' },
+      { tablename: 'appointment_slots', indexname: 'appointment_slots_business_window_idx' },
+      { tablename: 'appointment_slots', indexname: 'appointment_slots_pkey' },
+      { tablename: 'appointment_slots', indexname: 'appointment_slots_resource_window_idx' },
+      { tablename: 'appointment_slots', indexname: 'appointment_slots_resource_window_unique' },
       { tablename: 'assistant_version_knowledge_locations', indexname: 'assistant_version_knowledge_locations_loc_idx' },
       { tablename: 'assistant_version_knowledge_locations', indexname: 'assistant_version_knowledge_locations_pkey' },
       { tablename: 'assistant_versions', indexname: 'assistant_versions_assistant_id_unique' },
@@ -211,6 +219,11 @@ test('live migrations and core tenant schema', { skip: !databaseUrl, timeout: 45
       { tablename: 'assistants', indexname: 'assistants_pkey' },
       { tablename: 'auth_login_attempts', indexname: 'auth_login_attempts_locked_until_idx' },
       { tablename: 'auth_login_attempts', indexname: 'auth_login_attempts_pkey' },
+      { tablename: 'booking_requests', indexname: 'booking_requests_business_id_unique' },
+      { tablename: 'booking_requests', indexname: 'booking_requests_business_slot_idx' },
+      { tablename: 'booking_requests', indexname: 'booking_requests_business_status_idx' },
+      { tablename: 'booking_requests', indexname: 'booking_requests_idempotency_unique' },
+      { tablename: 'booking_requests', indexname: 'booking_requests_pkey' },
       { tablename: 'business_knowledge_versions', indexname: 'business_knowledge_versions_pkey' },
       { tablename: 'business_locations', indexname: 'business_locations_business_active_idx' },
       { tablename: 'business_locations', indexname: 'business_locations_business_id_unique' },
@@ -252,6 +265,11 @@ test('live migrations and core tenant schema', { skip: !databaseUrl, timeout: 45
       { tablename: 'documents', indexname: 'documents_business_location_idx' },
       { tablename: 'documents', indexname: 'documents_business_visibility_idx' },
       { tablename: 'documents', indexname: 'documents_pkey' },
+      { tablename: 'leads', indexname: 'leads_business_created_idx' },
+      { tablename: 'leads', indexname: 'leads_business_id_unique' },
+      { tablename: 'leads', indexname: 'leads_business_status_idx' },
+      { tablename: 'leads', indexname: 'leads_idempotency_unique' },
+      { tablename: 'leads', indexname: 'leads_pkey' },
       { tablename: 'schema_migrations', indexname: 'schema_migrations_filename_key' },
       { tablename: 'schema_migrations', indexname: 'schema_migrations_pkey' },
       { tablename: 'staff_sessions', indexname: 'staff_sessions_active_expires_at_idx' },
@@ -408,7 +426,7 @@ test('live migrations and core tenant schema', { skip: !databaseUrl, timeout: 45
       }
       await assert.rejects(runMigrations(directory), /Migration history differs from local files/);
       const history = await postgresPool.query('SELECT count(*)::integer AS count FROM schema_migrations');
-      assert.equal(history.rows[0].count, 22);
+      assert.equal(history.rows[0].count, 25);
     }
   });
 
@@ -434,7 +452,7 @@ test('live migrations and core tenant schema', { skip: !databaseUrl, timeout: 45
     const rolledBack = await postgresPool.query("SELECT to_regclass('pending_probe') AS pending, to_regclass('partial_probe') AS partial");
     assert.deepEqual(rolledBack.rows, [{ pending: null, partial: null }]);
     const history = await postgresPool.query('SELECT version FROM schema_migrations ORDER BY version');
-    assert.deepEqual(history.rows.map((row) => row.version), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22]);
+    assert.deepEqual(history.rows.map((row) => row.version), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25]);
 
     await writeFile(failingFile, 'CREATE TABLE corrected_probe (id integer);');
     assert.deepEqual(await runMigrations(directory), ['0098_pending.sql', '0099_failure.sql']);

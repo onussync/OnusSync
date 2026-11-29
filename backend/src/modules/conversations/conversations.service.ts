@@ -3,6 +3,10 @@ import type { AuthContext, TenantContext } from '../../types/express.js';
 import { HttpError } from '../../utils/http-error.js';
 import { findAssistantVersionForTenant } from '../assistants/assistants.repository.js';
 import {
+  executeToolProposals,
+  type ToolProposalExecutionResult,
+} from './tool-proposal-executor.js';
+import {
   appendConversationMessage,
   createPlaygroundConversation,
   findActiveConversationForTenant,
@@ -166,12 +170,23 @@ export async function executeStaffConversationTurn(
     );
 
     if (existingTurn) {
+      let replayedExecutions: ToolProposalExecutionResult[] = [];
+      if (typeof existingTurn.assistantMessage.metadata.toolExecutionsJson === 'string') {
+        try {
+          replayedExecutions = JSON.parse(
+            existingTurn.assistantMessage.metadata.toolExecutionsJson,
+          ) as ToolProposalExecutionResult[];
+        } catch {
+          replayedExecutions = [];
+        }
+      }
       return {
         conversationId: conversation.id,
         assistantVersionId: conversation.assistantVersionId,
         userMessage: existingTurn.userMessage,
         assistantMessage: existingTurn.assistantMessage,
         ai: aiSummaryFromMetadata(existingTurn.assistantMessage.metadata),
+        toolExecutions: replayedExecutions,
         created: false,
       };
     }
@@ -228,6 +243,27 @@ export async function executeStaffConversationTurn(
     },
   });
 
+  const toolExecutions = await executeToolProposals({
+    businessId: tenant.businessId,
+    locationId: conversation.locationId,
+    conversationId: conversation.id,
+    userId: auth.user.id,
+    allowedTools: assistantVersion.allowedTools,
+    turnIdempotencyKey: input.idempotencyKey,
+    aiRequestId: aiResponse.requestId,
+    consent: input.consent,
+    proposals: aiResponse.toolProposals,
+  });
+
+  const failedProposals = toolExecutions.filter(
+    (item) => item.status === 'rejected' || item.status === 'failed',
+  );
+  let assistantAnswer = aiResponse.answer;
+  if (failedProposals.length > 0) {
+    const codes = failedProposals.map((item) => item.code ?? item.status).join(', ');
+    assistantAnswer = `${aiResponse.answer}\n\n[Note: Proposed action could not be completed (${codes}) and was not saved.]`;
+  }
+
   const assistantMetadata: MessageMetadata = {
     mode: aiResponse.mode,
     model: aiResponse.model,
@@ -240,6 +276,7 @@ export async function executeStaffConversationTurn(
     totalTokens: aiResponse.usage.totalTokens,
     latencyMs: aiResponse.usage.latencyMs,
     citationsJson: aiResponse.citations.length > 0 ? JSON.stringify(aiResponse.citations) : null,
+    toolExecutionsJson: toolExecutions.length > 0 ? JSON.stringify(toolExecutions) : null,
   };
 
   const persisted = await persistConversationTurn({
@@ -247,7 +284,7 @@ export async function executeStaffConversationTurn(
     conversationId: conversation.id,
     authorUserId: auth.user.id,
     userContent: input.content,
-    assistantContent: aiResponse.answer,
+    assistantContent: assistantAnswer,
     assistantMetadata,
     idempotencyKey: input.idempotencyKey,
   });
@@ -258,6 +295,7 @@ export async function executeStaffConversationTurn(
     userMessage: persisted.userMessage,
     assistantMessage: persisted.assistantMessage,
     ai: aiSummaryFromMetadata(persisted.assistantMessage.metadata),
+    toolExecutions,
     created: persisted.created,
   };
 }

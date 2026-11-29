@@ -1,6 +1,7 @@
 """Application composition and ASGI entry point."""
 
 import logging
+import os
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -55,6 +56,9 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
 def create_app(settings: Settings | None = None) -> FastAPI:
     """Assemble an application with validated settings, middleware, and centralized routes."""
     application_settings = settings if settings is not None else Settings()
+    if not application_settings.langsmith_tracing:
+        os.environ["LANGSMITH_TRACING"] = "false"
+        os.environ["LANGCHAIN_TRACING_V2"] = "false"
     application = FastAPI(title=application_settings.app_name, lifespan=lifespan)
     application.state.settings = application_settings
     application.state.gemini_adapter = (

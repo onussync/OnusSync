@@ -1,6 +1,6 @@
 # OnusSync Technical Interview Coverage
 
-Status: preparation plan, not a claim of implemented features or demonstrated proficiency. Phase 00 — Step 03, 27 November 2026.
+Status: active implementation tracking (updated 29 November 2026). Practical implementation through Phase `07` (`00`–`07`) is locally verified in [PROGRESS.md](PROGRESS.md); remaining steps (`08.01`–`15.04`) remain planned/optional, and formal learner proficiency assessments remain pending.
 
 ## Classification rules
 
@@ -8,7 +8,7 @@ Status: preparation plan, not a claim of implemented features or demonstrated pr
 - **Conceptual interview preparation:** Explain concepts, compare alternatives, and practice interview questions without adding a product dependency.
 - **Optional future implementation:** Requires separate approval after the core product or prerequisite is verified. It is not a requirement for the interview MVP.
 
-Git is the only selected engineering tool whose use is verified in this record: a README-only initial commit and push exist. No application phase, database/model integration, AI framework, container setup, CI workflow, or runtime evaluation is verified complete. A dashboard scaffold and dependencies appeared separately during this step; they remain unreviewed and do not establish product functionality or learner proficiency. No learning topic has yet been assessed as demonstrated.
+Phases `00`–`07` have verified local implementation evidence in [PROGRESS.md](PROGRESS.md) (Node.js/PostgreSQL multi-tenant business service, FastAPI AI service, Google Gemini, document ingestion/chunking, Qdrant embeddings/semantic search/RAG, LangChain model/retriever/tool primitives, lead capture/slots/pending bookings, Gemini function schemas + read-only availability tool, and deterministic Node.js tool-proposal execution). Dashboard UI for Phases `01`–`06` and the public `website/` landing page were also implemented ahead of Phases `11` and `14`. No learning topic has yet been assessed as demonstrated.
 
 ## Coverage matrix
 

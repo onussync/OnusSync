@@ -14,6 +14,8 @@ import {
   type MessageMetadata,
   type MessageMetadataValue,
   type StaffSubmittableMessageRole,
+  type TurnConsentInput,
+  type TurnConsentScope,
   type UpdateConversationStatusInput,
 } from './conversations.types.js';
 
@@ -28,7 +30,9 @@ const CREATE_CONVERSATION_FIELDS = new Set([
 const UPDATE_CONVERSATION_FIELDS = new Set(['status']);
 
 const CREATE_MESSAGE_FIELDS = new Set(['role', 'content', 'metadata', 'idempotencyKey']);
-const CREATE_TURN_FIELDS = new Set(['content', 'idempotencyKey']);
+const CREATE_TURN_FIELDS = new Set(['content', 'idempotencyKey', 'consent']);
+const CONSENT_FIELDS = new Set(['granted', 'consentText', 'scope']);
+const VALID_CONSENT_SCOPES = new Set<string>(['lead_capture', 'appointment_booking']);
 const MAX_TURN_CONTENT_LENGTH = 4000;
 
 const STAFF_SUBMITTABLE_ROLES = new Set<string>(['user', 'operator']);
@@ -328,9 +332,39 @@ export function validateCreateTurnInput(
     );
   }
 
+  let consent: TurnConsentInput | undefined;
+  if (record.consent !== undefined) {
+    const consentObj = assertPlainObject(record.consent, 'consent must be a JSON object.');
+    assertAllowedKeys(consentObj, CONSENT_FIELDS, 'consent contains unsupported fields.');
+    if (typeof consentObj.granted !== 'boolean') {
+      throw new HttpError(400, 'VALIDATION_ERROR', 'consent.granted must be a boolean.');
+    }
+    let consentText: string | undefined;
+    if (consentObj.consentText !== undefined) {
+      if (typeof consentObj.consentText !== 'string' || consentObj.consentText.trim().length === 0 || consentObj.consentText.trim().length > 500) {
+        throw new HttpError(400, 'VALIDATION_ERROR', 'consent.consentText must be 1 to 500 characters.');
+      }
+      consentText = consentObj.consentText.trim();
+    }
+    let scope: TurnConsentScope[] | undefined;
+    if (consentObj.scope !== undefined) {
+      if (!Array.isArray(consentObj.scope) || consentObj.scope.length === 0) {
+        throw new HttpError(400, 'VALIDATION_ERROR', 'consent.scope must be a non-empty array.');
+      }
+      for (const item of consentObj.scope) {
+        if (typeof item !== 'string' || !VALID_CONSENT_SCOPES.has(item)) {
+          throw new HttpError(400, 'VALIDATION_ERROR', 'consent.scope contains an unsupported value.');
+        }
+      }
+      scope = Array.from(new Set(consentObj.scope)) as TurnConsentScope[];
+    }
+    consent = { granted: consentObj.granted, consentText, scope };
+  }
+
   return {
     content,
     idempotencyKey: resolveIdempotencyKey(record.idempotencyKey, idempotencyHeader),
+    ...(consent !== undefined ? { consent } : {}),
   };
 }
 

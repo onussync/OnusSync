@@ -1,6 +1,6 @@
 import { apiRequest, ApiClientError, type ApiRequestOptions } from '../../services/api/client.ts';
 import type { UserMembershipSummary } from '../auth/types';
-import { STATUSES, type Conversation, type Message, type Pagination, type Turn } from './types.ts';
+import { STATUSES, type Conversation, type Message, type Pagination, type Turn, type TurnConsentPayload } from './types.ts';
 const record = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 export function isConversation(v: unknown, businessId: string): v is Conversation {
   return record(v) && v.businessId === businessId && ['id', 'assistantId', 'assistantVersionId', 'createdAt', 'updatedAt'].every(k => typeof v[k] === 'string')
@@ -55,13 +55,14 @@ export class ConversationApi {
       offset += r.messages.length;
     }
   }
-  async turn(id: string, content: string, key: string): Promise<Turn> {
-    const r = await this.request(`/${encodeURIComponent(id)}/turns`, { method: 'POST', headers: { 'Idempotency-Key': key }, body: { content } });
+  async turn(id: string, content: string, key: string, consent?: TurnConsentPayload): Promise<Turn> {
+    const body = consent ? { content, consent } : { content };
+    const r = await this.request(`/${encodeURIComponent(id)}/turns`, { method: 'POST', headers: { 'Idempotency-Key': key }, body });
     if (r.conversationId !== id || typeof r.assistantVersionId !== 'string' || !isMessage(r.userMessage, this.membership.businessId, id)
       || !isMessage(r.assistantMessage, this.membership.businessId, id) || r.userMessage.role !== 'user' || r.assistantMessage.role !== 'assistant'
       || !record(r.ai) || !['mode', 'model', 'promptVersion', 'status', 'requestId'].every(k => typeof (r.ai as Record<string, unknown>)[k] === 'string')
       || typeof r.ai.grounded !== 'boolean' || !record(r.ai.usage) || !['inputTokens', 'outputTokens', 'totalTokens', 'latencyMs'].every(k => typeof ((r.ai as Record<string, unknown>).usage as Record<string, unknown>)[k] === 'number')) this.invalid();
-    return r as unknown as Turn;
+    return { ...(r as unknown as Turn), toolExecutions: Array.isArray(r.toolExecutions) ? r.toolExecutions : [] };
   }
   async status(id: string, status: Conversation['status']) {
     const r = await this.request(`/${encodeURIComponent(id)}`, { method: 'PATCH', body: { status } });

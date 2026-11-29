@@ -106,10 +106,14 @@ class Settings(BaseSettings):
     retrieval_default_score_threshold: float = Field(default=0.35, ge=0.0, le=1.0)
 
     rag_enabled: bool = True
+    orchestration_mode: Literal["direct", "langchain"] = "direct"
+    langsmith_tracing: bool = False
     rag_max_context_chunks: int = Field(default=5, ge=1, le=20)
     rag_max_context_chars: int = Field(default=6000, ge=500, le=32_000)
     rag_max_history_messages: int = Field(default=10, ge=0, le=20)
     rag_max_output_tokens: int = Field(default=1024, ge=64, le=2048)
+    tool_calling_max_iterations: int = Field(default=3, ge=1, le=5)
+    tool_timeout_ms: int = Field(default=5000, ge=100, le=30_000)
 
     @field_validator("internal_auth_secret", mode="before")
     @classmethod

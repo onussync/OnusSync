@@ -11,6 +11,24 @@ export interface Message {
   metadata: Record<string, string | number | boolean | null>;
 }
 export interface Pagination { limit: number; offset: number; total: number; hasMore: boolean }
+export type TurnConsentScope = 'lead_capture' | 'appointment_booking';
+
+export interface TurnConsentPayload {
+  granted: true;
+  consentText: string;
+  scope: TurnConsentScope[];
+}
+
+export interface ToolExecutionSummary {
+  toolName: string;
+  status: 'executed' | 'replayed' | 'recorded' | 'rejected' | 'failed';
+  code?: string;
+  message: string;
+  resourceType?: 'lead' | 'booking_request' | 'human_handoff';
+  resourceId?: string;
+  bookingStatus?: string;
+}
+
 export interface Turn {
   businessId: string; conversationId: string; assistantVersionId: string;
   userMessage: Message; assistantMessage: Message; idempotentReplay: boolean;
@@ -18,4 +36,5 @@ export interface Turn {
     mode: string; model: string; promptVersion: string; grounded: boolean; status: string; requestId: string;
     usage: { inputTokens: number; outputTokens: number; totalTokens: number; latencyMs: number }
   };
+  toolExecutions: ToolExecutionSummary[];
 }

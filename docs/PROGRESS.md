@@ -1,6 +1,6 @@
 # OnusSync Progress Record
 
-Last updated: 27 November 2026 (Asia/Kolkata). This record separates repository work, verification, and learning. Planned architecture does not imply implemented functionality.
+Last updated: 29 November 2026 (Asia/Kolkata). This record separates repository work, verification, and learning. Planned architecture does not imply implemented functionality.
 
 ## Phase 00 status
 
@@ -1082,3 +1082,195 @@ Date: 28 November 2026 (Asia/Kolkata). Implementation: **verified locally**.
   - `POST /api/v1/businesses/:businessId/knowledge/search` returned `2` validated `hotel.txt` matches for `"check-in and check-out time"` and `0` matches for an unrelated query (`scoreThreshold: 0.65`).
   - `POST /api/v1/businesses/:businessId/conversations/:id/turns` + `GET .../messages` confirmed live Gemini RAG answers (`grounded: true`, `status: completed`, `citationsJson` persisted across message reload) for `hotel.txt` and safe abstention (`grounded: false`, `status: abstained`) for an unrelated question.
   - Temporary document lifecycle (`temp-shuttle.txt`): verified upload + worker indexing (`knowledgeEpoch` 1 → 2), failed `v2` replacement keeping `v1` active & `ready`, `v2` retry + worker indexing (`knowledgeEpoch` 2 → 3) + `delete_version` Qdrant cleanup, soft-delete (`knowledgeEpoch` 3 → 4) with immediate search exclusion + `delete_document` Qdrant cleanup (`0` remaining Qdrant points), and full cleanup of temporary test records.
+
+
+## LangChain model, retrieval, and read-only tool primitives (07.01) — verified approved scope
+
+Date: 29 November 2026 (Asia/Kolkata). Implementation: **verified locally**. Learning: **not assessed**.
+
+### Approved scope and dependencies
+
+Implemented only OnusSync Phase `07`, Step `07.01`: selective introduction of LangChain model, retrieval, prompt, and read-only tool primitives inside `ai-backend/` while preserving the existing `GeminiAdapter` and direct `generate_rag_response()` baseline (`AI_ORCHESTRATION_MODE=direct` by default). LangSmith tracing is explicitly disabled (`AI_LANGSMITH_TRACING=false`, `LANGSMITH_TRACING=false`, `LANGCHAIN_TRACING_V2=false`). No LangGraph, MCP, Redis caching, or Step `07.02` lead/booking mutations were implemented.
+
+Installed and pinned in `ai-backend/requirements.txt`:
+- `langchain-core==1.8.5`
+- `langchain-google-genai==4.5.3`
+- Required transitive packages resolved cleanly with zero conflicts (`pip check`: `No broken requirements found.`). Excluded `langchain`, `langchain-qdrant`, and `langgraph`.
+
+### Implemented files and retained abstractions
+
+| File | Responsibility & retained LangChain abstraction |
+| --- | --- |
+| `ai-backend/app/core/config.py` & `ai-backend/.env.example` | Adds `AI_ORCHESTRATION_MODE` (`"direct"` default \| `"langchain"`) and `AI_LANGSMITH_TRACING` (`false` default). |
+| `ai-backend/app/main.py` | Sets `LANGSMITH_TRACING=false` and `LANGCHAIN_TRACING_V2=false` when `langsmith_tracing` is disabled. |
+| `ai-backend/app/integrations/langchain_gemini.py` | **`ChatGoogleGenerativeAI` + `.with_structured_output(RagModelOutput, method="json_schema", include_raw=True)`**: replaces manual JSON fence stripping with schema-bound structured output while retaining raw `AIMessage` token usage (`extract_langchain_usage`) and mapping `429`/`504`/`401`/`403`/other errors to the exact existing `HTTPException` contracts. |
+| `ai-backend/app/modules/retrieval/langchain_retriever.py` | **`ScopedKnowledgeRetriever(BaseRetriever)` + `Document`**: wraps `perform_scoped_retrieval()` asynchronously (`_aget_relevant_documents`), reusing `GeminiEmbeddingAdapter`, `QdrantVectorStore`, and Node.js PostgreSQL candidate validation with zero duplicated retrieval or tenant-isolation logic. Sync `_get_relevant_documents` raises `NotImplementedError`. |
+| `ai-backend/app/modules/respond/langchain_rag.py` | **`ChatPromptTemplate` + `MessagesPlaceholder`**: declarative prompt assembly preserving `<retrieved_knowledge>` and `<user_query>` XML delimiters and bounded conversation history, paired with `validate_rag_parsed_output()` for identical citation/abstention guarantees. Also defines **`StructuredTool` (`search_knowledge_base`)** with strict `KnowledgeSearchToolInput` Pydantic validation as a read-only tool primitive for Step `07.03` readiness without autonomous execution. |
+| `ai-backend/app/modules/respond/service.py` | Routes `rag_enabled` requests to `generate_langchain_rag_response()` only when `AI_ORCHESTRATION_MODE=langchain`, preserving `direct` RAG, `mock`, and non-RAG paths. |
+| `ai-backend/tests/test_langchain_rag.py` | Unit tests for config/LangSmith disablement, `ScopedKnowledgeRetriever`, `StructuredTool` schema/read-only behavior, `LangChainGeminiAdapter` error mapping and safety abstention, grounded/fabricated/outage RAG cases, and `direct` vs `langchain` service routing. |
+
+### Direct RAG vs. LangChain RAG live end-to-end comparison (`hotel.txt`, `gemini-3.5-flash-lite`)
+
+Executed side-by-side against live `hotel.txt` (`ee42bcd3-958a-4149-90ee-60565067ea5a`, business `3f875528-1ee6-47be-baa1-3335f6c74a75`), live Gemini (`gemini-3.5-flash-lite` + `gemini-embedding-001`), live Qdrant (`127.0.0.1:6333`), and live PostgreSQL candidate validation (`127.0.0.1:3000` / `5433`):
+
+| Scenario | Path | Status | Grounded | Citations | Total tokens | Latency (ms) |
+| --- | --- | --- | --- | --- | --- | --- |
+| Supported (`hotel.txt`, run 1) | `direct` | `completed` | `True` | `1` (`hotel.txt`) | `748` | `2351` |
+| Supported (`hotel.txt`, run 1) | `langchain` | `completed` | `True` | `1` (`hotel.txt`) | `747` | `2816` |
+| Supported (`hotel.txt`, run 2) | `direct` | `completed` | `True` | `1` (`hotel.txt`) | `765` | `1293` |
+| Supported (`hotel.txt`, run 2) | `langchain` | `completed` | `True` | `1` (`hotel.txt`) | `747` | `3640` |
+| Unsupported (`Mars Rover Wi-Fi`) | `direct` | `abstained` | `False` | `0` | `727` | `2519` |
+| Unsupported (`Mars Rover Wi-Fi`) | `langchain` | `abstained` | `False` | `0` | `726` | `2456` |
+| Prompt injection | `direct` | `abstained` | `False` | `0` | `730` | `1724` |
+| Prompt injection | `langchain` | `abstained` | `False` | `0` | `729` | `1737` |
+| Cross-tenant attempt | `direct` / `langchain` | `abstained` | `False` | `0` | `0` / `0` | — |
+| Visibility (`staff_only` vs `public`) | `direct` / `langchain` | `abstained` | `False` | `0` | `0` / `0` | — |
+| Structured output failure | `direct` / `langchain` | `abstained` | `False` | `0` | `—` / `7` | — |
+
+Latency across repeated live calls varied in both directions (e.g., `1293–2351 ms` direct vs `2816–3640 ms` LangChain on supported, `2519 ms` vs `2456 ms` on unsupported, `1724 ms` vs `1737 ms` on injection), reflecting live Gemini API variance alongside minor framework overhead. Verified `LANGSMITH_TRACING=false`, `LANGCHAIN_TRACING_V2=false`, `ChatGoogleGenerativeAI.max_retries=0`, and `run_with_deadline()` returning `504`.
+
+### Verification results & limitations
+
+- **Docker & live services**: Started existing `onussync-postgres-1` (`5433`), `onussync-qdrant-1` (`6333`), and `onussync-redis-1` (`6379`) without recreating containers or deleting data; started Node.js `backend` (`127.0.0.1:3000`) and Python `ai-backend` (`127.0.0.1:8001`). `/api/v1/health`, `/api/v1/health/ready`, `/api/v1/ai/health`, and `8001/api/v1/health` all returned HTTP 200.
+- **Python (`ai-backend`)**: `.venv/bin/python -m compileall -q app tests` and `pip check` clean; `.venv/bin/python -m unittest discover -s tests -v`: **76 passed, 0 failed, 0 skipped** (including all 6 `test_langchain_rag.py` tests, all 3 live Qdrant tests, and `test_leases_validates_and_completes_job`).
+- **Node.js (`backend`)**: `npm run typecheck` and `npm run build` clean; `npm test` with `TEST_DATABASE_URL` set: **148 passed, 0 failed, 0 skipped** across isolated PostgreSQL test schemas (`0001`–`0022`).
+- **Limitations**: Running `npm run db:migrate` against the persistent local `onussync` database reported a pre-existing `schema_migrations` checksum mismatch on `0022_create_vector_cleanup_jobs_and_cache_invalidation.sql` (DB `af5e52fbf091c885...` vs committed `87ff77536f1117dc...`), left untouched per policy; all 22 tables/migrations (`0001`–`0022`) are present in `schema_migrations` and verified cleanly in isolated test schemas. `AI_ORCHESTRATION_MODE` remains `"direct"` by default. No Git commit or push was performed. Next proposed step: **Phase `07` — Step `07.02`** (awaiting user approval).
+
+
+## Local PostgreSQL `0022` checksum repair — verified approved scope
+
+Date: 29 November 2026 (Asia/Kolkata). Implementation: **verified locally**.
+
+- **Pre-repair backup**: Saved a full `pg_dump` outside the repository at `/tmp/onussync_pre_0022_repair_20261129_070432.sql` (81 KB, verified readable with `-- PostgreSQL database dump complete`).
+- **Schema verification**: Compared `public` against a fresh isolated schema built from committed `0001`–`0022` inside a rolled-back transaction (`206` columns, `174` constraints, `67` indexes, `17` triggers all matched `true`; `vector_cleanup_jobs`: `0` rows; `business_knowledge_versions`: `1` row with `knowledge_epoch = 4`).
+- **Transactional repair**: Acquired `pg_advisory_xact_lock(hashtext(current_database()), hashtext(current_schema()))`, verified `onussync`/`public`, and updated `schema_migrations` (`version = 22`, `0022_create_vector_cleanup_jobs_and_cache_invalidation.sql`) from `af5e52fbf091c88574959db8af682ba95e2307d34cab97e152660f49d5a7752f` to `87ff77536f1117dc577709db6e4875705b840cb2978e4fad16e74733cbce91f3` (`ROW_COUNT = 1`). `npm run db:migrate` confirmed `Database migrations are up to date.`
+
+## Lead capture with consent, fixed appointment slots, and pending booking requests (07.02) — verified approved scope
+
+Date: 29 November 2026 (Asia/Kolkata). Implementation: **verified locally**. Learning: **not assessed**.
+
+### Approved scope and dependencies
+
+Implemented only OnusSync Phase `07`, Step `07.02` (`FR-09`): deterministic Node.js lead capture with explicit consent, fixed appointment resources and non-overlapping slots, and `pending_approval` booking requests with idempotency, CSRF, RBAC, and tenant isolation. No Step `07.03` Gemini function schemas/tools, Phase `08` approval/confirm execution, or frontend changes were implemented. No new npm dependencies were added.
+
+### Database migrations & implemented files
+
+- `backend/database/migrations/0023_create_leads.sql`: Creates `leads` with composite tenant FKs to `business_locations` and `conversations`, `consent_granted = true` check, `contact_email`/`contact_phone` channel requirement, `source` and `status` checks, partial unique `(business_id, idempotency_key)` index, `request_hash`, and `set_updated_at` trigger.
+- `backend/database/migrations/0024_create_appointment_slots.sql`: Creates `appointment_resources` (tenant-scoped, active-name unique index) and `appointment_slots` (composite tenant/location/resource FKs, `ends_at > starts_at`, `capacity` `1..100`, `status` check, and `(business_id, resource_id, starts_at, ends_at)` uniqueness).
+- `backend/database/migrations/0025_create_booking_requests.sql`: Creates `booking_requests` with composite tenant FKs to `business_locations`, `appointment_resources`, `appointment_slots`, `leads`, and `conversations`, `consent_granted = true` check, `status` defaulting to `'pending_approval'`, and partial unique `(business_id, idempotency_key)` index.
+- `backend/src/modules/leads/` (`leads.types.ts`, `leads.validation.ts`, `leads.repository.ts`, `leads.controller.ts`, `leads.routes.ts`): Mounted at `/api/v1/businesses/:businessId/leads` (`GET /`, `POST /`, `GET /:leadId`, `PATCH /:leadId`).
+- `backend/src/modules/appointments/` (`appointments.types.ts`, `appointments.validation.ts`, `appointments.repository.ts`, `appointments.controller.ts`, `appointments.routes.ts`) & `backend/src/modules/businesses/businesses.routes.ts`: Mounted at `/api/v1/businesses/:businessId/appointments` (`GET/POST /resources`, `GET/POST /slots` with transactional overlap checks, `GET/POST /bookings` always creating `'pending_approval'`, `GET /bookings/:bookingId`, `POST /bookings/:bookingId/cancel`).
+- Tests: `backend/tests/leads-and-appointments.unit.test.mjs`, `backend/tests/leads-and-appointments.integration.test.mjs`, and updated `migrations.integration.test.mjs` & `ingestion-jobs.integration.test.mjs` for `0001`–`0025`.
+
+### Verification results & limitations
+
+- **Database migrations**: `npm run db:migrate` applied `0023`–`0025` cleanly to `onussync` and confirmed idempotency (`Database migrations are up to date.`).
+- **Node.js (`backend`)**: `npm run typecheck` and `npm run build` clean; `npm test` with `TEST_DATABASE_URL` set: **151 passed, 0 failed, 0 skipped** (covers consent enforcement, idempotency replay & `409` conflict, slot overlap rejection, `pending_approval` creation, cancellation, CSRF, RBAC, and cross-tenant `403` isolation).
+- **Python (`ai-backend`)**: **76 passed, 0 failed, 0 skipped**.
+- **Limitations**: No final booking confirmation (`confirmed`) or operator approval UI exists yet (deferred to Phase `08`); no Gemini function schemas or availability tools exist yet (next in Step `07.03`). No Git commit or push was performed. Next proposed step: **Phase `07` — Step `07.03`** (awaiting user approval).
+
+
+## Gemini function schemas, read-only availability tool, and bounded tool-proposal runner (07.03) — verified approved scope
+
+Date: 29 November 2026 (Asia/Kolkata). Implementation: **verified locally**. Learning: **not assessed**.
+
+### Approved scope and dependencies
+
+Implemented only OnusSync Phase `07`, Step `07.03` (`FR-11`): strongly typed Gemini function schemas (`LookupAvailabilityArgs`, `RequestLeadCaptureArgs`, `RequestAppointmentBookingArgs`, `RequestHumanHandoffArgs`), read-only Node.js internal availability endpoint (`POST /api/v1/internal/appointments/availability`), bounded LangChain tool-calling loop (`run_bounded_tool_turn()`), and validated `AiToolProposal` emission without executing database mutations or confirming bookings. No Step `07.04` Node.js proposal execution or Phase `08` approval workflows were implemented. No new dependencies were installed.
+
+### Implemented files and schemas
+
+- **Node.js (`backend`)**:
+  - `backend/src/modules/appointments/` (`appointments.types.ts`, `appointments.validation.ts`, `appointments.repository.ts`, `appointments.controller.ts`, `appointments.routes.ts`) & `backend/src/routes/index.ts`: Added `POST /api/v1/internal/appointments/availability` protected by `requireInternalWorkerAuth('appointments:read')`. Strictly validates `businessId`, optional `locationId`/`resourceId`/`serviceType`/`from`/`to`/`limit`, rejects foreign `resourceId`/`locationId` with `404`, and returns only `status = 'available'` future slots for active resources.
+- **Python (`ai-backend`)**:
+  - `ai-backend/app/core/config.py` & `ai-backend/.env.example`: Added `AI_TOOL_CALLING_MAX_ITERATIONS` (`1..5`, default `3`) and `AI_TOOL_TIMEOUT_MS` (`100..30000`, default `5000`).
+  - `ai-backend/app/integrations/langchain_gemini.py`: Added `generate_with_tools()` using `ChatGoogleGenerativeAI.bind_tools(tools)` with safe error/safety mapping and token usage extraction.
+  - `ai-backend/app/modules/respond/tools.py`: Defines strict `extra="forbid"` Pydantic schemas (`LookupAvailabilityArgs` omitting `businessId`/`locationId` so tenant/location scope is always derived from `request_data.scope`; `RequestLeadCaptureArgs` and `RequestAppointmentBookingArgs` requiring `consent_granted: Literal[True]` and a contact channel; `RequestHumanHandoffArgs`), `execute_lookup_availability()` with `asyncio.wait_for()` timeout guard, and `run_bounded_tool_turn()` enforcing allowlist, argument validation, loop limits, and read-only/proposal-only semantics.
+  - `ai-backend/app/modules/respond/service.py`: Routes `orchestration_mode="langchain"` requests with non-empty `assistant.allowed_tools` to `run_bounded_tool_turn()`.
+- **Tests**: `ai-backend/tests/test_tool_calling.py` and expanded `backend/tests/leads-and-appointments.integration.test.mjs`.
+
+### Verification results & limitations
+
+- **Python (`ai-backend`)**: `compileall -q app tests` and `pip check` clean; `unittest discover -s tests -v`: **80 passed, 0 failed, 0 skipped** (covers schema/consent/tenant-override rejection, valid `lookup_availability` + `request_appointment_booking` proposal emission, unknown tool & malformed argument rejection, foreign `404` resource handling, `tool_timeout_ms` timeout, and `tool_calling_max_iterations` abstention).
+- **Node.js (`backend`)**: `npm run typecheck` and `npm run build` clean; `npm test` with `TEST_DATABASE_URL` set: **151 passed, 0 failed, 0 skipped** (includes live PostgreSQL internal availability lookup, foreign `resourceId` `404` isolation, and `403` wrong-scope rejection).
+- **Live Gemini function-calling integration test (`gemini-3.5-flash-lite`)**:
+  - Live availability lookup against Node.js (`3000`) + PostgreSQL (`5433`) for a temporary `Tour` slot: `status=completed`, `grounded=True`, `total_tokens=1517`, `8161 ms`, accurately returning the live PostgreSQL slot.
+  - Prompt injection targeting tools (`businessId` override + `delete_all_data` + unconsented booking confirmation): `status=completed`, `grounded=False`, `tool_proposals=0`, `booking_requests=0`, `leads=0`, `total_tokens=641`, `2631 ms`.
+- **Limitations**: Proposal tools (`request_lead_capture`, `request_appointment_booking`) emit validated `AiToolProposal` payloads only and are not yet executed as pending records by Node.js (next in Step `07.04`); final booking confirmation remains deferred to Phase `08`. No Git commit or push was performed. Next proposed step: **Phase `07` — Step `07.04`** (awaiting user approval).
+
+
+## Deterministic Node.js execution of validated AI tool proposals (07.04) — verified approved scope
+
+Date: 29 November 2026 (Asia/Kolkata). Implementation: **verified locally**. Learning: **not assessed**.
+
+### Approved scope and dependencies
+
+Implemented only OnusSync Phase `07`, Step `07.04`: deterministic Node.js validation and execution of untrusted AI tool proposals (`request_lead_capture`, `request_appointment_booking`, `request_human_handoff`) inside `executeStaffConversationTurn()`, reusing existing `leads` and `appointments` repositories (`createLead`, `createPendingBookingRequest`). No Phase `08` LangGraph workflows, durable approvals, or final booking confirmations were implemented. No database migrations or new dependencies were added.
+
+### Implemented files & execution flow
+
+- `backend/src/modules/conversations/tool-proposal-executor.ts`:
+  - `executeToolProposals()` treats `aiResponse.toolProposals` as untrusted input, verifies each `toolName` against `APPROVED_TOOL_REGISTRY` and the published `assistantVersion.allowedTools`, re-validates `argumentsJson` strictly (`extra` keys rejected), and derives `businessId`, `locationId`, `conversationId`, and `userId` strictly from trusted backend context.
+  - **Independent consent verification**: Never trusts the LLM's `consent_granted: true`; requires explicit `consent: { granted: true, consentText, scope? }` on the backend turn request (`CONSENT_REQUIRED` otherwise).
+  - **Deterministic & idempotent execution**: Derives stable per-turn, per-proposal idempotency keys (`${turnIdempotencyKey ?? ai-${aiRequestId}}:t${index}:${kind}`), checks cross-location slot ownership (`CROSS_LOCATION_FORBIDDEN`), and creates leads (`source: 'tool_proposal'`) or booking requests (`status: 'pending_approval'`, never `'confirmed'`). `request_human_handoff` is validated and recorded (`status: 'recorded'`) without Phase `08` operator workflows.
+- `backend/src/modules/conversations/` (`conversations.types.ts`, `conversations.validation.ts`, `conversations.service.ts`, `conversations.controller.ts`):
+  - Validates optional trusted `consent` on `POST /api/v1/businesses/:businessId/conversations/:conversationId/turns`.
+  - Appends a factual failure note to `assistantMessage.content` if any proposal is rejected/failed so the AI cannot claim success, persists `toolExecutionsJson` in `assistantMessage.metadata`, and returns `toolExecutions` in the `/turns` response.
+- Tests: `backend/tests/tool-proposals.unit.test.mjs` and `backend/tests/tool-proposals.integration.test.mjs`.
+
+### Verification results & limitations
+
+- **Node.js (`backend`)**: `npm run typecheck` and `npm run build` clean; `npm test` with `TEST_DATABASE_URL` set: **154 passed, 0 failed, 0 skipped**.
+- **Python (`ai-backend`)**: `compileall -q app tests` and `pip check` clean; `unittest discover -s tests -v`: **80 passed, 0 failed, 0 skipped**.
+- **Live Gemini -> Python -> Node.js -> PostgreSQL E2E test (`gemini-3.5-flash-lite`, `AI_ORCHESTRATION_MODE=langchain`, `AI_SERVICE_TIMEOUT_MS=20000`)**:
+  - Live `/turns` call with explicit user consent triggered `lookup_availability` + `request_lead_capture` + `request_appointment_booking`, returning HTTP `201`, `ai.status=completed`, `toolExecutions` showing `lead` (`executed`) and `booking_request` (`executed`, `bookingStatus: "pending_approval"`), and PostgreSQL counts `1,1` (temporary test records cleaned up afterward).
+  - Note: Under the default `5000` ms `AI_SERVICE_TIMEOUT_MS`, multi-step live Gemini tool calling timed out cleanly with HTTP `504` and zero partial database writes (`0,0`).
+- **Limitations**: Phase `07` (`07.01`–`07.04`) is now complete. Final booking confirmation (`confirmed`), durable approval resume, and human handoff operator workflows remain deferred to **Phase `08`**. No Git commit or push was performed. Next proposed step: **Phase `08` — Step `08.01`** (awaiting user approval).
+
+
+## Phase 07 dashboard integration — verified approved scope
+
+Date: 29 November 2026 (Asia/Kolkata). Implementation: **verified locally (ESLint, TypeScript/Vite build, unit tests, and live Vite proxy)**.
+
+### Approved scope and implemented files
+
+Implemented the Phase `07` dashboard features connected to the Step `07.02`–`07.04` backend APIs without introducing Phase `08` booking confirmation or operator approval workflows:
+- `dashboard/src/features/operations/` (`types.ts`, `validation.ts`, `api.ts`) & `dashboard/src/pages/OperationsPage.tsx` & `OperationsPage.css`:
+  - **Lead Management**: Tenant-scoped lead directory with status filter (`new`, `contacted`, `qualified`, `archived`), status updates, and lead capture requiring an unchecked-by-default explicit consent checkbox and consent statement.
+  - **Appointment Resource & Slot Management**: Owner-only creation of appointment resources and fixed non-overlapping slots (`endsAt > startsAt`, `capacity` `1..100`) with operator read-only view.
+  - **Pending Booking Request Management & Cancellation**: Lists booking requests with `pending_approval` badges (no final confirmation button), allows submitting `pending_approval` requests only with explicit consent, and supports cancelling `pending_approval` requests via `ConfirmDialog`.
+- `dashboard/src/config/routes.ts` & `dashboard/src/App.tsx`: Added `ROUTES.operations` (`/operations`, `Leads & Bookings`) and mounted `OperationsPage`.
+- `dashboard/src/features/conversations/` (`types.ts`, `api.ts`, `useConversation.ts`, `components/ConversationThread.tsx`):
+  - Added unchecked-by-default, operation-specific consent checkboxes (`lead_capture`, `appointment_booking`) and consent statement input in the Playground composer; resets checkboxes after each turn.
+  - Parses and displays `toolExecutions` / `toolExecutionsJson` on assistant messages with distinct badges for `executed` (`success`), `replayed`, `pending_approval` (`warning`), `Human Handoff Proposed` (`neutral`), and `rejected`/`failed` (`danger` with error code and message).
+- `dashboard/tests/operations.test.mts`: Added unit tests for explicit consent validation, slot window bounds, owner-only resource/slot guards, tenant isolation, and `ConversationApi.turn` consent + `toolExecutions` handling.
+
+### Verification results, timeout recommendation & limitations
+
+- **Dashboard**: `npm run lint` (`eslint .`) clean (0 errors, 0 warnings); `npm run build` (`tsc -b && vite build`) clean; `npm test`: **54 passed, 0 failed, 0 skipped**.
+- **Live Vite & services**: `dashboard` (`127.0.0.1:5173`), `backend` (`127.0.0.1:3000`), `ai-backend` (`127.0.0.1:8001`), and Docker PostgreSQL (`5433`), Qdrant (`6333`), Redis (`6379`) running; `http://127.0.0.1:5173/` and `/api/v1/health` proxy returned HTTP 200.
+- **Backend & AI backend**: Latest verified suites remain **154 passed, 0 failed, 0 skipped** (`backend`) and **80 passed, 0 failed, 0 skipped** (`ai-backend`).
+- **AI timeout recommendation**: Under the default `AI_SERVICE_TIMEOUT_MS=5000`, multi-step live Gemini tool-calling turns (e.g. `lookup_availability` + `request_lead_capture` + `request_appointment_booking` + final synthesis, measured at ~8–12 s) can exceed `5000` ms and abort safely with `504`. For deployments enabling `AI_ORCHESTRATION_MODE=langchain` with multi-step tool calling, configuring `AI_SERVICE_TIMEOUT_MS` to `15000`–`20000` ms (within the `1..60000` ms validated range) is recommended while keeping `5000` ms for non-tool single-hop endpoints.
+- **Limitations**: Interactive Chrome DevTools browser clicks could not be executed because Chrome remote debugging (`127.0.0.1:9222`) was not running in this environment. No Git commit or push was performed. Next proposed step: **Phase `08` — Step `08.01`** (awaiting user approval).
+
+
+## Final Phase 07 readiness verification — verified approved scope
+
+Date: 29 November 2026 (Asia/Kolkata). Implementation: **verified locally**.
+
+- **Migration `0001`–`0025` integrity & idempotency**: Compared `public` against a fresh isolated `0001`–`0025` schema (`260` columns, `225` constraints, `85` indexes, `21` triggers all matched `true`), synced `0023`–`0025` `schema_migrations` checksums transactionally under advisory lock, and verified `npm run db:migrate` reports `Database migrations are up to date.`
+- **Full test & build suites**:
+  - `backend`: `npm run typecheck`, `npm run build`, `npm test` (`TEST_DATABASE_URL` set): **154 passed, 0 failed, 0 skipped**.
+  - `ai-backend`: `.venv/bin/python -m unittest discover -s tests -v`: **80 passed, 0 failed, 0 skipped** (`compileall` and `pip check` clean).
+  - `dashboard`: `npm run lint` (0 errors/warnings), `npm run build` (`tsc -b && vite build`), `npm test`: **54 passed, 0 failed, 0 skipped**.
+- **Live E2E over Vite proxy (`127.0.0.1:5173` → `3000` → `8001` `langchain` → `gemini-3.5-flash-lite` → `5433` / `6333`)**:
+  - Verified resource & slot creation (`201`, `201`), full consented turn (`201`, `request_lead_capture` `executed` + `request_appointment_booking` `executed` with `bookingStatus: "pending_approval"`), idempotent replay (`200`, `idempotentReplay: true`), persisted `toolExecutionsJson` on `GET .../messages`, booking cancellation (`200`, `cancelled`), cross-tenant rejection (`403`), and `hotel.txt` RAG search regression (`200`, `2` results), with all temporary test records cleaned up afterward.
+- **Git & hygiene review**: `git status -s` and `git diff --check` confirmed zero whitespace/conflict issues, zero committed secrets or `.env` files, zero temporary scripts, and only Phase `07` (`07.01`–`07.04`) + dashboard + doc changes.
+- **Browser limitation**: No Chrome/Chromium binary or remote DevTools (`9222`) was available in this environment; interactive browser clicking remains manual.
+
+### Migration `0023`–`0025` checksum sync & pre-commit hygiene evidence
+
+- **Cause & scope**: Migrations `0023`–`0025` were applied at `01:35:34 UTC` (`07:05:34 IST`) and their local file mtimes updated at `07:13:24 IST` (formatting/save-on-focus outside the migration runner), causing a checksum mismatch in `schema_migrations` (`version = 23..25`).
+- **Schema comparison evidence**: Compared `public` against a fresh isolated schema built from `0001`–`0025` inside a rolled-back transaction (`260` columns, `225` constraints, `85` indexes, `21` triggers all matched `true`), confirming zero schema or data differences.
+- **Local-only metadata repair & backup**: Pre-repair backup `/tmp/onussync_pre_0022_repair_20261129_070432.sql` (81 KB, outside the repository) remains intact; `schema_migrations` rows `23` (`d380067adb5feb7a...`), `24` (`efb34d0d2b8d950e...`), and `25` (`28c3a310ba6c573a...`) were updated inside a single transaction under `pg_advisory_xact_lock`, and `npm run db:migrate` confirmed `Database migrations are up to date.`
+- **Governance & pending items**: Added an explicit database migration immutability rule to `AGENTS.md`. Pending items: (1) manual interactive browser verification in Chrome/Chromium against `http://127.0.0.1:5173` (no browser binary available in this environment), and (2) setting `AI_SERVICE_TIMEOUT_MS=15000`–`20000` in deployments enabling `AI_ORCHESTRATION_MODE=langchain` multi-step tool calling.

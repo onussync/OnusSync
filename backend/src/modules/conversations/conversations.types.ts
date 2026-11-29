@@ -64,9 +64,20 @@ export interface CreateMessageInput {
   idempotencyKey: string | null;
 }
 
+import type { ToolProposalExecutionResult } from './tool-proposal-executor.js';
+
+export type TurnConsentScope = 'lead_capture' | 'appointment_booking';
+
+export interface TurnConsentInput {
+  granted: boolean;
+  consentText?: string | undefined;
+  scope?: TurnConsentScope[] | undefined;
+}
+
 export interface CreateTurnInput {
   content: string;
   idempotencyKey: string | null;
+  consent?: TurnConsentInput | undefined;
 }
 
 export interface ConversationTurnResult {
@@ -88,6 +99,7 @@ export interface ConversationTurnResult {
       latencyMs: number;
     };
   };
+  toolExecutions: ToolProposalExecutionResult[];
   created: boolean;
 }
 

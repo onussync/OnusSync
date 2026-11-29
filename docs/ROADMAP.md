@@ -57,33 +57,33 @@ PostgreSQL isolation is enforced in application queries and composite foreign ke
 
 No general provider factory or second provider is required. This backend-only integration does not authorize public widget chat.
 
-## Phase 05 — Documents, ingestion, and chunking (Backend + AI Worker)
+## Phase 05 — Documents, ingestion, and chunking (Backend + AI Worker) (Verified)
 
 | Step | Deliverable | Dependency | Verification / exit condition |
 | --- | --- | --- | --- |
-| 05.01 | Text/Markdown upload metadata and bounded text storage with version/state transitions (`FR-05`) | 03.04 | Size/type/encoding/tenant-access tests; upload is not marked indexed prematurely |
-| 05.02 | Durable PostgreSQL job records through Node.js; Python leases/processes jobs via authenticated internal callbacks | 05.01 | Restart, lease expiry, duplicate delivery, retry, and failed-job recovery verified |
-| 05.03 | Versioned normalization/chunking, source metadata, and backend processing-status endpoints | 05.02 | Boundary/overlap tests and deterministic chunk IDs; same input/version reproduces expected chunks |
+| 05.01 | Text/Markdown upload metadata and bounded text storage with version/state transitions (`FR-05`) | 03.04 | **Verified** in [PROGRESS.md](PROGRESS.md) (size/type/encoding/tenant-access tests; upload not marked indexed prematurely) |
+| 05.02 | Durable PostgreSQL job records through Node.js; Python leases/processes jobs via authenticated internal callbacks | 05.01 | **Verified** in [PROGRESS.md](PROGRESS.md) (restart, lease expiry, duplicate delivery, retry, and failed-job recovery) |
+| 05.03 | Versioned normalization/chunking, source metadata, and backend processing-status endpoints | 05.02 | **Verified** in [PROGRESS.md](PROGRESS.md) (boundary/overlap tests and deterministic UUIDv5 chunk IDs) |
 
-## Phase 06 — Embeddings, Qdrant, semantic search, and grounded RAG
+## Phase 06 — Embeddings, Qdrant, semantic search, and grounded RAG (Verified)
 
 | Step | Deliverable | Dependency | Verification / exit condition |
 | --- | --- | --- | --- |
-| 06.01 | Select embedding model/dimensions and create versioned Qdrant indexing path | 05.03 | Vector compatibility, idempotent upserts, mandatory tenant/audience/version filters, and failed-index tests |
-| 06.02 | Query embedding and scoped semantic search with candidate validation | 06.01 | Small labeled retrieval dataset; cross-tenant, inactive-version, and forbidden-visibility candidates excluded |
-| 06.03 | Explicit RAG prompt, citations, output validation, and abstention | 06.02 | Supported/unsupported questions, valid citations, retrieved injection, and dependency-outage cases evaluated |
-| 06.04 | Document replace/delete, source validation, cache invalidation contract, and cleanup retries | 06.03 | Superseded/deleted knowledge stops answering even during partial Qdrant cleanup; no unauthorized source text returned |
+| 06.01 | Select embedding model/dimensions and create versioned Qdrant indexing path | 05.03 | **Verified** in [PROGRESS.md](PROGRESS.md) (vector compatibility, idempotent upserts, mandatory tenant/audience/version filters, failed-index tests) |
+| 06.02 | Query embedding and scoped semantic search with candidate validation | 06.01 | **Verified** in [PROGRESS.md](PROGRESS.md) (cross-tenant, inactive-version, and forbidden-visibility candidates excluded) |
+| 06.03 | Explicit RAG prompt, citations, output validation, and abstention | 06.02 | **Verified** in [PROGRESS.md](PROGRESS.md) (supported/unsupported questions, valid citations, retrieved injection, dependency-outage cases) |
+| 06.04 | Document replace/delete, source validation, cache invalidation contract, and cleanup retries | 06.03 | **Verified** in [PROGRESS.md](PROGRESS.md) (superseded/deleted knowledge stops answering immediately; `vector_cleanup_jobs` & `knowledgeEpoch`) |
 
 Keep a small local evaluation dataset from `06.02` onward. Hosted evaluation tooling follows in Phase 10; quality checking does not wait for it.
 
-## Phase 07 — LangChain, deterministic business operations, and tool calling
+## Phase 07 — LangChain, deterministic business operations, and tool calling (Verified)
 
 | Step | Deliverable | Dependency | Verification / exit condition |
 | --- | --- | --- | --- |
-| 07.01 | Introduce only useful LangChain model/retrieval/tool primitives inside `ai-backend/` | 06.04 | Compare against direct RAG baseline from `06.03`; explain each retained abstraction |
-| 07.02 | Node.js lead capture with consent, fixed appointment slots, and pending booking requests (`FR-09`) | 07.01 | Validation/idempotency tests; tenant/resource/slot constraints established; no unapproved final booking |
-| 07.03 | Gemini function schemas and read-only availability tool (`FR-11`) | 07.02 | Unknown tool, malformed arguments, foreign resources, loop limits, and tool timeout tests |
-| 07.04 | Tool proposals for consented lead capture and pending booking creation | 07.03 | Policy and schema validation; no booking execution before Phase 08 approval path |
+| 07.01 | Introduce only useful LangChain model/retrieval/tool primitives inside `ai-backend/` | 06.04 | **Verified** in [PROGRESS.md](PROGRESS.md) (compared against direct RAG baseline from `06.03`; retained abstractions documented) |
+| 07.02 | Node.js lead capture with consent, fixed appointment slots, and pending booking requests (`FR-09`) | 07.01 | **Verified** in [PROGRESS.md](PROGRESS.md) (validation/idempotency tests, tenant/resource/slot constraints, no unapproved final booking) |
+| 07.03 | Gemini function schemas and read-only availability tool (`FR-11`) | 07.02 | **Verified** in [PROGRESS.md](PROGRESS.md) (unknown tool, malformed arguments, foreign resources, loop limits, and tool timeout tests) |
+| 07.04 | Tool proposals for consented lead capture and pending booking creation | 07.03 | **Verified** in [PROGRESS.md](PROGRESS.md) (policy/schema validation, independent consent check, idempotency, no booking confirmation before Phase 08) |
 
 Function calling proposes an operation; business execution remains deterministic Node.js code.
 
