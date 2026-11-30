@@ -47,7 +47,7 @@ function Workspace({ membership }: { membership: UserMembershipSummary }) {
     catch(e) {setActionError(e instanceof Error ? e.message : 'Publishing failed.');}
   }
   return <div className="assistants-page">
-    <header className="assistant-page-heading"><div><h2>AI Assistants</h2><p>Configure assistants for {membership.businessName}.</p></div>{owner && <Button disabled={busy || creating} onClick={() => guard.request(() => {setDirty(false);setCreating(true);setSelected(null);setNotice('');})}>Create assistant</Button>}<details><summary>About knowledge & tools</summary><p>Knowledge retrieval and automated tool execution are not implemented yet. Configuring permissions does not enable RAG or agent execution.</p></details></header>
+    <header className="assistant-page-heading"><div><h2>AI Assistants</h2><p>Configure assistants for {membership.businessName}.</p></div>{owner && <Button disabled={busy || creating} onClick={() => guard.request(() => {setDirty(false);setCreating(true);setSelected(null);setNotice('');})}>Create assistant</Button>}<details><summary>About knowledge & tools</summary><p>Knowledge scopes and allowed tools are applied when this assistant answers. Tools stay off until an owner allows them, and the business API re-checks every tool action before it runs.</p></details></header>
     {!owner && <Alert tone="info" title="Read-only operator access">You can review configurations and versions. Owners create, edit, and publish assistants.</Alert>}
     {notice && <Alert tone="success">{notice}</Alert>}
     {error ? <Alert tone="danger" title="Unable to load assistants">{error}<Button onClick={() => guard.request(reload)}>Retry</Button></Alert> : !data ? <Spinner label="Loading assistants" /> : <>

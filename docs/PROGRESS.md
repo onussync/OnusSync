@@ -2204,3 +2204,60 @@ Browser suites used the existing Playwright Core in the npm cache and Chromium i
 - `ModulePlaceholderPage` and the `implemented` nav flag are currently unused (every nav item is implemented); kept, because deleting files needs explicit approval.
 
 **Step 11.01 status: implemented and verified locally.** Next proposed step: `11.02` (awaiting user approval).
+
+## Phase 11 — Step 11.02: Sign-in, management forms, and document upload status connected to Node.js (30 November 2026)
+
+Scope: authentication/session handling and the existing business, location, assistant, and knowledge pages against the existing Node.js API. Not in scope: `11.03` playground/approval/handoff/analytics UI and Phase `12` visitor chat. No new dependency, endpoint, backend, AI-backend, migration, or shared-package change. No commit or push. `dashboard/src/pages/ConversationsPage.css` (pre-existing uncommitted one-line change) is byte-identical before and after (SHA-256 `bf5c7059…cf64f2`). Step 11.01 is committed (`f0dd6ad`); `7829579`, `1bbad8a`, `3c8c469` are present.
+
+### Inspection findings
+
+The pages were already wired to the real routes (verified against `backend/src/modules/{auth,businesses,assistants,documents}/*.routes.ts`; every dashboard call matches an existing route and role). The work was therefore to close behavior gaps, each confirmed by a test failing on the unchanged code:
+
+1. `ProtectedRoute` rendered `<Navigate>` next to its Retry button, so "Unable to verify session" redirected to sign-in at once and Retry was unusable (recorded as pending in 11.01).
+2. Session expiry was only noticed on the next API call; an idle dashboard kept showing an ended session. A late 401 from a request sent under an *old* session could also sign out a *new* one.
+3. Business profile: a successful save changed `updatedAt`, remounting the form and discarding its "saved" message (no success feedback). Profile Retry fetched twice (direct call plus effect re-run) and leaked an unhandled rejection on failure.
+4. Locations and Knowledge showed an empty state ("No active locations…", "No documents match…") under a load error, falsely claiming there was no data.
+5. Knowledge: processing status only changed after a manual Refresh; server upload failures were titled "Upload validation error"; no distinct "no documents yet" state.
+6. Assistants: the "About knowledge & tools" note still said RAG and tool execution were not implemented (they are, Phases 06–09).
+
+### Implemented
+
+| File | Change |
+| --- | --- |
+| `src/features/auth/components/ProtectedRoute.tsx` | Verification failure keeps the route; Retry calls `restoreSession`; explicit "Go to sign in" button replaces the auto-redirect |
+| `src/services/api/client.ts` | Session epoch: `setCsrfToken` (called only at session boundaries) starts a new epoch; the 401 handler runs only if the request's epoch is still current, so stale 401s are ignored and concurrent 401s end the session once |
+| `src/features/auth/sessionExpiry.ts` (new) | `getSessionCheckDelayMs` (expiry + 1 s grace; ≥ 60 s back-off after a skewed/failed check; clamped below the `setTimeout` overflow; malformed → no timer) and the shared expiry notice |
+| `src/features/auth/AuthProvider.tsx` | `endExpiredSession` shared by API 401s and the expiry timer; timer re-verifies with `/auth/me` at `expiresAt` (401 → sign-in with notice; still valid or network error → re-check later) |
+| `src/features/businesses/TenantProvider.tsx` | `refreshActiveProfile` marks the profile unloaded and re-runs the effect (one abortable request, errors stay in state) |
+| `src/pages/BusinessProfilePage.tsx`, `features/businesses/components/BusinessProfileForm.tsx` | Page-level "Business profile saved" confirmation (cleared on the next save attempt); form reports failures only |
+| `src/pages/LocationsPage.tsx` | No empty-state card after a failed load with no data |
+| `src/features/knowledge/validation.ts` | `hasPendingIngestion` (document or latest version `uploaded`/`processing`, not deleted) and `INGESTION_POLL_INTERVAL_MS = 5000` |
+| `src/pages/KnowledgePage.tsx` | Polls the list while ingestion is pending (stops on terminal states, error, unmount, workspace change); "status updates automatically" hint; error-only view after a failed first load; "No documents yet" vs. "No documents match the current filters"; passes the selected document's status key to the detail panel |
+| `src/features/knowledge/components/DocumentDetailPanel.tsx` | `statusKey` prop: silent reload when the polled status changes; edit fields are refilled only on first load, explicit refresh, or own save/replace, so unsaved metadata edits survive background updates |
+| `src/features/knowledge/components/DocumentUploadCard.tsx` | "Upload validation error" (client checks, nothing sent) vs. "Upload failed" (server rejection/network) |
+| `src/pages/AssistantsPage.tsx` | Corrected the knowledge/tools note |
+| `tests/api-client.test.mts`, `tests/auth-and-business.test.mts`, `tests/knowledge.test.mts` | +3 unit tests: stale-epoch 401 ignored and concurrent 401s handled once; expiry delay rules; `hasPendingIngestion` states |
+| `tests/browser/helpers/dashboardFixture.mjs` | Optional `api({ route, path, method, send })` override (existing suites unaffected) |
+| `tests/browser/management.browser.mjs` (new) | 11 mocked Chromium tests: Retry after verification failure; "Go to sign in"; concurrent mid-session 401s → one settled redirect without history growth, sign-in returns to the page; proactive expiry with a single re-check; business validation/success/403 and operator read-only; profile Retry single request; locations load failure → Retry → empty state, validation, 403, create success; assistant draft 403 then success; upload → queued → processing → ready by polling, then polling stops; validation vs. server upload failure, processing failure reason and Retry ingestion, no polling for failed documents, foreign-tenant list rejected without rendering its data, list Retry; operator knowledge view without upload controls |
+
+### Test results
+
+| Check | Result |
+| --- | --- |
+| `management.browser.mjs` against the **unchanged** source (changed `src` files temporarily restored from `HEAD`, then restored from a backup) | 1 passed / 10 failed. The assistant-feedback test passes on both: that behavior already worked, and only the note changed. Tests 3, 9, and 11 fail early on the new empty-state wording before reaching their main assertions |
+| `npm run build` | Clean (existing > 500 kB chunk warning unchanged) |
+| `npm run lint` | Clean |
+| `npm test` | **65 passed, 0 failed** (62 existing + 3 new) |
+| Mocked Chromium suites: `management` / `shell` / `staff` / `assistants` / `conversations` / `dashboard-ux` | **11/11, 6/6, 13/13, 5/5, 5/5, 7/7 passed** |
+
+The browser suites ran against the already-running Vite dev server. They used the existing Playwright Core and Chromium through `PLAYWRIGHT_MODULE_PATH`/`CHROMIUM_EXECUTABLE_PATH`; nothing was installed. The dev server runs React StrictMode, which runs mount effects and `<Navigate>` twice. The mocks therefore switch on flags or time rather than call order, and the redirect test checks that history settles and does not grow instead of counting raw `replaceState` calls. "Session ends once" is proven at the unit level.
+
+### Limitations and pending
+
+- Live suites (`*.live.mjs`) were **not run**: `TEST_DATABASE_URL` is unset and the backend was not running. Integration is verified against mocked responses whose shapes match the backend routes and dashboard validators, not against a live API in this step.
+- Polling is a fixed 5 s interval with no back-off, and it continues in hidden tabs, where browsers throttle it. It covers documents in the current filtered list only. A selected document hidden by the filters still updates through its own "Refresh status" button.
+- After a mid-session 401, form edits that were not saved are lost, because the page unmounts on redirect. The post-login redirect restores the route, not form contents.
+- A 403 caused by a role change during the session is shown as the server's message. The membership list and role badge are not refreshed automatically; a reload or sign-in updates them.
+- Chromium only; no screen-reader audit.
+
+**Step 11.02 status: implemented and verified locally against mocked API responses.** Next proposed step: `11.03` (awaiting user approval).

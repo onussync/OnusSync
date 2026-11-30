@@ -34,7 +34,9 @@ function membersFor(businessId) {
   ];
 }
 
-async function fixture(t, { role = 'owner', memberHandler, ignoreMemberAbort = false, businesses = memberships } = {}) {
+// `api({ route, path, method, send })` may answer any request first; return undefined to
+// fall through to the default mocks below.
+async function fixture(t, { role = 'owner', memberHandler, ignoreMemberAbort = false, businesses = memberships, api } = {}) {
   const context = await browser.newContext({ viewport: { width: 1440, height: 1100 } });
   t.after(() => context.close());
   const page = await context.newPage();
@@ -59,6 +61,10 @@ async function fixture(t, { role = 'owner', memberHandler, ignoreMemberAbort = f
   await page.route('**/api/v1/**', async (route) => {
     const path = new URL(route.request().url()).pathname.replace('/api/v1', '');
     const send = (body, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
+    if (api) {
+      const handled = api({ route, path, method: route.request().method(), send });
+      if (handled !== undefined) return handled;
+    }
     if (path === '/auth/me') return send({
       user: { id: 'user-a', displayName: 'Avery Stone', email: 'avery@example.test' },
       memberships: selectedBusinesses, session: { expiresAt: '2099-01-01T00:00:00Z', csrfToken: 'browser-test-csrf' },

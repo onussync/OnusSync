@@ -112,12 +112,9 @@ export function BusinessProfileForm({
 
       setIsSubmitting(true);
       try {
+        // On success the page remounts this form with the saved profile and shows the
+        // confirmation itself, so only failures are reported here.
         await onUpdateSubmit?.(patch);
-        setSubmitFeedback({
-          tone: 'success',
-          title: 'Business profile saved',
-          message: 'Changes have been persisted to the backend.',
-        });
       } catch (error) {
         setSubmitFeedback({
           tone: 'danger',

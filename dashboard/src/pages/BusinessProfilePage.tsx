@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Alert } from '../components/ui/Alert';
 import { Badge } from '../components/ui/Badge';
@@ -41,13 +42,21 @@ export function BusinessProfilePage() {
     navigate(ROUTES.businesses, { replace: true });
   };
 
+  // Shown by the page, not the form: a successful save changes `updatedAt`, which remounts
+  // the form with the server's saved values and would discard form-local feedback.
+  const [savedNotice, setSavedNotice] = useState<{ businessId: string; name: string } | null>(
+    null,
+  );
+
   const handleUpdate = async (payload: UpdateBusinessPayload) => {
     if (!activeBusinessId) {
       return;
     }
 
+    setSavedNotice(null);
     const response = await updateBusinessProfile(activeBusinessId, payload);
     applyUpdatedBusiness(response.business);
+    setSavedNotice({ businessId: response.business.id, name: response.business.name });
   };
 
   if (isCreateMode || !activeBusinessId) {
@@ -105,6 +114,14 @@ export function BusinessProfilePage() {
           }
         />
         <CardBody>
+          {savedNotice?.businessId === activeBusinessId && (
+            <div style={{ marginBottom: 'var(--space-4)' }}>
+              <Alert tone="success" title="Business profile saved">
+                Changes to {savedNotice.name} were saved.
+              </Alert>
+            </div>
+          )}
+
           {profileError && (
             <div style={{ display: 'grid', gap: 'var(--space-3)', marginBottom: 'var(--space-4)' }}>
               <Alert tone="danger" title="Unable to load business profile">

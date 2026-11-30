@@ -6,8 +6,13 @@ const SAFE_HTTP_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
 let memoryCsrfToken: string | null = null;
 let unauthorizedHandler: (() => void) | null = null;
+// setCsrfToken is only called at session boundaries (sign-in, restore, sign-out, expiry).
+// Each call starts a new epoch, so a 401 from a request sent under an older session
+// cannot end a newer one, and concurrent 401s end the session only once.
+let sessionEpoch = 0;
 
 export function setCsrfToken(token: string | null): void {
+  sessionEpoch += 1;
   memoryCsrfToken = token;
 }
 
@@ -80,6 +85,7 @@ function isApiErrorBody(value: unknown): value is ApiErrorBody {
 
 export async function apiRequest<T>(path: string, options: ApiRequestOptions = {}): Promise<T> {
   const method = (options.method ?? 'GET').toUpperCase();
+  const epochAtStart = sessionEpoch;
   const headers = new Headers(options.headers);
   headers.set('Accept', 'application/json');
 
@@ -140,7 +146,11 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
   }
 
   if (!response.ok) {
-    if (response.status === 401 && !options.skipUnauthorizedHandler) {
+    if (
+      response.status === 401 &&
+      !options.skipUnauthorizedHandler &&
+      epochAtStart === sessionEpoch
+    ) {
       setCsrfToken(null);
       unauthorizedHandler?.();
     }

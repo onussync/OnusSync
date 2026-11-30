@@ -1,4 +1,4 @@
-import { Navigate, Outlet, useLocation } from 'react-router-dom';
+import { Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { Alert } from '../../../components/ui/Alert';
 import { Button } from '../../../components/ui/Button';
 import { Spinner } from '../../../components/ui/Spinner';
@@ -8,6 +8,7 @@ import { useAuth } from '../useAuth';
 export function ProtectedRoute() {
   const { status, restoreError, restoreSession } = useAuth();
   const location = useLocation();
+  const navigate = useNavigate();
 
   if (status === 'loading') {
     return (
@@ -38,6 +39,9 @@ export function ProtectedRoute() {
   }
 
   if (status === 'unauthenticated') {
+    // The session could not be verified (network or server error), which is not the same
+    // as "signed out": stay on this route so Retry can restore it. Redirecting here would
+    // unmount the Retry button immediately.
     if (restoreError) {
       return (
         <div
@@ -54,7 +58,12 @@ export function ProtectedRoute() {
             </Alert>
             <div style={{ display: 'flex', gap: 'var(--space-3)' }}>
               <Button onClick={() => void restoreSession()}>Retry</Button>
-              <Navigate to={ROUTES.login} state={{ from: location }} replace />
+              <Button
+                variant="secondary"
+                onClick={() => navigate(ROUTES.login, { state: { from: location }, replace: true })}
+              >
+                Go to sign in
+              </Button>
             </div>
           </div>
         </div>

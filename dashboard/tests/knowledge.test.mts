@@ -5,6 +5,7 @@ import type { DocumentListItem } from '../src/features/knowledge/types.ts';
 import {
   computeKnowledgeOverview,
   filterDocumentsByQuery,
+  hasPendingIngestion,
   validateDocumentTitle,
   validateKnowledgeFile,
 } from '../src/features/knowledge/validation.ts';
@@ -251,3 +252,23 @@ test('KnowledgeApi.search sends scoped semantic search request and validates res
   }
 });
 
+
+test('hasPendingIngestion drives status polling only while ingestion can still change', () => {
+  const ready = makeListItem({ status: 'ready', latestVersion: { ...makeListItem().latestVersion!, status: 'ready' } });
+  assert.equal(hasPendingIngestion([]), false);
+  assert.equal(hasPendingIngestion([ready]), false);
+  assert.equal(hasPendingIngestion([ready, makeListItem({ status: 'uploaded' })]), true);
+  assert.equal(hasPendingIngestion([makeListItem({ status: 'processing' })]), true);
+  // Replacement version still indexing behind a document that stays "ready".
+  assert.equal(
+    hasPendingIngestion([{ ...ready, latestVersion: { ...ready.latestVersion!, status: 'uploaded' } }]),
+    true,
+  );
+  // Terminal states stop polling.
+  const failed = makeListItem({ status: 'failed', latestVersion: { ...ready.latestVersion!, status: 'failed', failureReason: 'Embedding quota exceeded' } });
+  assert.equal(hasPendingIngestion([failed]), false);
+  assert.equal(
+    hasPendingIngestion([makeListItem({ status: 'deleted', latestVersion: { ...ready.latestVersion!, status: 'processing' } })]),
+    false,
+  );
+});

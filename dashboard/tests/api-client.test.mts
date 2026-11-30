@@ -90,3 +90,51 @@ test('apiRequest attaches credentials, CSRF header on mutations, and handles 401
   }
 });
 
+
+test('a 401 from a request sent under an older session does not end the newer session', async () => {
+  const originalFetch = globalThis.fetch;
+  let unauthorizedCalls = 0;
+  let releaseResponse: (() => void) | null = null;
+
+  try {
+    setCsrfToken('session-one');
+    setUnauthorizedHandler(() => {
+      unauthorizedCalls += 1;
+    });
+
+    const expired = () =>
+      new Response(
+        JSON.stringify({ error: { code: 'AUTHENTICATION_REQUIRED', message: 'Expired' } }),
+        { status: 401, headers: { 'Content-Type': 'application/json' } },
+      );
+
+    globalThis.fetch = (async () => {
+      await new Promise<void>((resolve) => {
+        releaseResponse = resolve;
+      });
+      return expired();
+    }) as typeof fetch;
+
+    // Request starts under session one, then the user signs in again before it returns.
+    const stale = apiRequest('/businesses/biz-a/locations');
+    await new Promise((resolve) => setImmediate(resolve));
+    setCsrfToken('session-two');
+    releaseResponse!();
+    await assert.rejects(stale, (error: unknown) => error instanceof ApiClientError && error.status === 401);
+    assert.equal(unauthorizedCalls, 0, 'stale 401 must not sign out the new session');
+
+    // Concurrent 401s from the current session end it exactly once.
+    globalThis.fetch = (async () => expired()) as typeof fetch;
+    const results = await Promise.allSettled([
+      apiRequest('/businesses/biz-a'),
+      apiRequest('/businesses/biz-a/locations'),
+      apiRequest('/businesses/biz-a/assistants'),
+    ]);
+    assert.ok(results.every((result) => result.status === 'rejected'));
+    assert.equal(unauthorizedCalls, 1);
+  } finally {
+    setCsrfToken(null);
+    setUnauthorizedHandler(null);
+    globalThis.fetch = originalFetch;
+  }
+});

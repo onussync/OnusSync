@@ -124,3 +124,20 @@ export function formatBytes(bytes: number): string {
   return `${(bytes / 1024).toFixed(1)} KiB`;
 }
 
+
+// How often the Knowledge page re-reads document statuses while ingestion is running.
+export const INGESTION_POLL_INTERVAL_MS = 5_000;
+
+const PENDING_INGESTION_STATUSES: ReadonlySet<string> = new Set(['uploaded', 'processing']);
+
+// True while any document (or a replacement version behind a still-ready document) is
+// waiting for or going through ingestion, i.e. its status can still change by itself.
+export function hasPendingIngestion(items: readonly DocumentListItem[]): boolean {
+  return items.some(
+    (item) =>
+      PENDING_INGESTION_STATUSES.has(item.status) ||
+      (item.status !== 'deleted' &&
+        item.latestVersion !== null &&
+        PENDING_INGESTION_STATUSES.has(item.latestVersion.status)),
+  );
+}

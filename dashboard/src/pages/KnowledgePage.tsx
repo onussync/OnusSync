@@ -27,6 +27,8 @@ import {
   computeKnowledgeOverview,
   filterDocumentsByQuery,
   formatBytes,
+  hasPendingIngestion,
+  INGESTION_POLL_INTERVAL_MS,
 } from '../features/knowledge/validation';
 import { listBusinessLocations } from '../features/locations/api';
 import type { BusinessLocation } from '../features/locations/types';
@@ -56,6 +58,7 @@ function KnowledgeWorkspace({ membership }: { membership: UserMembershipSummary 
   useEffect(() => {
     const controller = new AbortController();
     const api = new KnowledgeApi(membership, controller.signal);
+    let pollTimer: number | undefined;
 
     Promise.all([
       api.list({
@@ -75,6 +78,14 @@ function KnowledgeWorkspace({ membership }: { membership: UserMembershipSummary 
         setLoadingError(null);
         setDocuments(docs);
         setLocations(locResponse.locations);
+        // Ingestion runs in the AI worker; re-read statuses until nothing is pending.
+        // Polling stops on failure (Retry restarts it), on unmount and on workspace change.
+        if (hasPendingIngestion(docs)) {
+          pollTimer = window.setTimeout(
+            () => setRevision((n) => n + 1),
+            INGESTION_POLL_INTERVAL_MS,
+          );
+        }
       })
       .catch((err) => {
         if (!controller.signal.aborted) {
@@ -82,7 +93,10 @@ function KnowledgeWorkspace({ membership }: { membership: UserMembershipSummary 
         }
       });
 
-    return () => controller.abort();
+    return () => {
+      window.clearTimeout(pollTimer);
+      controller.abort();
+    };
   }, [membership, visibilityFilter, statusFilter, locationFilter, includeDeleted, revision]);
 
   function refreshList() {
@@ -113,6 +127,8 @@ function KnowledgeWorkspace({ membership }: { membership: UserMembershipSummary 
   }
 
   const overview = documents ? computeKnowledgeOverview(documents) : null;
+  const ingestionPending = documents ? hasPendingIngestion(documents) : false;
+  const selectedListItem = documents?.find((doc) => doc.id === selectedDocId) ?? null;
   const visibleDocuments = documents
     ? filterDocumentsByQuery(documents, searchQuery, locationFilter)
     : [];
@@ -169,7 +185,11 @@ function KnowledgeWorkspace({ membership }: { membership: UserMembershipSummary 
             <CardBody className="knowledge-stat-card">
               <span className="knowledge-stat-label">In ingestion pipeline</span>
               <strong className="knowledge-stat-value">{overview.processingOrUploadedCount}</strong>
-              <span className="knowledge-stat-hint">Uploaded or processing</span>
+              <span className="knowledge-stat-hint" aria-live="polite">
+                {ingestionPending
+                  ? 'Uploaded or processing · status updates automatically'
+                  : 'Uploaded or processing'}
+              </span>
             </CardBody>
           </Card>
           <Card>
@@ -202,7 +222,7 @@ function KnowledgeWorkspace({ membership }: { membership: UserMembershipSummary 
 
       {!documents && !loadingError ? (
         <Spinner label="Loading knowledge documents" />
-      ) : (
+      ) : !documents ? null : (
         <div className="knowledge-workspace-grid">
           <Card>
             <CardHeader
@@ -270,7 +290,13 @@ function KnowledgeWorkspace({ membership }: { membership: UserMembershipSummary 
                 </label>
               </div>
 
-              {visibleDocuments.length === 0 ? (
+              {documents.length === 0 && !visibilityFilter && !statusFilter && !locationFilter ? (
+                <p className="knowledge-muted-note">
+                  {isOwner
+                    ? 'No documents yet. Upload a TXT or Markdown file to start the knowledge base.'
+                    : 'No documents yet. Owners can upload TXT or Markdown files.'}
+                </p>
+              ) : visibleDocuments.length === 0 ? (
                 <p className="knowledge-muted-note">
                   No documents match the current filters.
                 </p>
@@ -314,6 +340,11 @@ function KnowledgeWorkspace({ membership }: { membership: UserMembershipSummary 
                 key={selectedDocId}
                 membership={membership}
                 documentId={selectedDocId}
+                statusKey={
+                  selectedListItem
+                    ? `${selectedListItem.status}:${selectedListItem.latestVersion?.status ?? ''}:${selectedListItem.updatedAt}`
+                    : undefined
+                }
                 locations={locations}
                 onMutated={(msg, deleted) => {
                   setBannerMessage(msg);

@@ -269,6 +269,25 @@ The staff dashboard (`dashboard/`, React + TypeScript + Vite, `react-router-dom`
 - **Keyboard and screen-reader behavior:** skip link to the labelled `<main>` (`aria-labelledby` = page heading); after client-side navigation focus moves to `<main>` (not on first load or query-only changes). Below 961px the sidebar becomes a drawer: hidden with `visibility` when closed (removed from tab order and accessibility tree), focus moves to its close button when opened and back to the menu button on Escape/close, and the rest of the shell is `inert` while it is open. The drawer closes itself if the viewport widens to desktop.
 - **Theme:** `useTheme` stores `light`/`dark`/`system` in `localStorage` and sets `data-theme` on `<html>`; design tokens in `styles/tokens.css` switch on that attribute.
 
+## Dashboard session and management integration (Step 11.02)
+
+The dashboard calls only existing Node.js routes under `/api/v1` (no new endpoints). Every request sends the HTTP-only session cookie; writes add the in-memory CSRF token. Node.js authorizes each call with `requireTenantMembership` (owners write; operators read). Hidden or disabled controls in the UI are for convenience only.
+
+| Area | Routes used | Browser behavior |
+| --- | --- | --- |
+| Session | `POST /auth/login`, `GET /auth/me`, `POST /auth/logout` | See session rules below |
+| Business | `GET/PATCH /businesses/:id`, `POST /businesses` | Client validation before PATCH; only changed fields are sent; the page shows the save confirmation (the form remounts with the saved profile); operators get a disabled form |
+| Locations | `GET/POST /businesses/:id/locations`, `PATCH/DELETE …/locations/:locationId` (soft archive) | Loading, empty, and error states are mutually exclusive: a failed load shows the error and Retry, never "no locations" |
+| Assistants | `…/assistants`, `…/assistants/tools`, `…/assistants/:id/versions[/:versionId[/publish]]` | Responses validated for tenant (`businessId`) and shape; draft save/publish success and failure shown |
+| Knowledge | `…/documents` (list, multipart upload), `…/documents/:id`, `/status`, `/jobs`, `/versions`, `/versions/:v/retry` | Responses rejected unless `businessId` matches the active workspace. While any document or its latest version is `uploaded`/`processing`, the list is re-read every 5 s (`INGESTION_POLL_INTERVAL_MS`); polling stops when all are terminal (`ready`/`failed`/`deleted`), on error, or on workspace change. The open detail panel reloads without a spinner when the polled status changes, and keeps metadata edits the user has not saved |
+
+**Session rules**
+
+1. **Cannot verify** (network/5xx on `/auth/me`): stay on the requested route and show Retry and "Go to sign in". This is not treated as signed out, because the session may still be valid.
+2. **Mid-session 401** from any API call: the API client clears the CSRF token and calls the auth handler once. `ProtectedRoute` performs a single `replace` redirect to sign-in, keeping the original location, and the sign-in page explains that the session expired.
+3. **Session epoch:** each session boundary (sign-in, restore, sign-out, expiry) starts a new epoch in `services/api/client.ts`. A 401 is ignored if its request was sent in an earlier epoch. As a result, a late response from an old session cannot sign out a new one, and concurrent 401s end the session only once.
+4. **Proactive expiry:** the backend session has an absolute `expiresAt`. About 1 s after it passes, the dashboard re-verifies with `/auth/me` instead of trusting the browser clock: 401 ends the session as in rule 2; a still-valid response (clock skew) or a failed check is retried after at least 60 s; delays are clamped below the `setTimeout` overflow limit (`features/auth/sessionExpiry.ts`).
+
 ## Failure handling and security checks
 
 | Failure / threat | Planned response |

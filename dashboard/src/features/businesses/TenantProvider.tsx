@@ -181,18 +181,18 @@ export function TenantProvider({ children }: { children: ReactNode }) {
     setBusinessesRefreshCount((count) => count + 1);
   }, [userId]);
 
+  // Re-runs the profile effect, which owns fetching, abort, and error state. Marking the
+  // state unloaded shows the loading view instead of the previous error during the retry.
   const refreshActiveProfile = useCallback(async () => {
     if (!activeBusinessId) {
       return;
     }
 
-    const response = await getBusinessProfile(activeBusinessId);
-    setProfileState({
-      forBusinessId: activeBusinessId,
-      profile: response.business,
-      error: null,
-      loaded: true,
-    });
+    setProfileState((previous) =>
+      previous.forBusinessId === activeBusinessId
+        ? { ...previous, error: null, loaded: false }
+        : previous,
+    );
     setProfileRefreshCount((count) => count + 1);
   }, [activeBusinessId]);
 

@@ -32,6 +32,9 @@ import {
 interface DocumentDetailPanelProps {
   membership: UserMembershipSummary;
   documentId: string;
+  // Changes when the polled document list reports a new status for this document; the
+  // panel then reloads in place (no spinner, metadata edits in progress are kept).
+  statusKey?: string;
   locations: readonly BusinessLocation[];
   onMutated: (message: string, deleted?: boolean) => void;
 }
@@ -39,6 +42,7 @@ interface DocumentDetailPanelProps {
 export function DocumentDetailPanel({
   membership,
   documentId,
+  statusKey,
   locations,
   onMutated,
 }: DocumentDetailPanelProps) {
@@ -55,6 +59,9 @@ export function DocumentDetailPanel({
   const [actionError, setActionError] = useState<string | null>(null);
   const [actionSuccess, setActionSuccess] = useState<string | null>(null);
   const [refreshTick, setRefreshTick] = useState(0);
+  // Edit fields are (re)filled only on the first load and after explicit refreshes or
+  // owner actions, never by a background status update.
+  const resetEditFieldsRef = useRef(true);
 
   // Metadata edit state
   const [editTitle, setEditTitle] = useState('');
@@ -77,8 +84,14 @@ export function DocumentDetailPanel({
   const [inspectLoading, setInspectLoading] = useState(false);
 
   function triggerRefresh() {
+    resetEditFieldsRef.current = true;
     setLoading(true);
     setError(null);
+    setRefreshTick((n) => n + 1);
+  }
+
+  function reloadAfterAction() {
+    resetEditFieldsRef.current = true;
     setRefreshTick((n) => n + 1);
   }
 
@@ -97,9 +110,12 @@ export function DocumentDetailPanel({
         setDetail(loadedDetail);
         setStatusInfo(loadedStatus);
         setJobs(loadedJobs);
-        setEditTitle(loadedDetail.document.title);
-        setEditVisibility(loadedDetail.document.visibility);
-        setEditLocationId(loadedDetail.document.locationId ?? '');
+        if (resetEditFieldsRef.current) {
+          resetEditFieldsRef.current = false;
+          setEditTitle(loadedDetail.document.title);
+          setEditVisibility(loadedDetail.document.visibility);
+          setEditLocationId(loadedDetail.document.locationId ?? '');
+        }
       })
       .catch((err) => {
         if (!controller.signal.aborted) {
@@ -113,7 +129,7 @@ export function DocumentDetailPanel({
       });
 
     return () => controller.abort();
-  }, [membership, documentId, refreshTick]);
+  }, [membership, documentId, refreshTick, statusKey]);
 
   async function runOwnerAction(work: (api: KnowledgeApi) => Promise<void>) {
     const controller = new AbortController();
@@ -145,7 +161,7 @@ export function DocumentDetailPanel({
         locationId: editLocationId || null,
       });
       setActionSuccess('Document metadata updated.');
-      setRefreshTick((n) => n + 1);
+      reloadAfterAction();
       onMutated('Document metadata updated.');
     });
   }
@@ -168,7 +184,7 @@ export function DocumentDetailPanel({
       setActionSuccess(
         `Uploaded replacement version v${result.version.versionNumber}. Queued for ingestion.`,
       );
-      setRefreshTick((n) => n + 1);
+      reloadAfterAction();
       onMutated(`Uploaded version v${result.version.versionNumber}.`);
     });
   }

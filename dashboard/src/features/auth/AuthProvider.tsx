@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   ApiClientError,
   setCsrfToken,
@@ -6,6 +6,7 @@ import {
 } from '../../services/api/client';
 import { fetchCurrentSession, loginStaff, logoutStaff } from './api';
 import { AuthContext } from './authContext';
+import { getSessionCheckDelayMs, SESSION_EXPIRED_NOTICE } from './sessionExpiry';
 import type {
   AuthContextPayload,
   AuthSessionMeta,
@@ -102,24 +103,91 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, [applyAuthenticatedPayload, handleSessionRestoreError]);
 
-  useEffect(() => {
-    setUnauthorizedHandler(() => {
-      setState((previous) => {
-        if (previous.status !== 'authenticated') {
-          return previous;
-        }
+  // Ends an active session once (repeat calls are no-ops) and leaves a notice for the
+  // sign-in page. ProtectedRoute then performs the single redirect to sign-in. Callers
+  // only reach this for the current session (epoch-guarded 401s, aborted timers).
+  const endExpiredSession = useCallback(() => {
+    setCsrfToken(null);
+    setState((previous) => {
+      if (previous.status !== 'authenticated') {
+        return previous;
+      }
 
-        return {
-          ...UNAUTHENTICATED_STATE,
-          sessionNotice: 'Your session has expired. Please sign in again.',
-        };
-      });
+      return {
+        ...UNAUTHENTICATED_STATE,
+        sessionNotice: SESSION_EXPIRED_NOTICE,
+      };
     });
+  }, []);
+
+  // Any API 401 during an active session (expired, revoked, or signed out elsewhere).
+  useEffect(() => {
+    setUnauthorizedHandler(endExpiredSession);
 
     return () => {
       setUnauthorizedHandler(null);
     };
-  }, []);
+  }, [endExpiredSession]);
+
+  // Proactive expiry: when the session's absolute expiry passes, re-verify with the server
+  // so an idle dashboard does not keep showing a session that no longer exists.
+  const expiresAt = state.status === 'authenticated' ? state.session?.expiresAt ?? null : null;
+  const checkedExpiryRef = useRef<string | null>(null);
+  const [expiryCheckRound, setExpiryCheckRound] = useState(0);
+
+  useEffect(() => {
+    if (!expiresAt) {
+      return undefined;
+    }
+
+    const delay = getSessionCheckDelayMs(
+      expiresAt,
+      Date.now(),
+      checkedExpiryRef.current === expiresAt,
+    );
+
+    if (delay === null) {
+      return undefined;
+    }
+
+    const controller = new AbortController();
+    const timer = window.setTimeout(async () => {
+      try {
+        const payload = await fetchCurrentSession(controller.signal);
+
+        if (controller.signal.aborted) {
+          return;
+        }
+
+        if (payload.session.expiresAt === expiresAt) {
+          // Server still accepts it (client clock ahead): check again later.
+          checkedExpiryRef.current = expiresAt;
+          setExpiryCheckRound((round) => round + 1);
+          return;
+        }
+
+        applyAuthenticatedPayload(payload);
+      } catch (error) {
+        if (controller.signal.aborted) {
+          return;
+        }
+
+        if (error instanceof ApiClientError && error.status === 401) {
+          endExpiredSession();
+          return;
+        }
+
+        // Network or server failure: keep the session; any API 401 still ends it.
+        checkedExpiryRef.current = expiresAt;
+        setExpiryCheckRound((round) => round + 1);
+      }
+    }, delay);
+
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [expiresAt, expiryCheckRound, applyAuthenticatedPayload, endExpiredSession]);
 
   const login = useCallback(async (input: LoginInput) => {
     const payload = await loginStaff(input);

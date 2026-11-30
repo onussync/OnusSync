@@ -310,6 +310,8 @@ function TenantLocationsWorkspace({
         </Alert>
       )}
 
+      {/* After a failed load only the error (with Retry) is shown: an empty-state card
+          there would wrongly claim the business has no locations. */}
       {isLoading ? (
         <Card>
           <CardBody>
@@ -319,7 +321,7 @@ function TenantLocationsWorkspace({
             </div>
           </CardBody>
         </Card>
-      ) : visibleLocations.length === 0 ? (
+      ) : loadError && locations.length === 0 ? null : visibleLocations.length === 0 ? (
         <Card>
           <CardBody>
             <div className="locations-page__empty">

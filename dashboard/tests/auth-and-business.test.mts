@@ -1,5 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import {
+  getSessionCheckDelayMs,
+  SESSION_RECHECK_MIN_DELAY_MS,
+} from '../src/features/auth/sessionExpiry.ts';
 import { validateLoginForm } from '../src/features/auth/validation.ts';
 import { resolveActiveBusinessId } from '../src/features/businesses/tenantSelection.ts';
 import {
@@ -123,3 +127,18 @@ test('shared utility helpers behave deterministically', () => {
   assert.equal(readCookie('onussync_csrf'), null);
 });
 
+
+test('getSessionCheckDelayMs schedules the expiry re-check safely', () => {
+  const now = Date.parse('2026-11-30T10:00:00.000Z');
+  // Just after the server-side expiry (1 s grace).
+  assert.equal(getSessionCheckDelayMs('2026-11-30T10:05:00.000Z', now, false), 301_000);
+  // Already past by the browser clock: check almost at once (server decides).
+  assert.equal(getSessionCheckDelayMs('2026-11-30T09:00:00.000Z', now, false), 1_000);
+  // Server still accepted it before (clock skew) or the check failed: back off.
+  assert.equal(getSessionCheckDelayMs('2026-11-30T09:00:00.000Z', now, true), SESSION_RECHECK_MIN_DELAY_MS);
+  assert.equal(getSessionCheckDelayMs('2026-11-30T11:00:00.000Z', now, true), 3_601_000);
+  // Far-future expiry is clamped below the setTimeout overflow limit (which would fire at once).
+  assert.equal(getSessionCheckDelayMs('2099-01-01T00:00:00.000Z', now, false), 2_147_483_647);
+  // Malformed values disable the timer instead of firing it.
+  assert.equal(getSessionCheckDelayMs('not-a-date', now, false), null);
+});

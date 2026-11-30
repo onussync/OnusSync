@@ -30,7 +30,9 @@ export function DocumentUploadCard({ locations, busy, onUpload }: DocumentUpload
   const [title, setTitle] = useState('');
   const [visibility, setVisibility] = useState<DocumentVisibility>('public');
   const [locationId, setLocationId] = useState('');
-  const [formError, setFormError] = useState<string | null>(null);
+  // Client-side validation and server rejections get different titles so the owner can
+  // tell "fix the file" apart from "the upload was refused or failed".
+  const [formError, setFormError] = useState<{ title: string; message: string } | null>(null);
 
   const activeLocations = locations.filter((loc) => !loc.archivedAt);
 
@@ -40,13 +42,13 @@ export function DocumentUploadCard({ locations, busy, onUpload }: DocumentUpload
 
     const fileError = validateKnowledgeFile(selectedFile);
     if (fileError) {
-      setFormError(fileError);
+      setFormError({ title: 'Upload validation error', message: fileError });
       return;
     }
 
     const titleError = validateDocumentTitle(title, false);
     if (titleError) {
-      setFormError(titleError);
+      setFormError({ title: 'Upload validation error', message: titleError });
       return;
     }
 
@@ -65,7 +67,10 @@ export function DocumentUploadCard({ locations, busy, onUpload }: DocumentUpload
         fileInputRef.current.value = '';
       }
     } catch (error) {
-      setFormError(error instanceof Error ? error.message : 'Unable to upload document.');
+      setFormError({
+        title: 'Upload failed',
+        message: error instanceof Error ? error.message : 'Unable to upload document.',
+      });
     }
   }
 
@@ -78,8 +83,8 @@ export function DocumentUploadCard({ locations, busy, onUpload }: DocumentUpload
       <CardBody>
         <form className="knowledge-upload-form" onSubmit={handleSubmit} noValidate>
           {formError && (
-            <Alert tone="danger" title="Upload validation error">
-              {formError}
+            <Alert tone="danger" title={formError.title}>
+              {formError.message}
             </Alert>
           )}
 
