@@ -20,6 +20,7 @@ from app.core.config import Settings
 from app.integrations.gemini_embeddings import EmbeddingAdapter
 from app.integrations.langchain_gemini import LangChainGeminiAdapter
 from app.integrations.qdrant_client import QdrantVectorStore
+from app.modules.respond.answer_support import enforce_answer_guards, guard_settings
 from app.modules.respond.rag import (
     MAX_ANSWER_CHARS,
     RAG_PROMPT_VERSION,
@@ -232,13 +233,14 @@ async def generate_langchain_rag_response(
         max_chunks=settings.rag_max_context_chunks,
         max_chars=settings.rag_max_context_chars,
     )
+    system_instruction = build_rag_system_instruction(
+        request_data.assistant,
+        request_data.scope.channel,
+    )
     prompt = build_langchain_rag_prompt()
     formatted = await prompt.ainvoke(
         {
-            "system_instruction": build_rag_system_instruction(
-                request_data.assistant,
-                request_data.scope.channel,
-            ),
+            "system_instruction": system_instruction,
             "history": build_langchain_history(
                 request_data.conversation.messages,
                 max_history_messages=settings.rag_max_history_messages,
@@ -276,6 +278,19 @@ async def generate_langchain_rag_response(
         parsed_output,
         citation_map,
         request_data.assistant.fallback_message,
+    )
+    guarded = enforce_answer_guards(
+        status,
+        grounded,
+        answer,
+        citations,
+        citation_map=citation_map,
+        system_instruction=system_instruction,
+        fallback_message=request_data.assistant.fallback_message[:MAX_ANSWER_CHARS],
+        **guard_settings(settings),
+    )
+    status, grounded, answer, citations = (
+        guarded.status, guarded.grounded, guarded.answer, guarded.citations
     )
     elapsed_ms = max(0, (time.monotonic_ns() - started_ns) // 1_000_000)
 

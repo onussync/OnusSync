@@ -9,6 +9,8 @@ from fastapi import HTTPException
 from google import genai
 from google.genai import errors, types
 
+from app.integrations.langsmith_tracing import traced_operation
+
 logger = logging.getLogger(__name__)
 
 MAX_ANSWER_LENGTH = 8000
@@ -86,6 +88,31 @@ def _extract_candidate_text(response: Any, candidate: Any) -> str:
     return combined[:MAX_ANSWER_LENGTH]
 
 
+def _summarize_generate_inputs(inputs: dict[str, Any]) -> dict[str, Any]:
+    """Model settings only; the system instruction and contents are never exported."""
+    adapter: GeminiAdapter = inputs["self"]
+    return {
+        "model": inputs.get("model") or adapter._default_model,
+        "temperature": inputs.get("temperature"),
+        "max_output_tokens": inputs.get("max_output_tokens"),
+        "content_count": len(inputs.get("contents") or []),
+        "structured_output": inputs.get("response_mime_type") is not None,
+    }
+
+
+def _summarize_generate_output(result: GeminiGenerationResult) -> dict[str, Any]:
+    """Status and token usage (LangSmith reads usage_metadata for cost views)."""
+    return {
+        "status": result.status,
+        "model": result.model,
+        "usage_metadata": {
+            "input_tokens": result.input_tokens,
+            "output_tokens": result.output_tokens,
+            "total_tokens": result.total_tokens,
+        },
+    }
+
+
 class GeminiAdapter:
     """Thin async wrapper around google.genai.Client with safe errors and usage capture."""
 
@@ -99,6 +126,12 @@ class GeminiAdapter:
         self._default_model = default_model
         self._client = client if client is not None else genai.Client(api_key=api_key)
 
+    @traced_operation(
+        name="gemini.generate",
+        run_type="llm",
+        summarize_inputs=_summarize_generate_inputs,
+        summarize_outputs=_summarize_generate_output,
+    )
     async def generate(
         self,
         *,

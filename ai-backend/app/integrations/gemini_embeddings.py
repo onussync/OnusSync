@@ -11,6 +11,8 @@ from typing import Any, Protocol
 from google import genai
 from google.genai import errors, types
 
+from app.integrations.langsmith_tracing import traced_operation
+
 logger = logging.getLogger(__name__)
 
 RETRYABLE_STATUS_CODES = frozenset({408, 429, 500, 502, 503, 504})
@@ -192,6 +194,17 @@ class GeminiEmbeddingAdapter:
 
         return all_vectors
 
+    @traced_operation(
+        name="gemini.embed_query",
+        run_type="embedding",
+        # The query text and the vector itself are never exported (vectors can be
+        # partially inverted back into text).
+        summarize_inputs=lambda inputs: {
+            "embedding_model": inputs["self"].model,
+            "embedding_model_version": inputs["self"].model_version,
+        },
+        summarize_outputs=lambda vector: {"dimensions": len(vector)},
+    )
     async def embed_query(self, query: str) -> list[float]:
         """Generate a single query embedding using RETRIEVAL_QUERY task type."""
         cleaned = query.strip()

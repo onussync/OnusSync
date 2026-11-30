@@ -1,7 +1,6 @@
 """Application composition and ASGI entry point."""
 
 import logging
-import os
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -18,6 +17,11 @@ from app.core.logging import configure_logging
 from app.integrations.gemini_client import GeminiAdapter
 from app.integrations.gemini_embeddings import EmbeddingAdapter
 from app.integrations.langgraph_checkpointer import LangGraphCheckpointerManager
+from app.integrations.langsmith_tracing import (
+    LangSmithTracer,
+    build_langsmith_tracer,
+    disable_ambient_langsmith_tracing,
+)
 from app.integrations.redis_client import RedisCacheStore, RedisClientManager
 from app.middleware.body_limit import MaxBodySizeMiddleware
 from app.middleware.request_id import RequestIdMiddleware
@@ -99,17 +103,22 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
                 logger.warning(
                     "Failed to close Gemini embedding client: %s", type(exc).__name__
                 )
+        tracer: LangSmithTracer | None = getattr(
+            application.state, "langsmith_tracer", None
+        )
+        if tracer is not None:
+            await tracer.aclose()
         logger.info("Stopped %s", application.title)
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     """Assemble an application with validated settings, middleware, and centralized routes."""
     application_settings = settings if settings is not None else Settings()
-    if not application_settings.langsmith_tracing:
-        os.environ["LANGSMITH_TRACING"] = "false"
-        os.environ["LANGCHAIN_TRACING_V2"] = "false"
+    # Export is enabled per request through request_tracing() only, never by env vars.
+    disable_ambient_langsmith_tracing()
     application = FastAPI(title=application_settings.app_name, lifespan=lifespan)
     application.state.settings = application_settings
+    application.state.langsmith_tracer = build_langsmith_tracer(application_settings)
     application.state.gemini_adapter = (
         GeminiAdapter(
             api_key=application_settings.gemini_api_key.get_secret_value(),

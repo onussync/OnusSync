@@ -13,6 +13,7 @@ from fastapi import HTTPException
 from app.core.config import Settings
 from app.core.internal_auth import sign_worker_service_token
 from app.integrations.gemini_embeddings import EmbeddingAdapter, GeminiEmbeddingError
+from app.integrations.langsmith_tracing import traced_operation
 from app.integrations.qdrant_client import (
     QdrantError,
     QdrantSearchHit,
@@ -209,6 +210,37 @@ async def validate_candidates_with_backend(
     return [ValidatedRetrievalResult.model_validate(item) for item in raw_results]
 
 
+def _summarize_retrieval_inputs(inputs: dict[str, Any]) -> dict[str, Any]:
+    """Search scope and limits only; the query text is never exported."""
+    payload: AiRetrieveRequest = inputs["payload"]
+    return {
+        "request_id": payload.request_id,
+        "business_id": str(payload.business_id),
+        "knowledge_scopes": list(payload.allowed_knowledge_scopes),
+        "location_filter_count": len(payload.location_ids or []),
+        "include_business_wide": payload.include_business_wide,
+        "top_k": payload.top_k,
+        "score_threshold": payload.score_threshold,
+    }
+
+
+def _summarize_retrieval_output(response: AiRetrieveResponse) -> dict[str, Any]:
+    """Candidate vs. authorized counts, chunk IDs, and scores; chunk text is never exported."""
+    return {
+        "embedding_model_version": response.embedding_model_version,
+        "candidate_count": response.candidate_count,
+        "validated_count": len(response.results),
+        "chunk_ids": [item.chunk_id for item in response.results],
+        "scores": [item.score for item in response.results],
+    }
+
+
+@traced_operation(
+    name="retrieval.scoped_search",
+    run_type="retriever",
+    summarize_inputs=_summarize_retrieval_inputs,
+    summarize_outputs=_summarize_retrieval_output,
+)
 async def perform_scoped_retrieval(
     payload: AiRetrieveRequest,
     settings: Settings,

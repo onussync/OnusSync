@@ -19,12 +19,36 @@ from app.integrations.langgraph_checkpointer import (
     LangGraphCheckpointerManager,
     build_thread_id,
 )
-from app.modules.respond.schemas import AiRespondRequest, AiRespondResponse, AiResumeRequest
+from app.integrations.langsmith_tracing import LangSmithTracer, request_tracing
+from app.modules.respond.schemas import (
+    AiRespondRequest,
+    AiRespondResponse,
+    AiResumeRequest,
+    AiScopeContext,
+)
 from app.modules.respond.service import generate_ai_response, resume_ai_response
 from app.modules.retrieval.schemas import AiRetrieveRequest, AiRetrieveResponse
 from app.modules.retrieval.service import perform_scoped_retrieval
 
 router = APIRouter(prefix="/internal", tags=["Internal"])
+
+
+def _tracer(request: Request) -> LangSmithTracer | None:
+    return getattr(request.app.state, "langsmith_tracer", None)
+
+
+def _scope_trace_metadata(
+    request_id: str, scope: AiScopeContext, settings: Settings
+) -> dict[str, str]:
+    """Opaque correlation IDs only; message content stays in PostgreSQL behind tenant auth."""
+    return {
+        "request_id": request_id,
+        "business_id": str(scope.business_id),
+        "conversation_id": str(scope.conversation_id),
+        "assistant_version_id": str(scope.assistant_version_id),
+        "channel": scope.channel,
+        "orchestration_mode": settings.orchestration_mode,
+    }
 
 
 class InternalHealthResponse(BaseModel):
@@ -92,17 +116,21 @@ async def post_internal_respond(
     )
     checkpointer = checkpointer_manager.saver if checkpointer_manager is not None else None
 
-    result = await run_with_deadline(
-        generate_ai_response(
-            payload,
-            settings,
-            getattr(request.app.state, "gemini_adapter", None),
-            getattr(request.app.state, "embedding_adapter", None),
-            checkpointer=checkpointer,
-            semantic_cache=getattr(request.app.state, "semantic_cache", None),
-        ),
-        remaining_ms,
-    )
+    with request_tracing(
+        _tracer(request),
+        metadata=_scope_trace_metadata(payload.request_id, payload.scope, settings),
+    ):
+        result = await run_with_deadline(
+            generate_ai_response(
+                payload,
+                settings,
+                getattr(request.app.state, "gemini_adapter", None),
+                getattr(request.app.state, "embedding_adapter", None),
+                checkpointer=checkpointer,
+                semantic_cache=getattr(request.app.state, "semantic_cache", None),
+            ),
+            remaining_ms,
+        )
     response.headers["Cache-Control"] = "no-store"
     response.headers["X-Request-Id"] = payload.request_id
     return result
@@ -149,14 +177,21 @@ async def post_internal_respond_resume(
             detail="LangGraph checkpointing is not enabled.",
         )
 
-    result = await run_with_deadline(
-        resume_ai_response(
-            payload,
-            settings,
-            checkpointer=checkpointer_manager.saver,
-        ),
-        remaining_ms,
-    )
+    trace_metadata = {
+        **_scope_trace_metadata(payload.request_id, payload.scope, settings),
+        "workflow_run_id": payload.workflow_run_id,
+        "approval_id": str(payload.approval_id),
+        "decision": payload.decision,
+    }
+    with request_tracing(_tracer(request), metadata=trace_metadata):
+        result = await run_with_deadline(
+            resume_ai_response(
+                payload,
+                settings,
+                checkpointer=checkpointer_manager.saver,
+            ),
+            remaining_ms,
+        )
     response.headers["Cache-Control"] = "no-store"
     response.headers["X-Request-Id"] = payload.request_id
     return result
@@ -194,14 +229,19 @@ async def post_internal_retrieve(
             status_code=422, detail="AI request deadline exceeds allowed maximum."
         )
 
-    result = await run_with_deadline(
-        perform_scoped_retrieval(
-            payload,
-            settings,
-            embedding_adapter=getattr(request.app.state, "embedding_adapter", None),
-        ),
-        remaining_ms,
-    )
+    trace_metadata = {
+        "request_id": payload.request_id,
+        "business_id": str(payload.business_id),
+    }
+    with request_tracing(_tracer(request), metadata=trace_metadata):
+        result = await run_with_deadline(
+            perform_scoped_retrieval(
+                payload,
+                settings,
+                embedding_adapter=getattr(request.app.state, "embedding_adapter", None),
+            ),
+            remaining_ms,
+        )
     response.headers["Cache-Control"] = "no-store"
     response.headers["X-Request-Id"] = payload.request_id
     return result

@@ -9,6 +9,7 @@ from app.core.config import Settings
 from app.integrations.gemini_client import GeminiAdapter
 from app.integrations.gemini_embeddings import EmbeddingAdapter, GeminiEmbeddingError
 from app.integrations.langchain_gemini import LangChainGeminiAdapter
+from app.integrations.langsmith_tracing import traced_operation
 from app.modules.respond.graph import resume_langgraph_turn, run_langgraph_turn
 from app.modules.respond.langchain_rag import generate_langchain_rag_response
 from app.modules.respond.prompts import (
@@ -40,6 +41,53 @@ def _format_mock_answer(display_name: str, user_message: str) -> str:
         f"[Mock AI response — Gemini and RAG not enabled] "
         f"Assistant {display_name} received: {preview}"
     )
+
+
+def _summarize_respond_inputs(inputs: dict[str, Any]) -> dict[str, Any]:
+    """Trace the request's shape, never its messages or assistant instructions."""
+    request: AiRespondRequest = inputs["request_data"]
+    return {
+        "request_id": request.request_id,
+        "channel": request.scope.channel,
+        "history_message_count": len(request.conversation.messages),
+        "allowed_tools": list(request.assistant.allowed_tools),
+        "knowledge_scopes": list(request.assistant.allowed_knowledge_scopes),
+    }
+
+
+def _summarize_resume_inputs(inputs: dict[str, Any]) -> dict[str, Any]:
+    """Trace the approval decision without the staff-entered reason text."""
+    resume: AiResumeRequest = inputs["resume_request"]
+    return {
+        "request_id": resume.request_id,
+        "workflow_run_id": resume.workflow_run_id,
+        "approval_id": str(resume.approval_id),
+        "booking_id": str(resume.booking_id),
+        "decision": resume.decision,
+        "booking_status": resume.booking_status,
+    }
+
+
+def _summarize_respond_output(response: AiRespondResponse) -> dict[str, Any]:
+    """Trace outcome, citation/tool counts, and usage; the answer text is not exported."""
+    return {
+        "status": response.status,
+        "grounded": response.grounded,
+        "mode": response.mode,
+        "model": response.model,
+        "prompt_version": response.prompt_version,
+        "citation_count": len(response.citations),
+        "chunk_ids": [citation.chunk_id for citation in response.citations],
+        "proposed_tools": [proposal.tool_name for proposal in response.tool_proposals],
+        "awaiting_approval": response.pending_interrupt is not None,
+        "semantic_cache_hit": response.cache is not None,
+        "usage_metadata": {
+            "input_tokens": response.usage.input_tokens,
+            "output_tokens": response.usage.output_tokens,
+            "total_tokens": response.usage.total_tokens,
+        },
+        "latency_ms": response.usage.latency_ms,
+    }
 
 
 async def _generate_greeting_response(
@@ -90,6 +138,12 @@ async def _generate_greeting_response(
     )
 
 
+@traced_operation(
+    name="ai.respond",
+    run_type="chain",
+    summarize_inputs=_summarize_respond_inputs,
+    summarize_outputs=_summarize_respond_output,
+)
 async def generate_ai_response(
     request_data: AiRespondRequest,
     settings: Settings,
@@ -275,6 +329,12 @@ async def _generate_ai_response(
     )
 
 
+@traced_operation(
+    name="ai.respond.resume",
+    run_type="chain",
+    summarize_inputs=_summarize_resume_inputs,
+    summarize_outputs=_summarize_respond_output,
+)
 async def resume_ai_response(
     resume_request: AiResumeRequest,
     settings: Settings,

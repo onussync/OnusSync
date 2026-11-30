@@ -15,6 +15,8 @@ DEFAULT_GEMINI_MODEL = "gemini-2.5-flash-lite"
 DEFAULT_EMBEDDING_MODEL = "gemini-embedding-001"
 DEFAULT_EMBEDDING_DIMENSIONS = 768
 DEFAULT_EMBEDDING_MODEL_VERSION = "embed-v1"
+DEFAULT_LANGSMITH_ENDPOINT = "https://api.smith.langchain.com"
+LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
 MODEL_NAME_PATTERN = re.compile(r"^[A-Za-z0-9._-]+$")
 COLLECTION_PREFIX_PATTERN = re.compile(r"^[A-Za-z0-9_-]+$")
 UUID_TEXT_PATTERN = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
@@ -108,7 +110,22 @@ class Settings(BaseSettings):
 
     rag_enabled: bool = True
     orchestration_mode: Literal["direct", "langchain", "langgraph"] = "direct"
+    # Step 10.01: opt-in, redacted LangSmith tracing. Ambient LANGSMITH_* env vars
+    # never enable export; only these AI_-prefixed settings do.
     langsmith_tracing: bool = False
+    langsmith_api_key: SecretStr | None = None
+    langsmith_project: str = Field(
+        default="onussync-ai-local", min_length=1, max_length=100
+    )
+    langsmith_endpoint: str = Field(
+        default=DEFAULT_LANGSMITH_ENDPOINT, min_length=1, max_length=300
+    )
+    langsmith_sample_rate: float = Field(default=1.0, ge=0.0, le=1.0)
+    # Step 10.03: evidence-based answer guards applied after citation validation in the
+    # direct, LangChain, and LangGraph RAG paths. "abstain" fails closed by default.
+    answer_support_mode: Literal["off", "strip", "abstain"] = "abstain"
+    answer_support_min_token_ratio: float = Field(default=0.6, ge=0.1, le=1.0)
+    system_prompt_leak_guard: bool = True
     rag_max_context_chunks: int = Field(default=5, ge=1, le=20)
     rag_max_context_chars: int = Field(default=6000, ge=500, le=32_000)
     rag_max_history_messages: int = Field(default=10, ge=0, le=20)
@@ -253,6 +270,48 @@ class Settings(BaseSettings):
                 "AI_QDRANT_API_KEY must be a non-empty string without surrounding whitespace."
             )
         return value
+
+    @field_validator("langsmith_api_key", mode="before")
+    @classmethod
+    def validate_langsmith_api_key(cls, value: object) -> object:
+        """Treat an empty value as unset; reject whitespace-padded keys."""
+        if value is None or value == "":
+            return None
+        raw = value.get_secret_value() if isinstance(value, SecretStr) else value
+        if not isinstance(raw, str) or len(raw) < MIN_GEMINI_API_KEY_LENGTH or raw != raw.strip():
+            raise ValueError(
+                "AI_LANGSMITH_API_KEY must be at least 10 characters without surrounding whitespace."
+            )
+        return value
+
+    @field_validator("langsmith_project")
+    @classmethod
+    def validate_langsmith_project(cls, value: str) -> str:
+        """Accept only safe project identifiers."""
+        if not MODEL_NAME_PATTERN.match(value):
+            raise ValueError(
+                "AI_LANGSMITH_PROJECT must contain only letters, digits, dots, underscores, or hyphens."
+            )
+        return value
+
+    @field_validator("langsmith_endpoint")
+    @classmethod
+    def validate_langsmith_endpoint(cls, value: str) -> str:
+        """Require HTTPS so the API key and traces never cross the network in plain text."""
+        origin = _validate_http_origin(value, "AI_LANGSMITH_ENDPOINT")
+        parsed = urlsplit(origin)
+        if parsed.scheme != "https" and parsed.hostname not in LOOPBACK_HOSTS:
+            raise ValueError("AI_LANGSMITH_ENDPOINT must use https unless it is a loopback address.")
+        return origin
+
+    @model_validator(mode="after")
+    def require_langsmith_key_when_tracing(self) -> "Settings":
+        """Fail fast when tracing is enabled without credentials."""
+        if self.langsmith_tracing and self.langsmith_api_key is None:
+            raise ValueError(
+                "AI_LANGSMITH_API_KEY is required when AI_LANGSMITH_TRACING is true."
+            )
+        return self
 
     @field_validator("chunk_version")
     @classmethod

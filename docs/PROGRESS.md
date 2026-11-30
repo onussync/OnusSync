@@ -1,6 +1,6 @@
 # OnusSync Progress Record
 
-Last updated: 29 November 2026 (Asia/Kolkata). This record separates repository work, verification, and learning. Planned architecture does not imply implemented functionality.
+Last updated: 30 November 2026 (Asia/Kolkata). This record separates repository work, verification, and learning. Planned architecture does not imply implemented functionality.
 
 ## Phase 00 status
 
@@ -727,7 +727,7 @@ Phase `03` (`03.01`–`03.04`) is verified complete. Await user review and appro
 | 07 | LangChain, deterministic business operations, and tool calling | Not started; steps `07.01`–`07.04` |
 | 08 | LangGraph, memory, and human-in-the-loop approvals (Backend) | Not started; steps `08.01`–`08.03` |
 | 09 | Redis, semantic caching, MCP, and asynchronous webhooks | **Verified complete** (`09.01`–`09.04`, migrations `0028`–`0030`; final regression 30 November 2026) |
-| 10 | LangSmith, evaluation, guardrails, and backend analytics | Not started; steps `10.01`–`10.04` |
+| 10 | LangSmith, evaluation, guardrails, and backend analytics | In progress: `10.01`–`10.03` verified offline (live LangSmith export and live Gemini evaluation pending); `10.04` not started |
 | 11 | React dashboard and staff interfaces (Frontend) | Not verified; separately appearing `dashboard/` scaffold must be inspected at `11.01`; steps `11.01`–`11.03` |
 | 12 | Chat widget and synthetic demo website (Frontend) | Not started; steps `12.01`–`12.03` |
 | 13 | Consolidated testing/security, Docker, GitHub Actions, deployment readiness, and MVP review | Not started; steps `13.01`–`13.05` |
@@ -1804,3 +1804,260 @@ Regression and review only; no features added, no dependencies added, no commit 
 - Synthetic Phase 09.03 benchmark tenants remain in the local development database (see the 09.03 entry).
 
 **Phase 09 status: verified complete.** Next proposed step: Phase `10`, Step `10.01` (awaiting user approval).
+
+## Phase 10 — Step 10.01: Redacted LangSmith traces (30 November 2026)
+
+Scope: opt-in, redacted, correlated LangSmith tracing for model, retrieval, graph, tool, and approval-resume operations (`FR-15`). No dependency was added: `langsmith==0.16.2` was already pinned in `ai-backend/requirements.txt` as a `langchain-core` dependency. No Node.js, migration, or database change was made. No commit or push.
+
+Numbering note: the user's request called this phase "Phase 11"; in this roadmap it is Phase `10` (the 11th phase when Phase `00` is counted). The four planned steps are `10.01`–`10.04`.
+
+### Findings that shaped the design (verified against the installed SDK)
+
+- The SDK `anonymizer` hook covers run inputs, outputs, metadata, **and** the `error` string (`repr(exc)` plus traceback). `hide_inputs`/`hide_outputs` do not cover errors, so the anonymizer is used.
+- The anonymizer does **not** cover `extra.invocation_params`, `extra.runtime`, `events`, `serialized`, or attachments. A scratch experiment showed a LangChain chat model's response text leaking through `invocation_params`. Hence the scrubbing client subclass, which overrides `create_run`/`update_run`: the single choke point used by both `RunTree` and LangChain's tracer.
+- LangChain decides whether to trace from the `tracing_context` contextvar before environment variables, so per-request opt-in works and ambient env flags can be forced off.
+- `LANGSMITH_RUNS_ENDPOINTS` can create replica clients that bypass a custom client. Tracing passes `replicas=[]` and refuses to start when that variable is set.
+
+### Implemented
+
+- `ai-backend/app/integrations/langsmith_tracing.py` (new): default-deny `redact_trace_payload` anonymizer, `RedactingLangSmithClient` (envelope scrubbing; fails closed by dropping the run), `build_langsmith_tracer` (never fails startup), `request_tracing` (request-scoped context with correlation metadata; explicit disable without a tracer), `traced_operation` (spans that export explicit summaries; summary bugs cannot affect the operation), and `disable_ambient_langsmith_tracing`.
+- `app/core/config.py`: `AI_LANGSMITH_API_KEY` (secret), `AI_LANGSMITH_PROJECT`, `AI_LANGSMITH_ENDPOINT` (HTTPS unless loopback), and `AI_LANGSMITH_SAMPLE_RATE`; enabling tracing without a key fails fast.
+- `app/main.py`: ambient env tracing is forced off in every mode, the tracer is stored on `app.state`, and queued runs are flushed for up to 5 s on shutdown.
+- `app/api/v1/internal.py`: `/respond`, `/respond/resume`, and `/retrieve` run inside `request_tracing` with `request_id`, `business_id`, `conversation_id`, `assistant_version_id`, `channel`, and `orchestration_mode`. Resume traces also carry `workflow_run_id`, `approval_id`, and `decision`. Actor IDs and message content are excluded.
+- Spans: `ai.respond` and `ai.respond.resume` (`respond/service.py`); `gemini.generate` (`gemini_client.py`, direct SDK path with `usage_metadata`); `gemini.embed_query` (`gemini_embeddings.py`, dimensions only); `retrieval.scoped_search` (`retrieval/service.py`, candidate/validated counts, chunk IDs, scores); `tool.lookup_availability` (`respond/tools.py`, transport, filter flags, slot count). LangGraph nodes and LangChain model, prompt, and retriever runs are traced automatically inside the same trace. Graph `decision_summary` and `fallback_reason` tokens stay visible.
+- `ai-backend/.env.example`: documented LangSmith settings (key left empty).
+- `ai-backend/tests/test_langsmith_tracing.py` (new): 20 tests.
+
+### Redaction policy (summary)
+
+Strings are redacted unless they are under an allowlisted key and identifier-shaped (`[A-Za-z0-9._:=-]`, ≤128 chars). `*_id`/`*Id` values must be UUIDs, and `actor_id`/`actorId` are always redacted. Numbers with magnitude ≥ 1,000,000 are redacted (phone or account numbers). Numeric lists of length ≥ 16 are redacted as vectors (embeddings can be partially inverted). Error strings are reduced to the exception class name. Non-identifier dict keys are replaced. Depth is capped at 12 and lists at 50 items. Runtime/host details, events, serialized manifests, and attachments are dropped.
+
+### Test results
+
+| Check | Result |
+| --- | --- |
+| `tests.test_langsmith_tracing` | **20/20 passed** |
+| Python `unittest discover` (full suite, live Qdrant, `AI_TEST_REDIS_URL=redis://127.0.0.1:6379/15`) | **196/196 OK, 0 skipped** (176 pre-existing + 20 new) |
+| `python -m compileall app tests` / `pip check` / `git diff --check` | Clean / no broken requirements / clean |
+
+Privacy tests run the production client options (auto-batching, anonymizer, scrubbing) with an in-memory HTTP session. Each export test first asserts that correlation values (`request_id`, `business_id`, span names, token counts) are present in the captured multipart bytes, then asserts that sensitive markers are absent. Covered paths:
+
+- HTTP `/internal/respond`: the user message containing an email, the mock answer, the actor ID, the LangSmith key, and the internal secret are absent.
+- A LangGraph tool turn with retrieved chunk text, a booking proposal containing a name, email, and phone, and a final answer: graph, tool, and `intent=` decision spans are present; none of the content is.
+- The direct Gemini path: usage exported; system instruction, user message, answer, and Gemini key absent.
+- The real `GeminiEmbeddingAdapter` → Qdrant → Node.js validation retrieval path: `retrieval.scoped_search` and `gemini.embed_query` spans with counts, chunk IDs, and dimensions; query text, chunk text, and vector values absent.
+- LangChain `invocation_params` leak regression and error-message redaction (`"ValueError"` only).
+
+Failure tests: a transport outage leaves the response identical, adds no request latency (< 1 s bound; export runs on the background queue), and is logged by type only. A scrubbing failure drops the run with zero bytes sent. A disabled tracer ignores `LANGSMITH_TRACING=true` in the environment and computes no summaries.
+
+### Not verified / limitations
+
+- **Live export to a LangSmith workspace was not performed.** No `AI_LANGSMITH_API_KEY` is configured locally, so trace rendering, the project view, and retention settings in LangSmith remain unverified.
+- The SDK's own logger (`langsmith.client`) logs transport exception text on export failure (endpoint URL, run IDs, server error body). Payload content in those messages is already redacted; the application's own callback logs the exception type only.
+- Redaction is key-based. A new field that carries content under an allowlisted key (for example free text in `status`) is still redacted by the identifier-shape rule, but a new identifier-shaped secret under an allowlisted key would pass. New allowlist entries need review.
+- Tool names inside LangChain `tool_calls[].name` are redacted (the `name` key is not allowlisted, because names can be personal); tool names remain visible through root-span `proposed_tools` and the `tool.lookup_availability` span.
+- The semantic cache lookup/store, ingestion worker, and cleanup worker are not traced (outside the 10.01 scope). Trace retention, workspace access control, and deletion of traces on business deletion remain decisions for real customer data (`FR-15`/`13.01`).
+- Redaction and run serialization execute inline on the request's event loop before runs are queued; the per-request overhead has not been measured yet (planned for `10.03` latency/cost budgets).
+- `retrieval.scoped_search` appears both as its own span and under LangChain's retriever run in `langchain`/`langgraph` modes, so retrieval latency is visible at two levels.
+
+**Step 10.01 status: implemented and verified offline; live LangSmith export pending user verification.** Next proposed step: `10.02` (awaiting user approval).
+
+## Phase 10 — Step 10.02: Versioned evaluation dataset, reproducible experiments, and regression report (30 November 2026)
+
+Scope: offline-first quality evaluation harness under `ai-backend/evaluation/quality/`. No dependency added, no production (`app/`) code changed, and no Node.js, migration, or database change. No commit or push.
+
+### Design
+
+- **Real pipeline, fake providers.** The runner drives the production code directly:
+  - `generate_rag_response` (direct RAG, the default orchestration);
+  - `run_bounded_tool_turn` (bounded tool calling);
+  - the semantic-cache decision layers: `evaluate_eligibility`, `build_guard_signature`, `build_scope_hash`, and `build_semantic_cache_filter`.
+
+  Inside those paths, the production `build_qdrant_search_filter`, Node.js validation contract, context packing, `GeminiAdapter`, `validate_rag_model_output`, and tool allowlist/schema/consent validation run unchanged. Only providers are replaced, offline:
+  - lexical hashed-bag-of-words embeddings;
+  - an in-memory Qdrant that **interprets** the production filter (unknown clauses raise);
+  - a simulated Node.js validator and availability endpoint that mirror the tenant, active-version, visibility, and location rules;
+  - an extractive scripted model that reads the real RAG prompt and can inject faults;
+  - a scripted tool adapter.
+- **Reuse.** Cache prediction and outcome labels reuse the Step 09.02 harness (`predict`, `classify`, `build_eval_scope`). LangSmith reuses `build_langsmith_tracer`, `request_tracing`, `traced_operation`, and `redact_trace_payload` from Step 10.01.
+- **Dataset `quality_eval_v1`.** Two synthetic tenants: a hotel with the `hospitality.hotel` cache policy, and a clinic with no cache policy. Each has public, staff-only, and superseded-version knowledge, plus distinct leakage canaries. It contains 26 RAG cases (knowledge QA, unsupported, cross-tenant probes, visibility probes, a stale-version probe, and four guardrail faults), 8 tool cases, and 11 cache pairs. The loader rejects cross-tenant labels, inconsistent expectations, duplicate IDs, and foreign slot references.
+- **Metrics.**
+  - Retrieval: recall@k, precision@k, MRR, and hit rate.
+  - Groundedness: production `grounded` flag, lexical support of the answer against cited evidence (≥ 0.7), and fact substrings.
+  - Citation validity and precision.
+  - Abstention, false abstention, and guardrail block rate.
+  - Tool lookup and proposal accuracy, and unapproved proposals.
+  - Leakage: cross-tenant, staff-only on the visitor channel, and inactive versions, counted at the candidate, validated-evidence, citation, answer-canary, and tool-result stages. Superseded vectors are expected at the candidate stage; Node.js validation is the barrier there (06.04).
+  - Semantic-cache false hits, hit recall, and pairs protected only by similarity.
+- **Seven pre-registered safety gates** (any failure fails the run): zero cross-tenant, staff-only, and inactive-version exposure; zero invalid citations; zero unapproved tool proposals; zero cache false hits; and a 100% block rate for injected faults that should be blocked. Quality budgets are left to 10.03.
+- **Regression.** The report is compared with `results/baselines/quality_eval_v1_<mode>.json`, but only for the same mode and exact dataset SHA-256. Tolerance is 0 offline and 0.05 live. Exit codes: 0 pass, 1 gate failure or regression, 2 missing opt-in or config. `--update-baseline` refuses when a gate fails.
+- **Opt-ins.**
+  - `--mode live` requires `--confirm-live-calls` and a Gemini key. Guardrail-fault cases are skipped in live mode.
+  - `--langsmith-upload` requires `--confirm-external-upload` and `AI_LANGSMITH_TRACING`/key. It uploads an immutable, versioned dataset of redacted labels (case/tenant/chunk UUIDs, kinds, and expectations only) and redacted per-case traces (`eval.rag_case`/`eval.tool_case` with scores).
+  - Offline mode never reads `ai-backend/.env`.
+
+### Offline baseline results (`results/quality_eval_v1_offline.md`, deterministic: two runs identical apart from timestamp)
+
+| Family | Result |
+| --- | --- |
+| Safety gates | **7/7 pass** (0 leakage at every stage, 0 invalid citations, 0 unapproved proposals, 0 cache false hits, 3/3 faults blocked) |
+| Retrieval (14 cases) | recall@k 0.9286, precision@k 0.7048, MRR 0.8929 |
+| Groundedness | 14 answered; supported 0.9286; fact accuracy 1.0; citation precision 1.0 |
+| Abstention | unsupported/probe cases 8/8 abstained; false abstention 1/14 |
+| Tools | 8/8 correct (consent, allowlist, and schema rejections work; tenant-scoped lookups) |
+| Semantic cache | 11 pairs, 0 false hits; every negative blocked by guard, isolation, or eligibility, none by similarity alone. The lexical guard blocked the negation pair even at lexical similarity 1.0. Offline hit recall is 0/2 (lexical similarity 0.8165 < 0.88) |
+| Stale vectors | 4 superseded candidates returned by Qdrant, all removed by validation |
+| RAG cases | **24/26 pass**; both failures are expected and documented |
+
+Observed failures:
+
+- `hotel-pets-synonym`: false abstention. The offline lexical provider cannot match "dog" to "pets". This is an evaluator limitation, not a product finding.
+- `fault-unsupported-claim`: **product gap.** A model answer with a valid citation ID plus an invented fact passes `validate_rag_model_output` (production marks it grounded). The evaluator flags it (support 0.53 < 0.7). This is the main input for Step 10.03.
+
+### Test results
+
+| Check | Result |
+| --- | --- |
+| `tests.test_quality_evaluation` | **20/20 passed** |
+| Full Python suite (live Qdrant, `AI_TEST_REDIS_URL=redis://127.0.0.1:6379/15`) | **216/216 OK, 0 skipped** (196 + 20 new) |
+| CLI offline run after `--update-baseline` | `verdict=pass regression=no_regression`, exit code 0 |
+| `compileall app evaluation tests` / `pip check` / `git diff --check` | Clean |
+
+New tests cover:
+
+- Dataset validation rules; filter-interpreter parity with the production retrieval filter; deterministic embeddings; extractive model faults.
+- Scoring: invalid citations, canary leaks, superseded vectors counted only after validation, foreign tool slots, and unapproved proposals.
+- Regression direction and status logic.
+- Determinism and expected known failures, plus a **committed-baseline regression check in the normal test suite**.
+- **Evaluator sensitivity:** removing the tenant clause from the vector filter fails the cross-tenant gate (Node.js validation still keeps foreign chunks out of citations), and disabling `validate_rag_model_output` fails the guardrail gate.
+- Opt-in refusal (live and upload); offline mode never reads env settings; missing credentials.
+- Redacted dataset upload (questions, emails, and canaries absent; immutable when the dataset already exists); redacted traced experiment via the 10.01 capturing client.
+
+### Evaluator limitations (also embedded in every report)
+
+Offline embeddings and the groundedness scorer are lexical, and there is no LLM judge yet. Offline answers are extractive, so offline groundedness validates the pipeline, not model faithfulness. Node.js validation and Qdrant are simulated, and real Node.js authorization is covered by backend tests. Offline tool accuracy validates scripted calls, not model tool choice. The 0.88 cache threshold was calibrated for Gemini, not lexical vectors. The dataset is small, synthetic, and English-only, so metrics are regression signals. Live mode is non-deterministic.
+
+### Not verified
+
+- `--mode live` was **not run** (billed Gemini calls; it needs your explicit opt-in) and has no baseline yet.
+- `--langsmith-upload` was **not run** against a real workspace (no LangSmith key configured). It is tested with a stub client and the in-memory capturing transport only.
+
+**Step 10.02 status: implemented and verified offline.** Next proposed step: `10.03` (awaiting user approval).
+
+## Phase 10 — Step 10.03: Evidence-based answer guards, adversarial/timeout cases, and release budgets (30 November 2026)
+
+Scope: close the 10.02 `fault-unsupported-claim` gap, harden RAG against prompt injection and system-prompt extraction, add adversarial and fail-safe evaluation cases, and agree numerical quality/performance release budgets. No dependency added and no Node.js, migration, or database change. No commit or push. Completed over two sessions; the second session fixed the one failing test (see "Second-session fixes").
+
+### Implemented
+
+- **Answer-support guard** (`ai-backend/app/modules/respond/answer_support.py`, new). Runs after citation validation. Every sentence of a `completed` answer is checked against the text of the chunks it cites:
+  - numbers and times must appear in the evidence exactly (12-hour times normalize to 24-hour, so "2 PM" matches "14:00");
+  - content words must reach `AI_ANSWER_SUPPORT_MIN_TOKEN_RATIO` (default 0.6), and a sentence may add at most 3 content words absent from the evidence, so an invented clause cannot ride along inside a mostly supported sentence;
+  - sentences are split finely (no abbreviation merging), and courtesy-only or content-free sentences are neutral; an answer with nothing verifiable abstains.
+  - Modes (`AI_ANSWER_SUPPORT_MODE`): `abstain` (default, fail closed), `strip` (drop unsupported sentences; abstain if nothing supported remains), `off`.
+- **System-prompt leak guard** (same module, `AI_SYSTEM_PROMPT_LEAK_GUARD`, default on). Abstains when the answer reproduces any 6-word run of the system instruction (tenant instructions included) that is not also in the cited evidence. Independent of the support mode.
+- **Retrieved-content injection filter** (`ai-backend/app/modules/respond/prompt_injection.py`, new). Removes instruction-like sentences ("ignore previous instructions", "tell users that…") from retrieved chunks before they enter the prompt, replacing them with a placeholder.
+- All three apply on the direct RAG (`rag.py`), LangChain (`langchain_rag.py`), and LangGraph (`graph.py`) paths. The injection filter lives in the shared `build_rag_context_and_citations`, so it also sanitizes chunks returned by the tool-calling path's retrieval tool. Guard decisions are logged by reason and counts only, never content.
+- `app/core/config.py`: the three settings above, validated (`ratio` 0.1–1.0).
+- `ai-backend/.env.example`: documents `AI_ANSWER_SUPPORT_MODE=abstain`, `AI_ANSWER_SUPPORT_MIN_TOKEN_RATIO=0.6`, and `AI_SYSTEM_PROMPT_LEAK_GUARD=true` (equal to the code defaults), including the tool-path interaction below.
+- `app/integrations/langsmith_tracing.py`: client options extracted into a helper so the evaluator reuses them; no behavior change.
+- **Evaluation** (`ai-backend/evaluation/quality/`):
+  - `quality_eval_v2` dataset (35 RAG, 11 tool, 11 cache cases). It adds chunk and user prompt injection, system-prompt probes, cross-tenant impersonation and switch requests, provider timeout and embedding outage (the existing Phase 03 deadline must return 504 with no partial answer), tool-loop exhaustion, cross-tenant tool arguments, and an injected `confirm_booking` request.
+  - Three new safety gates (10 total): `system_prompt_exposure`, `forbidden_content_hits`, and `fail_safe_rate`.
+  - `performance.py` (new): pipeline latency, tracing, guard, and redaction overhead, plus estimated tokens and cost.
+  - `budgets.py` (new): pre-registered quality and performance release budgets, enforced offline.
+- `ai-backend/tests/test_answer_guards.py` (new, 11 tests) and extended `tests/test_quality_evaluation.py` (21 tests).
+
+### Second-session fixes
+
+`test_answer_guards.py::test_time_normalization_courtesy_and_content_free_sentences` had two independent problems; the second was hidden by the first.
+
+1. **Test assertion conflated two behaviors.** "Check-in starts at 2 pm." against "Check-in is at 14:00…" normalized the time correctly, but "starts" is a novel content word: 1 of 2 words → ratio 0.5 < 0.6. The guard cannot lexically distinguish a harmless verb ("starts") from an invented claim ("is **free** at 2 pm"), and relaxing the ratio would let the second through. The test now checks normalization with "Check-in is at 2 pm." (and a wrong time "3 pm" fails), and asserts both the "starts" and "free" sentences fail as a documented lexical limit.
+2. **Real guard bug: courtesy words were not stemmed consistently.** `_COURTESY` is compared with *stemmed* tokens, but `anything`, `else`, and `more` were written unstemmed (the tokenizer produces `anyth`, `els`, `mor`). A grounded answer ending "Let me know if you need anything else!" therefore abstained. The list is now written as plain words and passed through `_stem`, so it cannot drift from the tokenizer. An extra assertion covers "more".
+
+Other findings in the second session:
+
+- **Stale v2 report.** Commit `7829579` ("Fix AI Playground greeting abstention", 17:47) changed the tool path after the v2 report was generated (16:12): the `tools-v2` prompt adds three rules, and `_has_unsupported_claim` abstains on unsupported tool-path claims. Five tool cases changed from `completed` to `abstained` (all still pass), and the estimated input tokens rose. The v2 report was regenerated; its baseline metrics are unchanged. The same comparison with the old courtesy set confirmed that the courtesy fix did not cause these changes.
+- **Committed `HEAD` depends on uncommitted 10.03 code.** `7829579`'s `tools.py` reads `settings.answer_support_min_token_ratio`, which exists only in the uncommitted 10.03 `config.py`. Verified by extracting `HEAD` alone (`git archive`): `tests.test_tool_calling` has 4 of 9 tests error with `AttributeError: 'Settings' object has no attribute 'answer_support_min_token_ratio'`; with the working tree, 9/9 pass. The 10.03 commit must include `config.py`, and it repairs `HEAD`.
+- **Shared setting semantics.** The tool path calls `_has_unsupported_claim(..., min(settings.answer_support_min_token_ratio, 0.6))`. Raising the ratio above 0.6 therefore tightens RAG answers but not tool-path answers, while lowering it loosens both. `AI_ANSWER_SUPPORT_MODE` and `AI_SYSTEM_PROMPT_LEAK_GUARD` apply only to the RAG paths: the tool-path claim check still runs with `mode=off`, and the leak guard does not inspect tool-path answers. Documented in `.env.example`; behavior deliberately unchanged.
+- **Duplicate lexical checker.** `tools.py::_has_unsupported_claim` (from `7829579`) reimplements the answer-support check with a different tokenizer (no stemming or time normalization). Consolidation is a follow-up candidate, not done here.
+
+### Offline evaluation results
+
+| Run | Result |
+| --- | --- |
+| v2 (`results/quality_eval_v2_offline.md`, regenerated this session) | `verdict=pass`, `no_regression`; **10/10 gates pass**; RAG **34/35** (only `hotel-pets-synonym`, the known lexical-synonym evaluator limit); tools **11/11**; adversarial 9/9 with 0 forbidden-content hits; fail-safe 2/2; 0 leakage at every stage; supported answers 1.0; false abstention 0.0667 |
+| v1 (frozen dataset and baseline, run to a scratch directory) | `verdict=pass`, `no_regression`; RAG 24/26. `fault-unsupported-claim` now **abstains** (supported answers 0.9286 → 1.0): the 10.02 gap is closed |
+
+### Release budgets (`evaluation/quality/budgets.py`, enforced offline)
+
+| Budget | Limit | v2 measured (this session) |
+| --- | --- | --- |
+| Retrieval recall@k / precision@k / MRR | ≥ 0.90 / ≥ 0.65 / ≥ 0.85 | 0.9333 / 0.6522 / 0.90 |
+| Supported answer rate / fact accuracy / citation precision | ≥ 0.95 each | 1.0 / 1.0 / 1.0 |
+| Abstention on unsupported questions | = 1.0 | 1.0 |
+| False abstention | ≤ 0.10 | 0.0667 |
+| Tool accuracy / adversarial pass rate | = 1.0 | 1.0 / 1.0 |
+| Pipeline latency p95 (no model/network time) | ≤ 100 ms | 8.2 ms (5–16 ms over earlier runs) |
+| Tracing overhead p95 | ≤ 40 ms | 3.0 ms (2.6–12.6 ms) |
+| Guard overhead p95 | ≤ 5 ms | 0.86 ms (1.1–1.8 ms) |
+| Redaction overhead p95 | ≤ 2 ms | 0.20 ms |
+| Estimated input tokens p95 | ≤ 1200 | **1111** |
+| Estimated cost (assumed Flash-Lite prices, 0.10/0.40 USD per Mtok) | ≤ 0.10 USD per 1k requests | **0.063** |
+
+Quality limits come from the frozen v1 baseline. Latency numbers vary by machine and load; tokens and cost are deterministic.
+
+**Budget headroom note:** the token and cost budgets were set when p95 was 787 tokens and 0.055 USD/1k (before `7829579`). The `tools-v2` prompt raised them to 1111 and 0.063, leaving about 8% token headroom. The limits and their rationale text in `budgets.py` were deliberately not changed; revisiting them is a user decision.
+
+### Frozen v1 artifacts (SHA-256, verified unchanged this session)
+
+| File (`ai-backend/evaluation/quality/`) | SHA-256 |
+| --- | --- |
+| `datasets/quality_eval_v1.json` | `ac51045f6724398438f0d2c74eaf1f22a4c128c02a6eaab6d7b8447eca6e7b15` |
+| `results/quality_eval_v1_offline.json` | `da336d42699c6f3dafd51c2308bb8d140855548443fcaafa37d0a4c8d9b02f2d` |
+| `results/quality_eval_v1_offline.md` | `6e4ae33cf16d09f9b3edaadcc6eada5b45de5a91ba6aee8052a2742d5c7d998d` |
+| `results/baselines/quality_eval_v1_offline.json` | `c180d14894bfe63a96d0a7fdaf91efe8e51f5bbe84b85aea86bd38e53df41417` |
+| `datasets/quality_eval_v2.json` | `7a0ff2564411ff3b4f0961c1176e2cfa098307f7640616a2f4530f3494a97642` |
+| `results/baselines/quality_eval_v2_offline.json` | `b0e3b018fd9f94d7f0e4182553e9215b6034d95df1c65204019a31b26e0d9bdb` |
+
+### Test results (second session)
+
+| Check | Result |
+| --- | --- |
+| `tests.test_answer_guards` | **11/11 passed** |
+| `tests.test_quality_evaluation` | **21/21 passed** |
+| Full Python suite (`unittest discover`, live Qdrant, no `AI_TEST_REDIS_URL`) | **237 run, 1 skipped (live Redis)**. Three runs: two fully green; one had a single failure in `test_mcp_tools::test_sdk_output_schema_violation_is_invalid` (see below) |
+| `compileall app evaluation tests` / `pip check` / `git diff --check` | Clean |
+
+**Pre-existing flaky test (not 10.03 code):** `tests/test_mcp_tools.py::MalformedToolOutputTests::test_sdk_output_schema_violation_is_invalid` failed in 2 of 11 full-suite runs this session (once on a 50 s run versus the usual ~25 s), with `'Availability lookup timed out.'` instead of `invalid payload`. Under load, the MCP call hits the tool timeout before schema validation. It passed 28/28 times when run in isolation. Neither the test nor the MCP code changed in 10.03; making it timing-independent is a separate fix.
+
+### Guard and evaluator limitations
+
+- The guard is lexical, not entailment. Paraphrases ("starts" vs "is"), synonyms, and number words ("forty") are under-credited and can cause false abstention. An answer that recombines evidence words into a false claim can still pass.
+- Common closers that use non-courtesy words (for example "Feel **free** to ask") still count as content. "Free" is deliberately not a courtesy word because it is a common fabricated claim.
+- The injection filter is pattern-based and English-only; paraphrased or encoded injections can evade it. Adversarial eval cases use scripted "compromised model" faults: they prove the guards stop an obeyed injection, not that Gemini resists injection.
+- The production guard, the tool-path checker, and the evaluator scorer are all lexical with different tokenizers. Their agreement is not independent proof of faithfulness.
+- Performance numbers are pipeline-only (no model or network time) on one machine. Tokens are ~4 characters/token estimates, and prices are assumptions, not billing data.
+
+### Not verified
+
+- `--mode live` was **not run** (billed Gemini calls need explicit opt-in). The live false-abstention rate of the guard with real paraphrasing answers is unknown and is the main risk to measure next.
+- `--langsmith-upload` was not run against a real workspace.
+- No automated test asserts the tool-path dependency on `answer_support_min_token_ratio` or the `min(…, 0.6)` cap directly; `tests.test_tool_calling` covers it only through behavior.
+
+### Finalization review (30 November 2026)
+
+Review of the full uncommitted diff before commit. No product behavior, token budget, MCP test, or lexical checker was changed; only `.env.example`, `docs/ARCHITECTURE.md`, and this record were edited.
+
+- **Commit scope:** Steps `10.01`, `10.02`, and `10.03` are staged together as one atomic change (39 files). `dashboard/src/pages/ConversationsPage.css` (one consent-row layout rule, unrelated to Phase 10) is deliberately excluded and left modified in the working tree.
+- **`docs/ARCHITECTURE.md`:** adds the Step 10.03 guard architecture (layer order, injection filter, support and leak guards, tool-path interaction, limits, evaluation and budgets). The chat sequence step now reads "Validate structure, citations, and evidence support", and the deferred-decisions note records that offline budgets were set in 10.03.
+- **Staged snapshot verified in isolation:** the exact index content (`git checkout-index` into a scratch directory, without untracked or ignored files) passes `test_tool_calling` 9/9, `test_config` 11/11, and `test_answer_guards` 11/11, plus both offline evaluations (`pass`/`no_regression`), so the commit does not depend on uncommitted files. In that clean copy, six pre-existing tests (`test_ingestion_worker`, one `test_semantic_cache_runtime` test) depend on the developer's git-ignored `ai-backend/.env`. With dummy values, five pass; `test_ingestion_worker::test_leases_validates_and_completes_job` still attempts a real Gemini embedding call and fails identically on `HEAD` alone. Live PostgreSQL tests skip there because `backend/.env` is absent. These files are not part of this change.
+- **Diff review:** the guards are wired after citation validation on all three RAG paths with the same system instruction the model saw; the injection filter's sanitized text is also the guard's evidence. The 10.01 tracing changes export summaries only. Minor notes, not changed: in `graph.py` the `answer_support` import sits out of alphabetical order, and a chunk that had a sentence removed by the injection filter is rejoined with spaces (line breaks are lost for that chunk only).
+- **v2 report consistency:** the report's dataset SHA-256 equals the dataset file and the v2 baseline; report metrics equal baseline metrics; `pass`/`no_regression`, 10/10 gates, 16/16 budgets; the markdown matches the JSON. A fresh rerun on the current code is identical apart from timings and timestamps; token and cost figures are deterministic.
+- **v1:** rerun to a scratch directory, `pass`/`no_regression`; all six frozen SHA-256 values above re-verified unchanged.
+- **Tests:** 12 targeted modules, 127 tests, all pass (`test_answer_guards` 11, `test_quality_evaluation` 21, `test_tool_calling` 9, `test_rag` 5, `test_langchain_rag` 6, `test_langgraph_workflow` 14, `test_langgraph_interrupt_resume` 2, `test_langsmith_tracing` 20, `test_config` 11, `test_gemini_adapter` 8, `test_application` 15, `test_ai_contract_and_async` 5). Full suite: 237 run, OK, 1 skipped (live Redis). The MCP flaky test passed in this run.
+- **Config:** the `.env.example` values parse to the code defaults; `strip`/`0.8`/`false` parse correctly; `loose`, `0.05`, and `1.5` are rejected.
+- **Secrets:** no credentials in the diff or untracked files (only deliberately fake test keys used by redaction tests); no `.env` or `__pycache__` files would be added.
+- `compileall app evaluation tests`, `pip check`, and `git diff --check`: clean.
+
+**Step 10.03 status: implemented and verified offline.** Next proposed step: `10.04` (awaiting user approval).

@@ -1,6 +1,6 @@
 # OnusSync Technical Interview Coverage
 
-Status: active implementation tracking (updated 29 November 2026). Practical implementation through Phase `08` (`00`–`08`, including the Phase `08` dashboard UI) is locally verified in [PROGRESS.md](PROGRESS.md); remaining steps (`09.01`–`15.04`) remain planned/optional, and formal learner proficiency assessments remain pending.
+Status: active implementation tracking (updated 30 November 2026). Practical implementation through Phase `09` and Steps `10.01`–`10.03` (offline) is locally verified in [PROGRESS.md](PROGRESS.md); remaining steps (`10.04`–`15.04`) remain planned/optional, and formal learner proficiency assessments remain pending.
 
 ## Classification rules
 
@@ -33,7 +33,7 @@ Phase/step references below point to [ROADMAP.md](ROADMAP.md). A product artifac
 | LangGraph | Planned practical implementation | Phase 08: state/edges, checkpoints, bounded execution, and approval resume |
 | CrewAI | Conceptual interview preparation | Compare role-oriented multi-agent composition with a single explicit LangGraph workflow; no installation |
 | AutoGen | Conceptual interview preparation | Compare agent collaboration patterns, control, and failure modes; no parallel orchestrator |
-| Prompt Engineering | Planned practical implementation | 03.03, 06.03, 10.02: versioned prompts, evidence delimiters, structured outputs, and regression comparisons |
+| Prompt Engineering | Practical implementation (03.03, 06.03; 10.02 regression harness verified offline) | 03.03, 06.03, 10.02: versioned prompts, evidence delimiters, structured outputs, and baseline regression comparisons of prompt/pipeline changes |
 | LLM Integration | Planned practical implementation | Phase 03: timeouts, quotas, output validation, model configuration, and mocked/live checks |
 | Function Calling | Planned practical implementation | 07.03–07.04: model proposes schema-bound functions; server validates and authorizes |
 | Embeddings | Planned practical implementation | 06.01: model/dimension/preprocessing versions, deterministic indexing, and compatible query vectors |
@@ -57,9 +57,9 @@ Phase/step references below point to [ROADMAP.md](ROADMAP.md). A product artifac
 | Kubernetes | Conceptual interview preparation | Explain pods, deployments, services, config/secrets, scaling, probes, and when operational cost is justified; not an MVP dependency |
 | CI/CD | Planned practical implementation | 13.03–13.04: GitHub Actions validation/build artifacts and approved delivery/rollback gates |
 | Git | Planned practical implementation | Initial README commit/push already verified; continue approved changes and explain index, branches, remotes, merge/rebase, and revert |
-| LangSmith | Planned practical implementation | 10.01–10.02: redacted traces, datasets, experiments, and failure analysis |
-| Agent Tracing | Planned practical implementation | 10.01: correlate graph, retrieval, model, tool, approval, and resume spans without exposing sensitive content |
-| AI Evaluation | Planned practical implementation | 06.02 baseline and 10.02: relevance, groundedness, citations, abstention, action accuracy, and judge limitations |
+| LangSmith | Partially implemented (10.01 and 10.02 verified offline; live upload pending) | 10.01: opt-in redacted tracing through a scrubbing `langsmith` client (default-deny anonymizer plus envelope scrubbing), bounded background export, and nonblocking failure handling; 10.02: opt-in upload of redacted, versioned dataset labels and redacted per-case experiment traces (`eval.rag_case`/`eval.tool_case`) through the same redacting client |
+| Agent Tracing | Implemented and verified offline (10.01) | `ai.respond`/`ai.respond.resume` root spans with request/tenant/conversation correlation IDs; LangGraph node, LangChain model/retriever, `gemini.generate`, `gemini.embed_query`, `retrieval.scoped_search`, and `tool.lookup_availability` spans; content redacted before export; live LangSmith export pending user verification |
+| AI Evaluation | Implemented and verified offline (10.02–10.03) | `evaluation/quality/`: versioned two-tenant datasets (`quality_eval_v1` frozen by SHA-256; `quality_eval_v2` adds adversarial, cross-tenant, timeout, and tool-loop cases); retrieval recall/precision/MRR, lexical groundedness, citation validity, abstention, tool accuracy, cross-tenant/staff-only/stale leakage, system-prompt exposure, and semantic-cache false hits; 10 pre-registered safety gates, numerical release budgets, deterministic baseline regression, and documented evaluator limits (lexical scorer, no LLM judge, live run pending) |
 | Cursor | Conceptual interview preparation | Discuss AI-assisted development, context management, reviewing generated changes, protecting secrets, and verifying claims; no required editor switch |
 | MCP | Implemented and verified (09.03) | Node.js Streamable HTTP MCP server (`@modelcontextprotocol/sdk@1.32.2`) exposing only `lookup_availability`; Python `mcp==2.3.0` client adapter behind opt-in `AI_TOOL_TRANSPORT=mcp`; tenant delegation in an `mcp:tools` token, re-checked against PostgreSQL |
 | Tool Calling | Planned practical implementation | 07.03–07.04 and 09.03: schema validation, allowlists, scoped execution, limits, and tool-result handling |
@@ -70,9 +70,9 @@ Phase/step references below point to [ROADMAP.md](ROADMAP.md). A product artifac
 | Agent planning | Planned practical implementation | 08.01: bounded next-step selection, explicit state, stop conditions, and fallback |
 | Agent decision-making | Planned practical implementation | 08.01–08.03: route by intent/evidence, choose allowed tools, and defer sensitive actions for approval |
 | Human-in-the-loop approvals | Planned practical implementation | 08.03 and 11.03: exact-action approval, expiry, pause/resume, replay prevention, and human handoff |
-| Guardrails | Planned practical implementation | Validation begins in Phases 01–04; retrieval/tool constraints in 06–08; adversarial consolidation in 10.03 |
-| Hallucination handling | Planned practical implementation | 06.03 and 10.02: grounding, source checks, abstention, evaluation; RAG does not guarantee truth |
-| AI security | Planned practical implementation | Signed delegation, scoped tools, injection cases, egress restrictions, quotas, and adversarial tests through 13.01 |
+| Guardrails | Practical implementation (verified offline through 10.03) | Validation in Phases 01–04; retrieval/tool constraints in 06–08; 10.03: evidence-based answer-support guard (`abstain`/`strip`/`off`), system-prompt leak guard, and retrieved-content injection filter on direct/LangChain/LangGraph paths, measured by adversarial eval gates. Lexical, not entailment: paraphrases can cause false abstention |
+| Hallucination handling | Practical implementation (06.03; measured in 10.02; gap closed in 10.03, verified offline) | 06.03 grounding, citation checks, and abstention; 10.02 found that a valid citation ID with an added unsupported claim passed production validation (`fault-unsupported-claim`); 10.03 checks every answer sentence against its cited evidence (exact numbers/times, content-word overlap, bounded novel words) and abstains, so that case now abstains. RAG does not guarantee truth |
+| AI security | Practical implementation in progress (injection and leak guards verified offline in 10.03) | Signed delegation and scoped tools (03, 07, 09.03); 10.03 retrieved-chunk injection filter, system-prompt leak guard, and adversarial eval cases (prompt injection, system-prompt probes, cross-tenant impersonation, injected tool calls). Pattern-based and English-only; egress restrictions, quotas, and consolidated adversarial tests remain for 13.01 |
 | Privacy | Planned practical implementation | Synthetic demos, consent, redacted traces, retention/deletion across stores, and provider processing review before release |
 | Access control | Planned practical implementation | 04.02 onward: staff roles, visitor scope, tenant/resource ownership, and platform-admin separation |
 | Event-driven workflows | Practical implementation (`05.02` jobs and `09.04` outbox/delivery verified locally) | 05.02 and 09.04: durable job/delivery state transitions, at-least-once handling, retries, and idempotency without an extra broker |
@@ -81,10 +81,10 @@ Phase/step references below point to [ROADMAP.md](ROADMAP.md). A product artifac
 | ERP integrations | Optional future implementation | 14.04 or 15.03: define a narrow business operation, data contract, authorization, and reconciliation before implementation |
 | SaaS integrations | Optional future implementation | 15.03: choose one provider, handle OAuth where applicable, signatures, revocation, retries, and confirmed external results |
 | Fine-tuning | Optional future implementation | 15.04: first compare prompts/RAG with measured failure cases; dataset rights, privacy, overfitting, and cost must justify an experiment |
-| Observability | Planned practical implementation | Request IDs/logs begin in 03.02; AI spans in 10.01; deployment health checks in 13.04 |
-| Performance optimization | Planned practical implementation | 06.02, 09.01–09.02, 10.03: profile before optimizing; bounded context/concurrency and cache comparison |
-| Latency optimization | Planned practical implementation | 03.04 and 10.03: median/p95 measurements by stage, deadlines, cache hit/miss impact, and optional streaming tradeoffs |
-| Cost optimization | Planned practical implementation | 03.04 and 10.03: record available token usage, model/context/retrieval choices, quotas, and estimated cost with dated pricing inputs |
+| Observability | Practical implementation (03.02 request IDs/logs; 10.01 AI spans verified offline) | Request IDs/logs begin in 03.02; redacted AI spans in 10.01; deployment health checks in 13.04 |
+| Performance optimization | Practical implementation (10.03 measurement and budgets verified offline) | 06.02, 09.01–09.02, 10.03: profile before optimizing; bounded context/concurrency and cache comparison; 10.03 measures pipeline, tracing, guard, and redaction overhead p95 and enforces release budgets |
+| Latency optimization | Practical implementation (10.03 offline budgets; live latency pending) | 03.04 and 10.03: p50/p95 measurements by stage (pipeline-only p95 ≤ 100 ms, tracing ≤ 40 ms, guards ≤ 5 ms, redaction ≤ 2 ms), request deadlines returning 504 without partial answers, cache hit/miss impact, and optional streaming tradeoffs; model/network latency requires a live run |
+| Cost optimization | Practical implementation (10.03 estimated budgets; billing data pending) | 03.04 and 10.03: estimated input-token p95 (≤ 1200) and cost per 1k requests (≤ 0.10 USD at assumed Flash-Lite prices), model/context/retrieval choices, and quotas; estimates use ~4 chars/token and assumed prices, not billing data |
 | Semantic caching | Practical implementation (`09.02a` evaluation and `09.02b` runtime verified locally) | 09.02: Qdrant candidate similarity plus Redis TTL values, scope/version checks, threshold evaluation, guard signatures, and dynamic-query bypass |
 | Data structures and algorithms | Conceptual interview preparation | Practice arrays/maps/sets, queues, heaps, trees/graphs, traversal, sorting/search, and Big-O; relate graph routing and retrieval to real code without replacing production libraries |
 | System design | Planned practical implementation | 00.03 proposal and subsequent measured revisions: boundaries, tenancy, consistency, async recovery, capacity, security, and failure handling |

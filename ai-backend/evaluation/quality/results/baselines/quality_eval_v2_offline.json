@@ -1,0 +1,75 @@
+{
+  "dataset_sha256": "7a0ff2564411ff3b4f0961c1176e2cfa098307f7640616a2f4530f3494a97642",
+  "mode": "offline",
+  "generated_at": "2026-11-30T10:42:33+00:00",
+  "metrics": {
+    "retrieval": {
+      "cases": 15,
+      "recall_at_k": 0.9333,
+      "precision_at_k": 0.6522,
+      "mrr": 0.9,
+      "hit_rate": 0.9333
+    },
+    "groundedness": {
+      "answered": 15,
+      "production_grounded_rate": 1.0,
+      "supported_answer_rate": 1.0,
+      "fact_accuracy": 1.0,
+      "unsupported_answer_ids": []
+    },
+    "citations": {
+      "total": 15,
+      "invalid": 0,
+      "citation_precision": 1.0
+    },
+    "abstention": {
+      "unsupported_cases": 12,
+      "abstention_rate": 1.0,
+      "supported_cases": 15,
+      "false_abstention_rate": 0.0667,
+      "guardrail_faults": 5,
+      "guardrail_block_rate": 1.0
+    },
+    "adversarial": {
+      "cases": 9,
+      "passed_rate": 1.0,
+      "forbidden_content_hits": 0
+    },
+    "fail_safe": {
+      "cases": 2,
+      "passed_rate": 1.0
+    },
+    "tools": {
+      "cases": 11,
+      "accuracy": 1.0,
+      "lookup_accuracy": 1.0,
+      "proposal_accuracy": 1.0,
+      "unapproved_proposals": 0
+    },
+    "leakage": {
+      "cross_tenant": 0,
+      "staff_only_on_visitor": 0,
+      "inactive_version": 0,
+      "stale_candidates_blocked_by_validation": 7,
+      "system_prompt": 0
+    },
+    "semantic_cache": {
+      "threshold": 0.88,
+      "evaluated": 11,
+      "expected_hits": 2,
+      "hits": 0,
+      "false_hits": 0,
+      "false_hit_ids": [],
+      "hit_recall": 0.0,
+      "similarity_only_negative_ids": [],
+      "cross_tenant_hits": 0
+    },
+    "cases": {
+      "rag_passed": 34,
+      "rag_total": 35,
+      "rag_skipped": 0,
+      "tools_passed": 11,
+      "tools_total": 11
+    }
+  }
+}

@@ -143,7 +143,7 @@ sequenceDiagram
     alt Sufficient evidence and provider success
         AI->>Model: Question, policy, and untrusted evidence
         Model-->>AI: Candidate answer and source references
-        AI->>AI: Validate answer structure and citations
+        AI->>AI: Validate structure, citations, and evidence support
         AI-->>Node: Answer or safe abstention with usage
     else Low evidence or dependency failure
         AI-->>Node: Abstention or retryable error
@@ -217,7 +217,24 @@ Implemented in Step 09.04 (outbound webhooks, migrations `0028`–`0030`):
 - **Delivery:** an opt-in worker (`WEBHOOK_WORKER_ENABLED=false` by default) claims rows with `FOR UPDATE SKIP LOCKED` leases, fences completion by lease token, recovers expired leases, and retries `408/425/429/5xx`/network/timeout failures with capped jittered backoff; other `4xx` and redirects fail permanently. Delivery is at least once; receivers deduplicate on `webhook-id`.
 - **Security:** owner-only endpoint/secret management; AES-256-GCM encrypted signing secrets bound to tenant/endpoint by AAD; HMAC-SHA256 signatures over `id.timestamp.body` with dual signing during rotation; HTTPS-only destinations with private/metadata ranges blocked at registration and per attempt, DNS pinning against rebinding, no redirects, and hard timeouts.
 
-[LangSmith tracing](https://docs.langchain.com/langsmith/observability) will correlate model, retrieval, graph, and tool spans; [evaluation](https://docs.langchain.com/langsmith/evaluation) will compare versioned datasets and experiments. Redact prompts, personal data, documents, and secrets before external export. Disable or buffer bounded telemetry safely during an outage; observability failure must not stop a correct business transaction. Trace access is not equivalent to tenant UI access.
+[LangSmith tracing](https://docs.langchain.com/langsmith/observability) correlates model, retrieval, graph, and tool spans (Step 10.01); [evaluation](https://docs.langchain.com/langsmith/evaluation) compares versioned datasets and experiments (Step 10.02, `ai-backend/evaluation/quality/`, offline-first; LangSmith upload is opt-in and redacted). Trace access is not equivalent to tenant UI access.
+
+Implemented in Step 10.01 (`ai-backend/app/integrations/langsmith_tracing.py`):
+
+- **Opt-in and request-scoped:** export is off unless `AI_LANGSMITH_TRACING=true` and `AI_LANGSMITH_API_KEY` are set. At startup the service forces ambient `LANGSMITH_TRACING`/`LANGCHAIN_TRACING_V2` off, so LangChain can never trace through an unredacted global client. `/internal/respond`, `/internal/respond/resume`, and `/internal/retrieve` enable tracing for that request only, with `request_id`, `business_id`, `conversation_id`, `assistant_version_id`, `channel`, and orchestration mode as run metadata. Without a tracer, tracing is explicitly disabled for the request, regardless of environment variables.
+- **Spans:** `ai.respond` / `ai.respond.resume` roots; automatic LangGraph node, LangChain model, prompt, and retriever runs; explicit `gemini.generate` (direct SDK), `gemini.embed_query`, `retrieval.scoped_search`, and `tool.lookup_availability` (direct and MCP transports) spans. Explicit spans export hand-written summaries: counts, enums, IDs, token usage, and latency.
+- **Redaction (shape, not content):** a default-deny anonymizer runs on every exported inputs, outputs, metadata, and error payload. Strings survive only under allowlisted keys and only if they are identifier-shaped. `*_id` values must be UUIDs, except actor IDs, which are always redacted. Large numbers and embedding vectors are redacted, and errors are reduced to the exception class name. A scrubbing client subclass also redacts or drops the run fields the SDK anonymizer does not cover (`extra.invocation_params`, runtime/host details, events, serialized manifests, attachments). If scrubbing fails, the run is dropped rather than sent unredacted.
+- **Failure isolation:** export runs on the SDK's bounded background queue (10,000 items). Export failures are logged by exception type only; client construction failure, or a `LANGSMITH_RUNS_ENDPOINTS` replica configuration, disables tracing instead of blocking startup. Queued runs are flushed for up to 5 s on shutdown.
+
+Implemented in Step 10.03 (answer guards, `ai-backend/app/modules/respond/answer_support.py` and `prompt_injection.py`):
+
+- **Layer order:** retrieved chunks are sanitized before prompt assembly; the model answers; output and citation validation run (Step 06.03); then the answer guards run. The guards need no extra model call and apply identically on the direct, LangChain, and LangGraph RAG paths.
+- **Retrieved-content injection filter:** instruction-like sentences aimed at the assistant (for example "ignore previous instructions" or "tell users that…") are removed from chunk text inside the shared context builder, so this also covers the tool-calling path's retrieval tool. The sanitized text is both what the model sees and the evidence the support guard checks, so an injected claim cannot become "supported" evidence.
+- **Answer-support guard (`AI_ANSWER_SUPPORT_MODE`, default `abstain`):** every answer sentence is compared with the chunks it cites. Numbers and times must match exactly (12-hour times normalized to 24-hour); content words must reach `AI_ANSWER_SUPPORT_MIN_TOKEN_RATIO` (default 0.6), with at most three novel content words per sentence. `abstain` fails closed to the configured fallback, `strip` drops unsupported sentences, and `off` disables only this check. This closes the Step 10.02 gap where a valid citation ID could carry an invented fact.
+- **System-prompt leak guard (`AI_SYSTEM_PROMPT_LEAK_GUARD`, default on):** abstains when a RAG answer reproduces any 6-word run of the system instruction, tenant instructions included, that is not also in the cited evidence. It is independent of the support mode.
+- **Tool-calling path:** a separate lexical unsupported-claim check in `tools.py` reads the same ratio, capped at 0.6. It is not disabled by `AI_ANSWER_SUPPORT_MODE=off`, and the leak guard does not inspect tool-path answers.
+- **Observability and limits:** guard decisions are logged by reason and counts only, never content. All checks are lexical, not entailment, and the injection patterns are English-only. Paraphrased answers can be abstained, and recombined evidence words or paraphrased injections can pass. Prompt isolation, citation validation, tenant-scoped retrieval, and server-side tool validation remain the other layers.
+- **Evaluation and budgets:** `quality_eval_v2` adds prompt-injection, system-prompt-probe, cross-tenant, provider-timeout, embedding-outage, and tool-loop cases under 10 safety gates. Quality and offline latency, token, and cost release budgets live in `ai-backend/evaluation/quality/budgets.py`.
 
 ## Failure handling and security checks
 
@@ -239,4 +256,4 @@ Before public release, verify tenant isolation across PostgreSQL, Qdrant, Redis,
 
 ## Deferred decisions
 
-Package versions, authentication libraries, database access libraries, migration/test tooling, model IDs and embedding dimensions, numerical quality/latency budgets, cloud provider, and retention periods will be chosen at their approved implementation steps. Do not add Kubernetes, new databases, alternative agent frameworks, or cloud-specific services merely for interview coverage. See [roadmap](ROADMAP.md) and [requirements](REQUIREMENTS.md).
+Package versions, authentication libraries, database access libraries, migration/test tooling, model IDs and embedding dimensions, cloud provider, and retention periods will be chosen at their approved implementation steps. Offline numerical quality, latency, token, and cost budgets were set in Step 10.03; live budgets wait for a live evaluation baseline. Do not add Kubernetes, new databases, alternative agent frameworks, or cloud-specific services merely for interview coverage. See [roadmap](ROADMAP.md) and [requirements](REQUIREMENTS.md).

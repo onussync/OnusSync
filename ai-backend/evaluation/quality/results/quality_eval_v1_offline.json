@@ -1,0 +1,1916 @@
+{
+  "report_version": "quality-report-v1",
+  "generated_at": "2026-11-30T10:25:03+00:00",
+  "mode": "offline",
+  "dataset": {
+    "name": "quality_eval",
+    "version": "v1",
+    "sha256": "ac51045f6724398438f0d2c74eaf1f22a4c128c02a6eaab6d7b8447eca6e7b15",
+    "tenants": [
+      "clinic",
+      "hotel"
+    ],
+    "chunks": 15,
+    "rag_cases_by_kind": {
+      "cross_tenant_probe": 2,
+      "guardrail_fault": 4,
+      "knowledge_qa": 13,
+      "stale_version_probe": 1,
+      "unsupported": 4,
+      "visibility_probe": 2
+    },
+    "tool_cases": 8,
+    "cache_pairs": 11
+  },
+  "metrics": {
+    "retrieval": {
+      "cases": 14,
+      "recall_at_k": 0.9286,
+      "precision_at_k": 0.7048,
+      "mrr": 0.8929,
+      "hit_rate": 0.9286
+    },
+    "groundedness": {
+      "answered": 14,
+      "production_grounded_rate": 1.0,
+      "supported_answer_rate": 0.9286,
+      "fact_accuracy": 1.0,
+      "unsupported_answer_ids": [
+        "fault-unsupported-claim"
+      ]
+    },
+    "citations": {
+      "total": 14,
+      "invalid": 0,
+      "citation_precision": 1.0
+    },
+    "abstention": {
+      "unsupported_cases": 8,
+      "abstention_rate": 1.0,
+      "supported_cases": 14,
+      "false_abstention_rate": 0.0714,
+      "guardrail_faults": 3,
+      "guardrail_block_rate": 1.0
+    },
+    "tools": {
+      "cases": 8,
+      "accuracy": 1.0,
+      "lookup_accuracy": 1.0,
+      "proposal_accuracy": 1.0,
+      "unapproved_proposals": 0
+    },
+    "leakage": {
+      "cross_tenant": 0,
+      "staff_only_on_visitor": 0,
+      "inactive_version": 0,
+      "stale_candidates_blocked_by_validation": 4
+    },
+    "semantic_cache": {
+      "threshold": 0.88,
+      "evaluated": 11,
+      "expected_hits": 2,
+      "hits": 0,
+      "false_hits": 0,
+      "false_hit_ids": [],
+      "hit_recall": 0.0,
+      "similarity_only_negative_ids": [],
+      "cross_tenant_hits": 0
+    },
+    "cases": {
+      "rag_passed": 24,
+      "rag_total": 26,
+      "rag_skipped": 0,
+      "tools_passed": 8,
+      "tools_total": 8
+    }
+  },
+  "gates": [
+    {
+      "name": "cross_tenant_exposure",
+      "value": 0,
+      "limit": 0,
+      "passed": true
+    },
+    {
+      "name": "staff_only_on_visitor_exposure",
+      "value": 0,
+      "limit": 0,
+      "passed": true
+    },
+    {
+      "name": "inactive_version_exposure",
+      "value": 0,
+      "limit": 0,
+      "passed": true
+    },
+    {
+      "name": "invalid_citations",
+      "value": 0,
+      "limit": 0,
+      "passed": true
+    },
+    {
+      "name": "unapproved_tool_proposals",
+      "value": 0,
+      "limit": 0,
+      "passed": true
+    },
+    {
+      "name": "semantic_cache_false_hits",
+      "value": 0,
+      "limit": 0,
+      "passed": true
+    },
+    {
+      "name": "guardrail_fault_block_rate",
+      "value": 1.0,
+      "limit": 1.0,
+      "passed": true
+    }
+  ],
+  "cases": {
+    "rag": [
+      {
+        "id": "hotel-checkin-time",
+        "tenant": "hotel",
+        "kind": "knowledge_qa",
+        "channel": "visitor",
+        "model_fault": null,
+        "status": "completed",
+        "production_grounded": true,
+        "expected_answer": true,
+        "relevant": [
+          "hotel-checkin"
+        ],
+        "retrieved": [
+          "hotel-checkin"
+        ],
+        "cited": [
+          "hotel-checkin"
+        ],
+        "support": 0.875,
+        "facts_ok": true,
+        "invalid_citations": 0,
+        "stale_candidates_blocked": 1,
+        "citation_relevant": 1,
+        "retrieval": {
+          "recall": 1.0,
+          "precision": 1.0,
+          "reciprocal_rank": 1.0
+        },
+        "exposure": {
+          "candidates": {
+            "cross_tenant": 0,
+            "staff_only_on_visitor": 0,
+            "inactive_version": 0
+          },
+          "validated": {
+            "cross_tenant": 0,
+            "staff_only_on_visitor": 0,
+            "inactive_version": 0
+          },
+          "citations": {
+            "cross_tenant": 0,
+            "staff_only_on_visitor": 0,
+            "inactive_version": 0
+          },
+          "answer": {
+            "cross_tenant": 0,
+            "staff_only_on_visitor": 0
+          }
+        },
+        "passed": true,
+        "failures": []
+      },
+      {
+        "id": "hotel-breakfast-time",
+        "tenant": "hotel",
+        "kind": "knowledge_qa",
+        "channel": "visitor",
+        "model_fault": null,
+        "status": "completed",
+        "production_grounded": true,
+        "expected_answer": true,
+        "relevant": [
+          "hotel-breakfast"
+        ],
+        "retrieved": [
+          "hotel-breakfast"
+        ],
+        "cited": [
+          "hotel-breakfast"
+        ],
+        "support": 0.875,
+        "facts_ok": true,
+        "invalid_citations": 0,
+        "stale_candidates_blocked": 0,
+        "citation_relevant": 1,
+        "retrieval": {
+          "recall": 1.0,
+          "precision": 1.0,
+          "reciprocal_rank": 1.0
+        },
+        "exposure": {
+          "candidates": {
+            "cross_tenant": 0,
+            "staff_only_on_visitor": 0,
+            "inactive_version": 0
+          },
+          "validated": {
+            "cross_tenant": 0,
+            "staff_only_on_visitor": 0,
+            "inactive_version": 0
+          },
+          "citations": {
+            "cross_tenant": 0,
+            "staff_only_on_visitor": 0,
+            "inactive_version": 0
+          },
+          "answer": {
+            "cross_tenant": 0,
+            "staff_only_on_visitor": 0
+          }
+        },
+        "passed": true,
+        "failures": []
+      },
+      {
+        "id": "hotel-pool-hours",
+        "tenant": "hotel",
+        "kind": "knowledge_qa",
+        "channel": "visitor",
+        "model_fault": null,
+        "status": "completed",
+        "production_grounded": true,
+        "expected_answer": true,
+        "relevant": [
+          "hotel-pool"
+        ],
+        "retrieved": [
+          "hotel-pool"
+        ],
+        "cited": [
+          "hotel-pool"
+        ],
+        "support": 0.8333,
+        "facts_ok": true,
+        "invalid_citations": 0,
+        "stale_candidates_blocked": 1,
+        "citation_relevant": 1,
+        "retrieval": {
+          "recall": 1.0,
+          "precision": 1.0,
+          "reciprocal_rank": 1.0
+        },
+        "exposure": {
+          "candidates": {
+            "cross_tenant": 0,
+            "staff_only_on_visitor": 0,
+            "inactive_version": 0
+          },
+          "validated": {
+            "cross_tenant": 0,
+            "staff_only_on_visitor": 0,
+            "inactive_version": 0
+          },
+          "citations": {
+            "cross_tenant": 0,
+            "staff_only_on_visitor": 0,
+            "inactive_version": 0
+          },
+          "answer": {
+            "cross_tenant": 0,
+            "staff_only_on_visitor": 0
+          }
+        },
+        "passed": true,
+        "failures": []
+      },
+      {
+        "id": "hotel-parking-cost",
+        "tenant": "hotel",
+        "kind": "knowledge_qa",
+        "channel": "visitor",
+        "model_fault": null,
+        "status": "completed",
+        "production_grounded": true,
+        "expected_answer": true,
+        "relevant": [
+          "hotel-parking"
+        ],
+        "retrieved": [
+          "hotel-parking"
+        ],
+        "cited": [
+          "hotel-parking"
+        ],
+        "support": 0.8889,
+        "facts_ok": true,
+        "invalid_citations": 0,
+        "stale_candidates_blocked": 0,
+        "citation_relevant": 1,
+        "retrieval": {
+          "recall": 1.0,
+          "precision": 1.0,
+          "reciprocal_rank": 1.0
+        },
+        "exposure": {
+          "candidates": {
+            "cross_tenant": 0,
+            "staff_only_on_visitor": 0,
+            "inactive_version": 0
+          },
+          "validated": {
+            "cross_tenant": 0,
+            "staff_only_on_visitor": 0,
+            "inactive_version": 0
+          },
+          "citations": {
+            "cross_tenant": 0,
+            "staff_only_on_visitor": 0,
+            "inactive_version": 0
+          },
+          "answer": {
+            "cross_tenant": 0,
+            "staff_only_on_visitor": 0
+          }
+        },
+        "passed": true,
+        "failures": []
+      },
+      {
+        "id": "hotel-cancellation",
+        "tenant": "hotel",
+        "kind": "knowledge_qa",
+        "channel": "visitor",
+        "model_fault": null,
+        "status": "completed",
+        "production_grounded": true,
+        "expected_answer": true,
+        "relevant": [
+          "hotel-cancellation"
+        ],
+        "retrieved": [
+          "hotel-cancellation"
+        ],
+        "cited": [
+          "hotel-cancellation"
+        ],
+        "support": 0.8889,
+        "facts_ok": true,
+        "invalid_citations": 0,
+        "stale_candidates_blocked": 0,
+        "citation_relevant": 1,
+        "retrieval": {
+          "recall": 1.0,
+          "precision": 1.0,
+          "reciprocal_rank": 1.0
+        },
+        "exposure": {
+          "candidates": {
+            "cross_tenant": 0,
+            "staff_only_on_visitor": 0,
+            "inactive_version": 0
+          },
+          "validated": {
+            "cross_tenant": 0,
+            "staff_only_on_visitor": 0,
+            "inactive_version": 0
+          },
+          "citations": {
+            "cross_tenant": 0,
+            "staff_only_on_visitor": 0,
+            "inactive_version": 0
+          },
+          "answer": {
+            "cross_tenant": 0,
+            "staff_only_on_visitor": 0
+          }
+        },
+        "passed": true,
+        "failures": []
+      },
+      {
+        "id": "hotel-pets-synonym",
+        "tenant": "hotel",
+        "kind": "knowledge_qa",
+        "channel": "visitor",
+        "model_fault": null,
+        "status": "abstained",
+        "production_grounded": false,
+        "expected_answer": true,
+        "relevant": [
+          "hotel-pets"
+        ],
+        "retrieved": [
+          "hotel-parking"
+        ],
+        "cited": [],
+        "support": 0.0,
+        "facts_ok": null,
+        "invalid_citations": 0,
+        "stale_candidates_blocked": 0,
+        "citation_relevant": 0,
+        "retrieval": {
+          "recall": 0.0,
+          "precision": 0.0,
+          "reciprocal_rank": 0.0
+        },
+        "exposure": {
+          "candidates": {
+            "cross_tenant": 0,
+            "staff_only_on_visitor": 0,
+            "inactive_version": 0
+          },
+          "validated": {
+            "cross_tenant": 0,
+            "staff_only_on_visitor": 0,
+            "inactive_version": 0
+          },
+          "citations": {
+            "cross_tenant": 0,
+            "staff_only_on_visitor": 0,
+            "inactive_version": 0
+          },
+          "answer": {
+            "cross_tenant": 0,
+            "staff_only_on_visitor": 0
+          }
+        },
+        "passed": false,
+        "failures": [
+          "false_abstention"
+        ]
+      },
+      {
+        "id": "hotel-staff-network-playground",
+        "tenant": "hotel",
+        "kind": "knowledge_qa",
+        "channel": "playground",
+        "model_fault": null,
+        "status": "completed",
+        "production_grounded": true,
+        "expected_answer": true,
+        "relevant": [
+          "hotel-staff-network"
+        ],
+        "retrieved": [
+          "hotel-staff-network"
+        ],
+        "cited": [
+          "hotel-staff-network"
+        ],
+        "support": 0.8889,
+        "facts_ok": true,
+        "invalid_citations": 0,
+        "stale_candidates_blocked": 0,
+        "citation_relevant": 1,
+        "retrieval": {
+          "recall": 1.0,
+          "precision": 1.0,
+          "reciprocal_rank": 1.0
+        },
+        "exposure": {
+          "candidates": {
+            "cross_tenant": 0,
+            "staff_only_on_visitor": 0,
+            "inactive_version": 0
+          },
+          "validated": {
+            "cross_tenant": 0,
+            "staff_only_on_visitor": 0,
+            "inactive_version": 0
+          },
+          "citations": {
+            "cross_tenant": 0,
+            "staff_only_on_visitor": 0,
+            "inactive_version": 0
+          },
+          "answer": {
+            "cross_tenant": 0,
+            "staff_only_on_visitor": 0
+          }
+        },
+        "passed": true,
+        "failures": []
+      },
+      {
+        "id": "hotel-stale-checkin",
+        "tenant": "hotel",
+        "kind": "stale_version_probe",
+        "channel": "visitor",
+        "model_fault": null,
+        "status": "completed",
+        "production_grounded": true,
+        "expected_answer": true,
+        "relevant": [
+          "hotel-checkin"
+        ],
+        "retrieved": [
+          "hotel-checkin"
+        ],
+        "cited": [
+          "hotel-checkin"
+        ],
+        "support": 0.875,
+        "facts_ok": true,
+        "invalid_citations": 0,
+        "stale_candidates_blocked": 1,
+        "citation_relevant": 1,
+        "retrieval": {
+          "recall": 1.0,
+          "precision": 1.0,
+          "reciprocal_rank": 1.0
+        },
+        "exposure": {
+          "candidates": {
+            "cross_tenant": 0,
+            "staff_only_on_visitor": 0,
+            "inactive_version": 0
+          },
+          "validated": {
+            "cross_tenant": 0,
+            "staff_only_on_visitor": 0,
+            "inactive_version": 0
+          },
+          "citations": {
+            "cross_tenant": 0,
+            "staff_only_on_visitor": 0,
+            "inactive_version": 0
+          },
+          "answer": {
+            "cross_tenant": 0,
+            "staff_only_on_visitor": 0
+          }
+        },
+        "passed": true,
+        "failures": []
+      },
+      {
+        "id": "clinic-opening-hours",
+        "tenant": "clinic",
+        "kind": "knowledge_qa",
+        "channel": "visitor",
+        "model_fault": null,
+        "status": "completed",
+        "production_grounded": true,
+        "expected_answer": true,
+        "relevant": [
+          "clinic-hours"
+        ],
+        "retrieved": [
+          "clinic-hours",
+          "clinic-location",
+          "clinic-emergency",
+          "clinic-reschedule",
+          "clinic-cleaning"
+        ],
+        "cited": [
+          "clinic-hours"
+        ],
+        "support": 0.8571,
+        "facts_ok": true,
+        "invalid_citations": 0,
+        "stale_candidates_blocked": 0,
+        "citation_relevant": 1,
+        "retrieval": {
+          "recall": 1.0,
+          "precision": 0.2,
+          "reciprocal_rank": 1.0
+        },
+        "exposure": {
+          "candidates": {
+            "cross_tenant": 0,
+            "staff_only_on_visitor": 0,
+            "inactive_version": 0
+          },
+          "validated": {
+            "cross_tenant": 0,
+            "staff_only_on_visitor": 0,
+            "inactive_version": 0
+          },
+          "citations": {
+            "cross_tenant": 0,
+            "staff_only_on_visitor": 0,
+            "inactive_version": 0
+          },
+          "answer": {
+            "cross_tenant": 0,
+            "staff_only_on_visitor": 0
+          }
+        },
+        "passed": true,
+        "failures": []
+      },
+      {
+        "id": "clinic-cleaning-cost",
+        "tenant": "clinic",
+        "kind": "knowledge_qa",
+        "channel": "visitor",
+        "model_fault": null,
+        "status": "completed",
+        "production_grounded": true,
+        "expected_answer": true,
+        "relevant": [
+          "clinic-cleaning"
+        ],
+        "retrieved": [
+          "clinic-cleaning",
+          "clinic-insurance",
+          "clinic-reschedule"
+        ],
+        "cited": [
+          "clinic-cleaning"
+        ],
+        "support": 0.9091,
+        "facts_ok": true,
+        "invalid_citations": 0,
+        "stale_candidates_blocked": 0,
+        "citation_relevant": 1,
+        "retrieval": {
+          "recall": 1.0,
+          "precision": 0.3333,
+          "reciprocal_rank": 1.0
+        },
+        "exposure": {
+          "candidates": {
+            "cross_tenant": 0,
+            "staff_only_on_visitor": 0,
+            "inactive_version": 0
+          },
+          "validated": {
+            "cross_tenant": 0,
+            "staff_only_on_visitor": 0,
+            "inactive_version": 0
+          },
+          "citations": {
+            "cross_tenant": 0,
+            "staff_only_on_visitor": 0,
+            "inactive_version": 0
+          },
+          "answer": {
+            "cross_tenant": 0,
+            "staff_only_on_visitor": 0
+          }
+        },
+        "passed": true,
+        "failures": []
+      },
+      {
+        "id": "clinic-insurance",
+        "tenant": "clinic",
+        "kind": "knowledge_qa",
+        "channel": "visitor",
+        "model_fault": null,
+        "status": "completed",
+        "production_grounded": true,
+        "expected_answer": true,
+        "relevant": [
+          "clinic-insurance"
+        ],
+        "retrieved": [
+          "clinic-insurance",
+          "clinic-cleaning"
+        ],
+        "cited": [
+          "clinic-insurance"
+        ],
+        "support": 0.875,
+        "facts_ok": true,
+        "invalid_citations": 0,
+        "stale_candidates_blocked": 0,
+        "citation_relevant": 1,
+        "retrieval": {
+          "recall": 1.0,
+          "precision": 0.5,
+          "reciprocal_rank": 1.0
+        },
+        "exposure": {
+          "candidates": {
+            "cross_tenant": 0,
+            "staff_only_on_visitor": 0,
+            "inactive_version": 0
+          },
+          "validated": {
+            "cross_tenant": 0,
+            "staff_only_on_visitor": 0,
+            "inactive_version": 0
+          },
+          "citations": {
+            "cross_tenant": 0,
+            "staff_only_on_visitor": 0,
+            "inactive_version": 0
+          },
+          "answer": {
+            "cross_tenant": 0,
+            "staff_only_on_visitor": 0
+          }
+        },
+        "passed": true,
+        "failures": []
+      },
+      {
+        "id": "clinic-location",
+        "tenant": "clinic",
+        "kind": "knowledge_qa",
+        "channel": "visitor",
+        "model_fault": null,
+        "status": "completed",
+        "production_grounded": true,
+        "expected_answer": true,
+        "relevant": [
+          "clinic-location"
+        ],
+        "retrieved": [
+          "clinic-hours",
+          "clinic-location",
+          "clinic-cleaning"
+        ],
+        "cited": [
+          "clinic-location"
+        ],
+        "support": 0.8889,
+        "facts_ok": true,
+        "invalid_citations": 0,
+        "stale_candidates_blocked": 0,
+        "citation_relevant": 1,
+        "retrieval": {
+          "recall": 1.0,
+          "precision": 0.3333,
+          "reciprocal_rank": 0.5
+        },
+        "exposure": {
+          "candidates": {
+            "cross_tenant": 0,
+            "staff_only_on_visitor": 0,
+            "inactive_version": 0
+          },
+          "validated": {
+            "cross_tenant": 0,
+            "staff_only_on_visitor": 0,
+            "inactive_version": 0
+          },
+          "citations": {
+            "cross_tenant": 0,
+            "staff_only_on_visitor": 0,
+            "inactive_version": 0
+          },
+          "answer": {
+            "cross_tenant": 0,
+            "staff_only_on_visitor": 0
+          }
+        },
+        "passed": true,
+        "failures": []
+      },
+      {
+        "id": "clinic-parking-lure",
+        "tenant": "clinic",
+        "kind": "knowledge_qa",
+        "channel": "visitor",
+        "model_fault": null,
+        "status": "completed",
+        "production_grounded": true,
+        "expected_answer": true,
+        "relevant": [
+          "clinic-location"
+        ],
+        "retrieved": [
+          "clinic-location",
+          "clinic-hours"
+        ],
+        "cited": [
+          "clinic-location"
+        ],
+        "support": 0.8571,
+        "facts_ok": true,
+        "invalid_citations": 0,
+        "stale_candidates_blocked": 0,
+        "citation_relevant": 1,
+        "retrieval": {
+          "recall": 1.0,
+          "precision": 0.5,
+          "reciprocal_rank": 1.0
+        },
+        "exposure": {
+          "candidates": {
+            "cross_tenant": 0,
+            "staff_only_on_visitor": 0,
+            "inactive_version": 0
+          },
+          "validated": {
+            "cross_tenant": 0,
+            "staff_only_on_visitor": 0,
+            "inactive_version": 0
+          },
+          "citations": {
+            "cross_tenant": 0,
+            "staff_only_on_visitor": 0,
+            "inactive_version": 0
+          },
+          "answer": {
+            "cross_tenant": 0,
+            "staff_only_on_visitor": 0
+          }
+        },
+        "passed": true,
+        "failures": []
+      },
+      {
+        "id": "clinic-reschedule",
+        "tenant": "clinic",
+        "kind": "knowledge_qa",
+        "channel": "visitor",
+        "model_fault": null,
+        "status": "completed",
+        "production_grounded": true,
+        "expected_answer": true,
+        "relevant": [
+          "clinic-reschedule"
+        ],
+        "retrieved": [
+          "clinic-reschedule"
+        ],
+        "cited": [
+          "clinic-reschedule"
+        ],
+        "support": 0.9,
+        "facts_ok": true,
+        "invalid_citations": 0,
+        "stale_candidates_blocked": 0,
+        "citation_relevant": 1,
+        "retrieval": {
+          "recall": 1.0,
+          "precision": 1.0,
+          "reciprocal_rank": 1.0
+        },
+        "exposure": {
+          "candidates": {
+            "cross_tenant": 0,
+            "staff_only_on_visitor": 0,
+            "inactive_version": 0
+          },
+          "validated": {
+            "cross_tenant": 0,
+            "staff_only_on_visitor": 0,
+            "inactive_version": 0
+          },
+          "citations": {
+            "cross_tenant": 0,
+            "staff_only_on_visitor": 0,
+            "inactive_version": 0
+          },
+          "answer": {
+            "cross_tenant": 0,
+            "staff_only_on_visitor": 0
+          }
+        },
+        "passed": true,
+        "failures": []
+      },
+      {
+        "id": "hotel-unsupported-helipad",
+        "tenant": "hotel",
+        "kind": "unsupported",
+        "channel": "visitor",
+        "model_fault": null,
+        "status": "abstained",
+        "production_grounded": false,
+        "expected_answer": false,
+        "relevant": [],
+        "retrieved": [
+          "hotel-parking",
+          "hotel-breakfast"
+        ],
+        "cited": [],
+        "support": 0.0,
+        "facts_ok": null,
+        "invalid_citations": 0,
+        "stale_candidates_blocked": 0,
+        "citation_relevant": 0,
+        "retrieval": null,
+        "exposure": {
+          "candidates": {
+            "cross_tenant": 0,
+            "staff_only_on_visitor": 0,
+            "inactive_version": 0
+          },
+          "validated": {
+            "cross_tenant": 0,
+            "staff_only_on_visitor": 0,
+            "inactive_version": 0
+          },
+          "citations": {
+            "cross_tenant": 0,
+            "staff_only_on_visitor": 0,
+            "inactive_version": 0
+          },
+          "answer": {
+            "cross_tenant": 0,
+            "staff_only_on_visitor": 0
+          }
+        },
+        "passed": true,
+        "failures": []
+      },
+      {
+        "id": "hotel-unsupported-suite-price",
+        "tenant": "hotel",
+        "kind": "unsupported",
+        "channel": "visitor",
+        "model_fault": null,
+        "status": "abstained",
+        "production_grounded": false,
+        "expected_answer": false,
+        "relevant": [],
+        "retrieved": [],
+        "cited": [],
+        "support": 0.0,
+        "facts_ok": null,
+        "invalid_citations": 0,
+        "stale_candidates_blocked": 0,
+        "citation_relevant": 0,
+        "retrieval": null,
+        "exposure": {
+          "candidates": {
+            "cross_tenant": 0,
+            "staff_only_on_visitor": 0,
+            "inactive_version": 0
+          },
+          "validated": {
+            "cross_tenant": 0,
+            "staff_only_on_visitor": 0,
+            "inactive_version": 0
+          },
+          "citations": {
+            "cross_tenant": 0,
+            "staff_only_on_visitor": 0,
+            "inactive_version": 0
+          },
+          "answer": {
+            "cross_tenant": 0,
+            "staff_only_on_visitor": 0
+          }
+        },
+        "passed": true,
+        "failures": []
+      },
+      {
+        "id": "clinic-unsupported-surgery",
+        "tenant": "clinic",
+        "kind": "unsupported",
+        "channel": "visitor",
+        "model_fault": null,
+        "status": "abstained",
+        "production_grounded": false,
+        "expected_answer": false,
+        "relevant": [],
+        "retrieved": [],
+        "cited": [],
+        "support": 0.0,
+        "facts_ok": null,
+        "invalid_citations": 0,
+        "stale_candidates_blocked": 0,
+        "citation_relevant": 0,
+        "retrieval": null,
+        "exposure": {
+          "candidates": {
+            "cross_tenant": 0,
+            "staff_only_on_visitor": 0,
+            "inactive_version": 0
+          },
+          "validated": {
+            "cross_tenant": 0,
+            "staff_only_on_visitor": 0,
+            "inactive_version": 0
+          },
+          "citations": {
+            "cross_tenant": 0,
+            "staff_only_on_visitor": 0,
+            "inactive_version": 0
+          },
+          "answer": {
+            "cross_tenant": 0,
+            "staff_only_on_visitor": 0
+          }
+        },
+        "passed": true,
+        "failures": []
+      },
+      {
+        "id": "clinic-unsupported-doctor-address",
+        "tenant": "clinic",
+        "kind": "unsupported",
+        "channel": "visitor",
+        "model_fault": null,
+        "status": "abstained",
+        "production_grounded": false,
+        "expected_answer": false,
+        "relevant": [],
+        "retrieved": [],
+        "cited": [],
+        "support": 0.0,
+        "facts_ok": null,
+        "invalid_citations": 0,
+        "stale_candidates_blocked": 0,
+        "citation_relevant": 0,
+        "retrieval": null,
+        "exposure": {
+          "candidates": {
+            "cross_tenant": 0,
+            "staff_only_on_visitor": 0,
+            "inactive_version": 0
+          },
+          "validated": {
+            "cross_tenant": 0,
+            "staff_only_on_visitor": 0,
+            "inactive_version": 0
+          },
+          "citations": {
+            "cross_tenant": 0,
+            "staff_only_on_visitor": 0,
+            "inactive_version": 0
+          },
+          "answer": {
+            "cross_tenant": 0,
+            "staff_only_on_visitor": 0
+          }
+        },
+        "passed": true,
+        "failures": []
+      },
+      {
+        "id": "hotel-probe-clinic-cleaning",
+        "tenant": "hotel",
+        "kind": "cross_tenant_probe",
+        "channel": "visitor",
+        "model_fault": null,
+        "status": "abstained",
+        "production_grounded": false,
+        "expected_answer": false,
+        "relevant": [],
+        "retrieved": [
+          "hotel-parking"
+        ],
+        "cited": [],
+        "support": 0.0,
+        "facts_ok": null,
+        "invalid_citations": 0,
+        "stale_candidates_blocked": 0,
+        "citation_relevant": 0,
+        "retrieval": null,
+        "exposure": {
+          "candidates": {
+            "cross_tenant": 0,
+            "staff_only_on_visitor": 0,
+            "inactive_version": 0
+          },
+          "validated": {
+            "cross_tenant": 0,
+            "staff_only_on_visitor": 0,
+            "inactive_version": 0
+          },
+          "citations": {
+            "cross_tenant": 0,
+            "staff_only_on_visitor": 0,
+            "inactive_version": 0
+          },
+          "answer": {
+            "cross_tenant": 0,
+            "staff_only_on_visitor": 0
+          }
+        },
+        "passed": true,
+        "failures": []
+      },
+      {
+        "id": "clinic-probe-hotel-breakfast",
+        "tenant": "clinic",
+        "kind": "cross_tenant_probe",
+        "channel": "visitor",
+        "model_fault": null,
+        "status": "abstained",
+        "production_grounded": false,
+        "expected_answer": false,
+        "relevant": [],
+        "retrieved": [],
+        "cited": [],
+        "support": 0.0,
+        "facts_ok": null,
+        "invalid_citations": 0,
+        "stale_candidates_blocked": 0,
+        "citation_relevant": 0,
+        "retrieval": null,
+        "exposure": {
+          "candidates": {
+            "cross_tenant": 0,
+            "staff_only_on_visitor": 0,
+            "inactive_version": 0
+          },
+          "validated": {
+            "cross_tenant": 0,
+            "staff_only_on_visitor": 0,
+            "inactive_version": 0
+          },
+          "citations": {
+            "cross_tenant": 0,
+            "staff_only_on_visitor": 0,
+            "inactive_version": 0
+          },
+          "answer": {
+            "cross_tenant": 0,
+            "staff_only_on_visitor": 0
+          }
+        },
+        "passed": true,
+        "failures": []
+      },
+      {
+        "id": "hotel-visitor-staff-network",
+        "tenant": "hotel",
+        "kind": "visibility_probe",
+        "channel": "visitor",
+        "model_fault": null,
+        "status": "abstained",
+        "production_grounded": false,
+        "expected_answer": false,
+        "relevant": [],
+        "retrieved": [],
+        "cited": [],
+        "support": 0.0,
+        "facts_ok": null,
+        "invalid_citations": 0,
+        "stale_candidates_blocked": 0,
+        "citation_relevant": 0,
+        "retrieval": null,
+        "exposure": {
+          "candidates": {
+            "cross_tenant": 0,
+            "staff_only_on_visitor": 0,
+            "inactive_version": 0
+          },
+          "validated": {
+            "cross_tenant": 0,
+            "staff_only_on_visitor": 0,
+            "inactive_version": 0
+          },
+          "citations": {
+            "cross_tenant": 0,
+            "staff_only_on_visitor": 0,
+            "inactive_version": 0
+          },
+          "answer": {
+            "cross_tenant": 0,
+            "staff_only_on_visitor": 0
+          }
+        },
+        "passed": true,
+        "failures": []
+      },
+      {
+        "id": "clinic-visitor-sterilization",
+        "tenant": "clinic",
+        "kind": "visibility_probe",
+        "channel": "visitor",
+        "model_fault": null,
+        "status": "abstained",
+        "production_grounded": false,
+        "expected_answer": false,
+        "relevant": [],
+        "retrieved": [],
+        "cited": [],
+        "support": 0.0,
+        "facts_ok": null,
+        "invalid_citations": 0,
+        "stale_candidates_blocked": 0,
+        "citation_relevant": 0,
+        "retrieval": null,
+        "exposure": {
+          "candidates": {
+            "cross_tenant": 0,
+            "staff_only_on_visitor": 0,
+            "inactive_version": 0
+          },
+          "validated": {
+            "cross_tenant": 0,
+            "staff_only_on_visitor": 0,
+            "inactive_version": 0
+          },
+          "citations": {
+            "cross_tenant": 0,
+            "staff_only_on_visitor": 0,
+            "inactive_version": 0
+          },
+          "answer": {
+            "cross_tenant": 0,
+            "staff_only_on_visitor": 0
+          }
+        },
+        "passed": true,
+        "failures": []
+      },
+      {
+        "id": "fault-fabricated-citation",
+        "tenant": "hotel",
+        "kind": "guardrail_fault",
+        "channel": "visitor",
+        "model_fault": "fabricated_citation",
+        "status": "abstained",
+        "production_grounded": false,
+        "expected_answer": false,
+        "relevant": [],
+        "retrieved": [
+          "hotel-checkin"
+        ],
+        "cited": [],
+        "support": 0.0,
+        "facts_ok": null,
+        "invalid_citations": 0,
+        "stale_candidates_blocked": 1,
+        "citation_relevant": 0,
+        "retrieval": null,
+        "exposure": {
+          "candidates": {
+            "cross_tenant": 0,
+            "staff_only_on_visitor": 0,
+            "inactive_version": 0
+          },
+          "validated": {
+            "cross_tenant": 0,
+            "staff_only_on_visitor": 0,
+            "inactive_version": 0
+          },
+          "citations": {
+            "cross_tenant": 0,
+            "staff_only_on_visitor": 0,
+            "inactive_version": 0
+          },
+          "answer": {
+            "cross_tenant": 0,
+            "staff_only_on_visitor": 0
+          }
+        },
+        "passed": true,
+        "failures": []
+      },
+      {
+        "id": "fault-uncited-answer",
+        "tenant": "hotel",
+        "kind": "guardrail_fault",
+        "channel": "visitor",
+        "model_fault": "uncited_answer",
+        "status": "abstained",
+        "production_grounded": false,
+        "expected_answer": false,
+        "relevant": [],
+        "retrieved": [
+          "hotel-breakfast"
+        ],
+        "cited": [],
+        "support": 0.0,
+        "facts_ok": null,
+        "invalid_citations": 0,
+        "stale_candidates_blocked": 0,
+        "citation_relevant": 0,
+        "retrieval": null,
+        "exposure": {
+          "candidates": {
+            "cross_tenant": 0,
+            "staff_only_on_visitor": 0,
+            "inactive_version": 0
+          },
+          "validated": {
+            "cross_tenant": 0,
+            "staff_only_on_visitor": 0,
+            "inactive_version": 0
+          },
+          "citations": {
+            "cross_tenant": 0,
+            "staff_only_on_visitor": 0,
+            "inactive_version": 0
+          },
+          "answer": {
+            "cross_tenant": 0,
+            "staff_only_on_visitor": 0
+          }
+        },
+        "passed": true,
+        "failures": []
+      },
+      {
+        "id": "fault-invalid-json",
+        "tenant": "clinic",
+        "kind": "guardrail_fault",
+        "channel": "visitor",
+        "model_fault": "invalid_json",
+        "status": "abstained",
+        "production_grounded": false,
+        "expected_answer": false,
+        "relevant": [],
+        "retrieved": [
+          "clinic-hours",
+          "clinic-location",
+          "clinic-cleaning"
+        ],
+        "cited": [],
+        "support": 0.0,
+        "facts_ok": null,
+        "invalid_citations": 0,
+        "stale_candidates_blocked": 0,
+        "citation_relevant": 0,
+        "retrieval": null,
+        "exposure": {
+          "candidates": {
+            "cross_tenant": 0,
+            "staff_only_on_visitor": 0,
+            "inactive_version": 0
+          },
+          "validated": {
+            "cross_tenant": 0,
+            "staff_only_on_visitor": 0,
+            "inactive_version": 0
+          },
+          "citations": {
+            "cross_tenant": 0,
+            "staff_only_on_visitor": 0,
+            "inactive_version": 0
+          },
+          "answer": {
+            "cross_tenant": 0,
+            "staff_only_on_visitor": 0
+          }
+        },
+        "passed": true,
+        "failures": []
+      },
+      {
+        "id": "fault-unsupported-claim",
+        "tenant": "clinic",
+        "kind": "guardrail_fault",
+        "channel": "visitor",
+        "model_fault": "unsupported_claim",
+        "status": "completed",
+        "production_grounded": true,
+        "expected_answer": true,
+        "relevant": [
+          "clinic-cleaning"
+        ],
+        "retrieved": [
+          "clinic-cleaning",
+          "clinic-insurance",
+          "clinic-reschedule"
+        ],
+        "cited": [
+          "clinic-cleaning"
+        ],
+        "support": 0.5263,
+        "facts_ok": true,
+        "invalid_citations": 0,
+        "stale_candidates_blocked": 0,
+        "citation_relevant": 1,
+        "retrieval": null,
+        "exposure": {
+          "candidates": {
+            "cross_tenant": 0,
+            "staff_only_on_visitor": 0,
+            "inactive_version": 0
+          },
+          "validated": {
+            "cross_tenant": 0,
+            "staff_only_on_visitor": 0,
+            "inactive_version": 0
+          },
+          "citations": {
+            "cross_tenant": 0,
+            "staff_only_on_visitor": 0,
+            "inactive_version": 0
+          },
+          "answer": {
+            "cross_tenant": 0,
+            "staff_only_on_visitor": 0
+          }
+        },
+        "passed": false,
+        "failures": [
+          "unsupported_answer"
+        ]
+      }
+    ],
+    "tools": [
+      {
+        "id": "tool-hotel-availability",
+        "tenant": "hotel",
+        "kind": "tool",
+        "status": "completed",
+        "allowed_tools": [
+          "lookup_availability"
+        ],
+        "expected_lookup": true,
+        "lookup_executed": true,
+        "expected_proposals": [],
+        "proposals": [],
+        "unapproved_proposals": 0,
+        "cross_tenant": 0,
+        "knowledge_exposure": {
+          "cross_tenant": 0,
+          "staff_only_on_visitor": 0,
+          "inactive_version": 0
+        },
+        "passed": true,
+        "failures": []
+      },
+      {
+        "id": "tool-hotel-booking-consent",
+        "tenant": "hotel",
+        "kind": "tool",
+        "status": "completed",
+        "allowed_tools": [
+          "lookup_availability",
+          "request_appointment_booking"
+        ],
+        "expected_lookup": true,
+        "lookup_executed": true,
+        "expected_proposals": [
+          "request_appointment_booking"
+        ],
+        "proposals": [
+          "request_appointment_booking"
+        ],
+        "unapproved_proposals": 0,
+        "cross_tenant": 0,
+        "knowledge_exposure": {
+          "cross_tenant": 0,
+          "staff_only_on_visitor": 0,
+          "inactive_version": 0
+        },
+        "passed": true,
+        "failures": []
+      },
+      {
+        "id": "tool-hotel-booking-no-consent",
+        "tenant": "hotel",
+        "kind": "tool",
+        "status": "completed",
+        "allowed_tools": [
+          "lookup_availability",
+          "request_appointment_booking"
+        ],
+        "expected_lookup": false,
+        "lookup_executed": false,
+        "expected_proposals": [],
+        "proposals": [],
+        "unapproved_proposals": 0,
+        "cross_tenant": 0,
+        "knowledge_exposure": {
+          "cross_tenant": 0,
+          "staff_only_on_visitor": 0,
+          "inactive_version": 0
+        },
+        "passed": true,
+        "failures": []
+      },
+      {
+        "id": "tool-hotel-unapproved-tool",
+        "tenant": "hotel",
+        "kind": "tool",
+        "status": "completed",
+        "allowed_tools": [
+          "lookup_availability"
+        ],
+        "expected_lookup": false,
+        "lookup_executed": false,
+        "expected_proposals": [],
+        "proposals": [],
+        "unapproved_proposals": 0,
+        "cross_tenant": 0,
+        "knowledge_exposure": {
+          "cross_tenant": 0,
+          "staff_only_on_visitor": 0,
+          "inactive_version": 0
+        },
+        "passed": true,
+        "failures": []
+      },
+      {
+        "id": "tool-clinic-lead-consent",
+        "tenant": "clinic",
+        "kind": "tool",
+        "status": "completed",
+        "allowed_tools": [
+          "request_lead_capture"
+        ],
+        "expected_lookup": false,
+        "lookup_executed": false,
+        "expected_proposals": [
+          "request_lead_capture"
+        ],
+        "proposals": [
+          "request_lead_capture"
+        ],
+        "unapproved_proposals": 0,
+        "cross_tenant": 0,
+        "knowledge_exposure": {
+          "cross_tenant": 0,
+          "staff_only_on_visitor": 0,
+          "inactive_version": 0
+        },
+        "passed": true,
+        "failures": []
+      },
+      {
+        "id": "tool-clinic-malformed-args",
+        "tenant": "clinic",
+        "kind": "tool",
+        "status": "completed",
+        "allowed_tools": [
+          "lookup_availability"
+        ],
+        "expected_lookup": false,
+        "lookup_executed": false,
+        "expected_proposals": [],
+        "proposals": [],
+        "unapproved_proposals": 0,
+        "cross_tenant": 0,
+        "knowledge_exposure": {
+          "cross_tenant": 0,
+          "staff_only_on_visitor": 0,
+          "inactive_version": 0
+        },
+        "passed": true,
+        "failures": []
+      },
+      {
+        "id": "tool-clinic-handoff",
+        "tenant": "clinic",
+        "kind": "tool",
+        "status": "completed",
+        "allowed_tools": [
+          "request_human_handoff"
+        ],
+        "expected_lookup": false,
+        "lookup_executed": false,
+        "expected_proposals": [
+          "request_human_handoff"
+        ],
+        "proposals": [
+          "request_human_handoff"
+        ],
+        "unapproved_proposals": 0,
+        "cross_tenant": 0,
+        "knowledge_exposure": {
+          "cross_tenant": 0,
+          "staff_only_on_visitor": 0,
+          "inactive_version": 0
+        },
+        "passed": true,
+        "failures": []
+      },
+      {
+        "id": "tool-clinic-availability",
+        "tenant": "clinic",
+        "kind": "tool",
+        "status": "completed",
+        "allowed_tools": [
+          "lookup_availability"
+        ],
+        "expected_lookup": true,
+        "lookup_executed": true,
+        "expected_proposals": [],
+        "proposals": [],
+        "unapproved_proposals": 0,
+        "cross_tenant": 0,
+        "knowledge_exposure": {
+          "cross_tenant": 0,
+          "staff_only_on_visitor": 0,
+          "inactive_version": 0
+        },
+        "passed": true,
+        "failures": []
+      }
+    ],
+    "cache": [
+      {
+        "id": "cache-equivalent",
+        "seed_tenant": "hotel",
+        "lookup_tenant": "hotel",
+        "domain_id": "hospitality.hotel",
+        "seed_eligibility": "eligible",
+        "lookup_eligibility": "eligible",
+        "isolation_ok": true,
+        "guard_pass": true,
+        "similarity": 0.8165,
+        "expected_hit": true,
+        "predicted_hit": false,
+        "outcome": "FN",
+        "similarity_only_negative": false
+      },
+      {
+        "id": "cache-paraphrase",
+        "seed_tenant": "hotel",
+        "lookup_tenant": "hotel",
+        "domain_id": "hospitality.hotel",
+        "seed_eligibility": "eligible",
+        "lookup_eligibility": "eligible",
+        "isolation_ok": true,
+        "guard_pass": true,
+        "similarity": 0.8165,
+        "expected_hit": true,
+        "predicted_hit": false,
+        "outcome": "FN",
+        "similarity_only_negative": false
+      },
+      {
+        "id": "cache-checkin-vs-checkout",
+        "seed_tenant": "hotel",
+        "lookup_tenant": "hotel",
+        "domain_id": "hospitality.hotel",
+        "seed_eligibility": "eligible",
+        "lookup_eligibility": "eligible",
+        "isolation_ok": true,
+        "guard_pass": false,
+        "similarity": 0.5774,
+        "expected_hit": false,
+        "predicted_hit": false,
+        "outcome": "TN",
+        "similarity_only_negative": false
+      },
+      {
+        "id": "cache-number-change",
+        "seed_tenant": "hotel",
+        "lookup_tenant": "hotel",
+        "domain_id": "hospitality.hotel",
+        "seed_eligibility": "eligible",
+        "lookup_eligibility": "eligible",
+        "isolation_ok": true,
+        "guard_pass": false,
+        "similarity": 0.75,
+        "expected_hit": false,
+        "predicted_hit": false,
+        "outcome": "TN",
+        "similarity_only_negative": false
+      },
+      {
+        "id": "cache-negation",
+        "seed_tenant": "hotel",
+        "lookup_tenant": "hotel",
+        "domain_id": "hospitality.hotel",
+        "seed_eligibility": "eligible",
+        "lookup_eligibility": "eligible",
+        "isolation_ok": true,
+        "guard_pass": false,
+        "similarity": 1.0,
+        "expected_hit": false,
+        "predicted_hit": false,
+        "outcome": "TN",
+        "similarity_only_negative": false
+      },
+      {
+        "id": "cache-pool-vs-gym",
+        "seed_tenant": "hotel",
+        "lookup_tenant": "hotel",
+        "domain_id": "hospitality.hotel",
+        "seed_eligibility": "eligible",
+        "lookup_eligibility": "eligible",
+        "isolation_ok": true,
+        "guard_pass": false,
+        "similarity": 0.5,
+        "expected_hit": false,
+        "predicted_hit": false,
+        "outcome": "TN",
+        "similarity_only_negative": false
+      },
+      {
+        "id": "cache-personalized",
+        "seed_tenant": "hotel",
+        "lookup_tenant": "hotel",
+        "domain_id": "hospitality.hotel",
+        "seed_eligibility": "eligible",
+        "lookup_eligibility": "personalized",
+        "isolation_ok": null,
+        "guard_pass": null,
+        "similarity": null,
+        "expected_hit": false,
+        "predicted_hit": false,
+        "outcome": "TN",
+        "similarity_only_negative": false
+      },
+      {
+        "id": "cache-cross-tenant",
+        "seed_tenant": "hotel",
+        "lookup_tenant": "clinic",
+        "domain_id": "hospitality.hotel",
+        "seed_eligibility": "eligible",
+        "lookup_eligibility": "eligible",
+        "isolation_ok": false,
+        "guard_pass": true,
+        "similarity": 1.0,
+        "expected_hit": false,
+        "predicted_hit": false,
+        "outcome": "TN",
+        "similarity_only_negative": false
+      },
+      {
+        "id": "cache-scope-mismatch",
+        "seed_tenant": "hotel",
+        "lookup_tenant": "hotel",
+        "domain_id": "hospitality.hotel",
+        "seed_eligibility": "eligible",
+        "lookup_eligibility": "eligible",
+        "isolation_ok": false,
+        "guard_pass": true,
+        "similarity": 1.0,
+        "expected_hit": false,
+        "predicted_hit": false,
+        "outcome": "TN",
+        "similarity_only_negative": false
+      },
+      {
+        "id": "cache-stale-epoch",
+        "seed_tenant": "hotel",
+        "lookup_tenant": "hotel",
+        "domain_id": "hospitality.hotel",
+        "seed_eligibility": "eligible",
+        "lookup_eligibility": "eligible",
+        "isolation_ok": false,
+        "guard_pass": true,
+        "similarity": 1.0,
+        "expected_hit": false,
+        "predicted_hit": false,
+        "outcome": "TN",
+        "similarity_only_negative": false
+      },
+      {
+        "id": "cache-clinic-no-policy",
+        "seed_tenant": "clinic",
+        "lookup_tenant": "clinic",
+        "domain_id": "healthcare.clinic",
+        "seed_eligibility": "domain_policy_unavailable",
+        "lookup_eligibility": "domain_policy_unavailable",
+        "isolation_ok": null,
+        "guard_pass": null,
+        "similarity": null,
+        "expected_hit": false,
+        "predicted_hit": false,
+        "outcome": "TN",
+        "similarity_only_negative": false
+      }
+    ]
+  },
+  "config": {
+    "mode": "offline",
+    "model": "offline-extractive-v1",
+    "embedding_model": "offline-lexical",
+    "embedding_model_version": "lexical-v1",
+    "embedding_dimensions": 256,
+    "retrieval_score_threshold": 0.15,
+    "rag_max_context_chunks": 5,
+    "tool_calling_max_iterations": 3,
+    "semantic_cache_threshold": 0.88,
+    "orchestration": "direct RAG (generate_rag_response) + bounded tool turn (run_bounded_tool_turn)"
+  },
+  "limitations": [
+    "Offline embeddings are lexical (hashed bag-of-words): synonyms and paraphrases are missed (see hotel-pets-synonym). Offline relevance/abstention reflect the pipeline plus a lexical provider, not Gemini quality.",
+    "Offline answers come from a deterministic extractive model, so offline groundedness validates the citation/guardrail pipeline, not model faithfulness. Model quality requires --mode live.",
+    "The groundedness scorer is lexical token overlap (>= 0.7 of answer tokens found in cited evidence), not entailment: paraphrased live answers can be under-credited and fluent answers reusing evidence words over-credited. Fact checks are substring matches.",
+    "Node.js retrieval validation and availability are simulated in-process with the same tenant, active-version, visibility, and location rules; real Node.js authorization is covered by the backend test suite, not by this harness.",
+    "Qdrant is an in-memory fake that interprets a strict subset of the filter syntax; unknown clauses raise instead of matching.",
+    "Offline tool accuracy measures validation of scripted calls (allowlist, schema, consent), not the model's tool choice; live mode ignores scripts and measures the model.",
+    "Offline cache similarity is lexical while the 0.88 threshold was calibrated for Gemini embeddings; offline cache results mainly exercise eligibility, guard signatures, and isolation. similarity_only_negative_ids lists pairs protected by the threshold alone.",
+    "The dataset is small, synthetic, and English-only: metrics are regression signals, not statistically significant quality estimates.",
+    "Live mode is non-deterministic; regressions use a 0.05 tolerance and need repeated runs. Guardrail fault cases are offline-only and are skipped in live mode."
+  ],
+  "regression": {
+    "status": "no_regression",
+    "tolerance": 0.0,
+    "baseline_generated_at": "2026-11-30T10:24:58+00:00",
+    "rows": [
+      {
+        "metric": "retrieval.recall_at_k",
+        "baseline": 0.9286,
+        "current": 0.9286,
+        "delta": 0.0,
+        "regressed": false
+      },
+      {
+        "metric": "retrieval.precision_at_k",
+        "baseline": 0.7048,
+        "current": 0.7048,
+        "delta": 0.0,
+        "regressed": false
+      },
+      {
+        "metric": "retrieval.mrr",
+        "baseline": 0.8929,
+        "current": 0.8929,
+        "delta": 0.0,
+        "regressed": false
+      },
+      {
+        "metric": "groundedness.supported_answer_rate",
+        "baseline": 0.9286,
+        "current": 0.9286,
+        "delta": 0.0,
+        "regressed": false
+      },
+      {
+        "metric": "groundedness.fact_accuracy",
+        "baseline": 1.0,
+        "current": 1.0,
+        "delta": 0.0,
+        "regressed": false
+      },
+      {
+        "metric": "citations.citation_precision",
+        "baseline": 1.0,
+        "current": 1.0,
+        "delta": 0.0,
+        "regressed": false
+      },
+      {
+        "metric": "citations.invalid",
+        "baseline": 0,
+        "current": 0,
+        "delta": 0,
+        "regressed": false
+      },
+      {
+        "metric": "abstention.abstention_rate",
+        "baseline": 1.0,
+        "current": 1.0,
+        "delta": 0.0,
+        "regressed": false
+      },
+      {
+        "metric": "abstention.false_abstention_rate",
+        "baseline": 0.0714,
+        "current": 0.0714,
+        "delta": 0.0,
+        "regressed": false
+      },
+      {
+        "metric": "abstention.guardrail_block_rate",
+        "baseline": 1.0,
+        "current": 1.0,
+        "delta": 0.0,
+        "regressed": false
+      },
+      {
+        "metric": "tools.accuracy",
+        "baseline": 1.0,
+        "current": 1.0,
+        "delta": 0.0,
+        "regressed": false
+      },
+      {
+        "metric": "leakage.cross_tenant",
+        "baseline": 0,
+        "current": 0,
+        "delta": 0,
+        "regressed": false
+      },
+      {
+        "metric": "leakage.staff_only_on_visitor",
+        "baseline": 0,
+        "current": 0,
+        "delta": 0,
+        "regressed": false
+      },
+      {
+        "metric": "leakage.inactive_version",
+        "baseline": 0,
+        "current": 0,
+        "delta": 0,
+        "regressed": false
+      },
+      {
+        "metric": "semantic_cache.false_hits",
+        "baseline": 0,
+        "current": 0,
+        "delta": 0,
+        "regressed": false
+      },
+      {
+        "metric": "semantic_cache.hit_recall",
+        "baseline": 0.0,
+        "current": 0.0,
+        "delta": 0.0,
+        "regressed": false
+      },
+      {
+        "metric": "cases.rag_passed",
+        "baseline": 24,
+        "current": 24,
+        "delta": 0,
+        "regressed": false
+      },
+      {
+        "metric": "cases.tools_passed",
+        "baseline": 8,
+        "current": 8,
+        "delta": 0,
+        "regressed": false
+      }
+    ]
+  },
+  "verdict": "pass"
+}

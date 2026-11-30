@@ -20,6 +20,7 @@ from pydantic import ValidationError
 from app.core.config import Settings
 from app.integrations.gemini_embeddings import EmbeddingAdapter
 from app.integrations.langchain_gemini import MAX_ANSWER_LENGTH, LangChainGeminiAdapter
+from app.modules.respond.answer_support import enforce_answer_guards, guard_settings
 from app.integrations.langgraph_checkpointer import build_thread_id
 from app.integrations.qdrant_client import QdrantVectorStore
 from app.modules.respond.langchain_rag import (
@@ -393,13 +394,14 @@ def build_respond_graph(
                     ),
                 }
 
+            system_instruction = build_rag_system_instruction(
+                request_data.assistant,
+                request_data.scope.channel,
+            )
             prompt = build_langchain_rag_prompt()
             formatted = await prompt.ainvoke(
                 {
-                    "system_instruction": build_rag_system_instruction(
-                        request_data.assistant,
-                        request_data.scope.channel,
-                    ),
+                    "system_instruction": system_instruction,
                     "history": build_langchain_history(
                         memory_items,
                         max_history_messages=settings.rag_max_history_messages,
@@ -450,6 +452,31 @@ def build_respond_graph(
                         state["decision_summary"], "agent=invalid_citations"
                     ),
                 }
+
+            guarded = enforce_answer_guards(
+                status,
+                grounded,
+                answer,
+                validated_citations,
+                citation_map=citation_map,
+                system_instruction=system_instruction,
+                fallback_message=request_data.assistant.fallback_message[:MAX_ANSWER_LENGTH],
+                **guard_settings(settings),
+            )
+            if guarded.status == "abstained":
+                return {
+                    "iteration_count": next_iteration,
+                    "step_count": state["step_count"] + 1,
+                    "model_used": structured_result.model,
+                    "input_tokens": in_t,
+                    "output_tokens": out_t,
+                    "total_tokens": tot_t,
+                    "fallback_reason": guarded.reason or "unsupported_answer",
+                    "decision_summary": _append_decision(
+                        state["decision_summary"], f"agent=answer_guard:{guarded.reason}"
+                    ),
+                }
+            answer, validated_citations = guarded.answer, guarded.citations
 
             return {
                 "iteration_count": next_iteration,

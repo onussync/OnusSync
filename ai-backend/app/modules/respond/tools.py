@@ -18,6 +18,7 @@ from app.core.config import Settings
 from app.core.internal_auth import sign_worker_service_token
 from app.integrations.gemini_embeddings import EmbeddingAdapter
 from app.integrations.langchain_gemini import MAX_ANSWER_LENGTH, LangChainGeminiAdapter
+from app.integrations.langsmith_tracing import traced_operation
 from app.integrations.qdrant_client import QdrantVectorStore
 from app.modules.respond.langchain_rag import build_langchain_history
 from app.modules.respond.mcp_client import call_lookup_availability_via_mcp
@@ -192,6 +193,34 @@ def build_langchain_tools(allowed_tools: list[ApprovedToolId]) -> list[BaseTool]
     return tools
 
 
+def _summarize_lookup_inputs(inputs: dict[str, Any]) -> dict[str, Any]:
+    """Which filters were used and via which transport; free-text filter values are not exported."""
+    args: LookupAvailabilityArgs = inputs["args"]
+    settings: Settings = inputs["settings"]
+    return {
+        "tool_name": "lookup_availability",
+        "transport": settings.tool_transport,
+        "limit": args.limit,
+        "resource_id": str(args.resource_id) if args.resource_id is not None else None,
+        "has_service_type_filter": args.service_type is not None,
+        "has_time_window": args.from_iso is not None or args.to_iso is not None,
+    }
+
+
+def _summarize_lookup_output(result: dict[str, Any]) -> dict[str, Any]:
+    slots = result.get("slots")
+    return {
+        "ok": bool(result.get("ok")),
+        "slot_count": len(slots) if isinstance(slots, list) else 0,
+    }
+
+
+@traced_operation(
+    name="tool.lookup_availability",
+    run_type="tool",
+    summarize_inputs=_summarize_lookup_inputs,
+    summarize_outputs=_summarize_lookup_output,
+)
 async def execute_lookup_availability(
     args: LookupAvailabilityArgs,
     request_data: AiRespondRequest,

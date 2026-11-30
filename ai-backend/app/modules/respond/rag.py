@@ -14,6 +14,8 @@ from app.core.config import Settings
 from app.integrations.gemini_client import GeminiAdapter
 from app.integrations.gemini_embeddings import EmbeddingAdapter
 from app.integrations.qdrant_client import QdrantVectorStore
+from app.modules.respond.answer_support import enforce_answer_guards, guard_settings
+from app.modules.respond.prompt_injection import strip_instruction_like_sentences
 from app.modules.respond.schemas import (
     AiCitation,
     AiConversationMessageItem,
@@ -88,12 +90,30 @@ def build_rag_context_and_citations(
     max_chunks: int,
     max_chars: int,
 ) -> tuple[str, dict[str, ValidatedRetrievalResult]]:
-    """Pack validated chunks within context budgets and assign deterministic citation IDs."""
+    """Pack validated chunks within context budgets and assign deterministic citation IDs.
+
+    Instruction-like sentences are removed from chunk text first (Step 10.03), and the
+    citation map carries the sanitized text so answer-support evidence matches what
+    the model actually saw.
+    """
     citation_map: dict[str, ValidatedRetrievalResult] = {}
     blocks: list[str] = []
     used_chars = 0
 
-    for idx, item in enumerate(results[:max_chunks], start=1):
+    sanitized_results: list[ValidatedRetrievalResult] = []
+    removed_total = 0
+    for item in results[:max_chunks]:
+        clean_text, removed = strip_instruction_like_sentences(item.chunk_text)
+        removed_total += removed
+        sanitized_results.append(
+            item.model_copy(update={"chunk_text": clean_text}) if removed else item
+        )
+    if removed_total:
+        logger.warning(
+            "Removed %s instruction-like sentence(s) from retrieved knowledge.", removed_total
+        )
+
+    for idx, item in enumerate(sanitized_results, start=1):
         cid = f"C{idx}"
         remaining = max_chars - used_chars
         if remaining <= 0:
@@ -352,6 +372,19 @@ async def generate_rag_response(
         gen_result.text,
         citation_map,
         request_data.assistant.fallback_message,
+    )
+    guarded = enforce_answer_guards(
+        status,
+        grounded,
+        answer,
+        citations,
+        citation_map=citation_map,
+        system_instruction=system_instruction,
+        fallback_message=request_data.assistant.fallback_message[:MAX_ANSWER_CHARS],
+        **guard_settings(settings),
+    )
+    status, grounded, answer, citations = (
+        guarded.status, guarded.grounded, guarded.answer, guarded.citations
     )
 
     return AiRespondResponse(
