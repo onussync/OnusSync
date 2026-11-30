@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { requireAuth, requireCsrf } from '../../middlewares/auth.js';
 import { requireTenantMembership } from '../../middlewares/tenant.js';
+import { analyticsRouter } from '../analytics/analytics.routes.js';
 import { approvalsRouter } from '../approvals/approvals.routes.js';
 import { assistantsRouter } from '../assistants/assistants.routes.js';
 import { appointmentsRouter } from '../appointments/appointments.routes.js';
@@ -65,6 +66,7 @@ businessesRouter.get(
   handleListBusinessMembers,
 );
 
+businessesRouter.use('/:businessId/analytics', analyticsRouter);
 businessesRouter.use('/:businessId/assistants', assistantsRouter);
 businessesRouter.use('/:businessId/appointments', appointmentsRouter);
 businessesRouter.use('/:businessId/approvals', approvalsRouter);

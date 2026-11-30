@@ -1,6 +1,6 @@
 # OnusSync Technical Interview Coverage
 
-Status: active implementation tracking (updated 30 November 2026). Practical implementation through Phase `09` and Steps `10.01`–`10.03` (offline) is locally verified in [PROGRESS.md](PROGRESS.md); remaining steps (`10.04`–`15.04`) remain planned/optional, and formal learner proficiency assessments remain pending.
+Status: active implementation tracking (updated 30 November 2026). Practical implementation through Phase `09`, Steps `10.01`–`10.03` (offline), and Step `10.04` (tenant analytics API) is locally verified in [PROGRESS.md](PROGRESS.md); remaining steps (`11.01`–`15.04`) remain planned/optional, and formal learner proficiency assessments remain pending.
 
 ## Classification rules
 
@@ -43,7 +43,7 @@ Phase/step references below point to [ROADMAP.md](ROADMAP.md). A product artifac
 | Qdrant | Planned practical implementation | Phase 06 and 09.02: filtered knowledge and semantic-cache vector collections |
 | Weaviate | Conceptual interview preparation | Compare data modeling, vector/search capabilities, and deployment tradeoffs with Qdrant |
 | Chroma | Conceptual interview preparation | Compare lightweight retrieval prototyping and operational requirements with Qdrant |
-| PostgreSQL | Planned practical implementation | Phase 04 and 08.03: migrations, joins, constraints, tenant isolation, transactions, and booking race tests |
+| PostgreSQL | Planned practical implementation | Phase 04 and 08.03: migrations, joins, constraints, tenant isolation, transactions, and booking race tests; 10.04: tenant-scoped aggregate queries (`FILTER`, `percentile_cont`, guarded JSONB parsing) in one `REPEATABLE READ READ ONLY` snapshot |
 | MySQL | Conceptual interview preparation | Compare relational modeling, SQL, isolation, indexing, and operational tradeoffs; no duplicate business database |
 | MongoDB | Conceptual interview preparation | Compare document modeling, consistency, indexing, and joins against business relational requirements |
 | Redis | Practical implementation (`09.01`–`09.02` verified locally) | 09.01–09.02: TTL, shared rate limiting, exact cache, epoch invalidation, singleflight, and failure policy |

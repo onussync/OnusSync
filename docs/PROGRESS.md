@@ -2061,3 +2061,93 @@ Review of the full uncommitted diff before commit. No product behavior, token bu
 - `compileall app evaluation tests`, `pip check`, and `git diff --check`: clean.
 
 **Step 10.03 status: implemented and verified offline.** Next proposed step: `10.04` (awaiting user approval).
+
+## Phase 10 — Step 10.04: Tenant-scoped analytics backend API (30 November 2026)
+
+Scope: `FR-14` tenant analytics as a read-only Node.js API. Count visitor conversations, leads, bookings, and failures within a date range, plus AI usage (responses, tokens, latency) where reliable source data already exists. Playground is excluded by default. No migration, table, index, dependency, Python change, or dashboard UI (Phase 11). No commit or push. `dashboard/src/pages/ConversationsPage.css` (pre-existing, unrelated) was left untouched.
+
+### Source-data findings that shaped the design
+
+- AI usage already lives on assistant messages (`conversation_messages.metadata`: `aiStatus`, `mode`, `grounded`, `cacheLayer`, `inputTokens`/`outputTokens`/`totalTokens`, `latencyMs`, `toolExecutionsJson`), so no usage table was added.
+- Exact- and semantic-cache hits store `0` tokens and `0` ms; mock mode stores `0` tokens but real (non-model) latency. Latency percentiles therefore sample only live (`gemini`), non-cached responses; otherwise every cache hit would pull p50 toward 0.
+- A failed AI turn (timeout/5xx) returns an error and persists nothing, so failed AI requests cannot be counted truthfully. They are reported as `available: false`.
+- Cost: the backend has no verified price source; the 10.03 USD figures use assumed prices for evaluation. Cost is reported as `available: false` rather than estimated.
+- `toolExecutionsJson` is a JSON *string* inside JSONB. Parsing is guarded (`jsonb_typeof = 'string'` → `pg_input_is_valid` → array check) so one malformed row cannot fail the report. `pg_input_is_valid` requires PostgreSQL 16+ (local: 17.12).
+- Only playground turns can be produced today (visitor sessions arrive in `12.01`), so in a real local database the default (visitor-only) report is mostly zeros until then. The fixture inserts visitor rows directly.
+
+### Implemented
+
+- `backend/src/modules/analytics/` (new):
+  - `analytics.types.ts`: metric shapes, `analytics-v1` version tag, range limits (default 30 days, max 366).
+  - `analytics.validation.ts`: strict query parsing (allowlisted keys, single values, real calendar dates, required timezone offset on date-times, half-open window, date-only `to` covers the whole UTC day). V8 silently rolls `2026-02-30` to 2 March, so calendar dates are checked explicitly.
+  - `analytics.repository.ts`: six grouped/`FILTER` aggregate queries in one `REPEATABLE READ READ ONLY` transaction, each starting with `business_id = $1`; parameterized SQL only.
+  - `analytics.controller.ts`: response shaping, explicit unavailable metrics, `Cache-Control: no-store`.
+  - `analytics.routes.ts`: `GET /summary` behind `requireTenantMembership(['owner', 'operator'])`.
+- `backend/src/modules/businesses/businesses.routes.ts`: mounts `/:businessId/analytics` (two lines; it inherits the router's `requireAuth`/`requireCsrf`).
+- Metric definitions: [ARCHITECTURE.md § Tenant analytics](ARCHITECTURE.md#tenant-analytics-step-1004-fr-14).
+
+### API contract
+
+`GET /api/v1/businesses/:businessId/analytics/summary?from=2026-10-01&to=2026-10-31&includePlayground=false`
+
+| Status | When |
+| --- | --- |
+| `200` | Summary (shape below) |
+| `400 VALIDATION_ERROR` | Malformed `businessId`, unknown/repeated parameter, invalid date or boolean |
+| `400 INVALID_DATE_RANGE` | `from >= to` or window > 366 days |
+| `401 AUTHENTICATION_REQUIRED` | No valid staff session |
+| `403 TENANT_ACCESS_DENIED` | Not a member of that business (including unknown business IDs, so existence is not revealed) |
+
+Response (values from the default fixture assertion):
+
+```json
+{
+  "analytics": {
+    "metricsVersion": "analytics-v1",
+    "businessId": "<uuid>",
+    "generatedAt": "2026-11-30T…Z",
+    "range": { "from": "2026-10-01T00:00:00.000Z", "to": "2026-11-01T00:00:00.000Z", "timezone": "UTC" },
+    "filters": { "includePlayground": false, "channels": ["visitor"] },
+    "conversations": { "started": 3, "byChannel": { "visitor": 3 },
+      "byStatus": { "active": 1, "pending_human": 1, "human_active": 0, "closed": 1 }, "handoffsRequested": 1 },
+    "messages": { "user": 5, "assistant": 5, "operator": 1 },
+    "ai": {
+      "responses": 5, "byStatus": { "completed": 3, "abstained": 1 }, "grounded": 2,
+      "cacheHits": { "exact": 1, "semantic": 0 }, "byMode": { "gemini": 3, "mock": 1, "unrecorded": 1 },
+      "tokens": { "input": 300, "output": 60, "total": 360, "responsesWithUsage": 4 },
+      "latencyMs": { "sampleSize": 2, "avg": 700, "p50": 700, "p95": 970, "max": 1000 },
+      "estimatedCostUsd": { "available": false, "value": null, "reason": "No verified model pricing source is configured; token totals are reported instead." }
+    },
+    "leads": { "total": 2, "byOrigin": { "visitor": 1, "staff": 1 },
+      "byStatus": { "new": 1, "contacted": 1, "qualified": 0, "archived": 0 } },
+    "bookings": { "total": 2, "byOrigin": { "visitor": 1, "staff": 1 },
+      "byStatus": { "pending_approval": 1, "confirmed": 1, "denied": 0, "cancelled": 0, "expired": 0 } },
+    "failures": { "toolActions": 2, "webhookDeliveries": 1, "documentIngestion": 1,
+      "aiRequests": { "available": false, "value": null, "reason": "Failed AI requests are not persisted; only completed and abstained responses are recorded." } }
+  }
+}
+```
+
+### Test results
+
+| Check | Result |
+| --- | --- |
+| `tests/analytics.unit.test.mjs` (new, 7 tests) | **7/7 passed**: defaults, date-only/offset/exclusive bounds, Feb 30 / month 13 / hour 25 / offset-less / epoch rejected, reversed/empty/oversized ranges, unknown/repeated/non-boolean parameters |
+| `tests/analytics.integration.test.mjs` (new, 1 test with 7 subtests, isolated schema, live PostgreSQL) | **8/8 passed**: exact fixture totals (default and `includePlayground=true`), tenant B sees only its own rows, empty window gives zeros and `null` latency, no contact/content/request-ID/tool-payload strings in the body, 401/403/400 authorization cases, invalid query 400s with no SQL in the body |
+| Mutation check (compiled output temporarily edited, then rebuilt) | Removing the message `business_id` filter fails 3 subtests; removing the soft-delete filter fails the default-fixture subtest. The tests discriminate |
+| `npm run typecheck`, `npm run build` | Clean |
+| Full backend suite `npm test` (`TEST_DATABASE_URL`) | **201 tests: 198 passed, 0 failed, 3 skipped** (opt-in live Redis) |
+| `tests/redis.integration.test.mjs` with `TEST_REDIS_URL=redis://127.0.0.1:6379/0` | **3/3 passed**, so all 201 pass with no skips across the two runs |
+| `npm run db:verify` | `Verified 30 applied migration(s) across 30 file(s); pending=0, isolatedSchema=ok` (no migration added or changed) |
+
+Fixture (two tenants): six business-A conversations (three in-window visitor conversations with different statuses, one visitor conversation started before the window with one in-window message, one soft-deleted, one playground); assistant rows covering live, exact-cache, mock, metadata-less, and malformed tool JSON; leads exactly at the inclusive lower and exclusive upper bounds; in- and out-of-window bookings, webhook deliveries, and ingestion jobs; plus a business-B dataset that must never appear in A's numbers.
+
+### Limitations
+
+- **No time series, funnels, or per-location filter.** These are out of `FR-14` scope. Business-timezone day boundaries are not applied; windows are UTC instants.
+- **Performance:** the queries use the existing business-prefixed indexes on `conversations`, `leads`, and `booking_requests`. `conversation_messages` has no `(business_id, created_at)` index, so message/AI aggregates scan a tenant's messages through the conversation join. Acceptable at current volume and not measured at scale. If measurements justify it, the first change would be that index in a new forward migration. There is no per-endpoint rate limit beyond session authentication.
+- **Semantics to know:** leads and bookings are a creation cohort grouped by *current* status. Deleted conversations drop out of conversation, message, and AI metrics, but their leads and bookings still count. Ingestion-failure time uses `updated_at` because there is no `failed_at` column. Webhook and ingestion failures are tenant-wide, not channel-filtered.
+- **Unavailable by design:** AI cost and failed-AI-request counts (see findings). Token totals are generation tokens reported by the AI service; embedding tokens are not recorded.
+- Not verified: live data volume and query plans (`EXPLAIN`) on a large tenant; the analytics UI (Phase `11.03`).
+
+**Step 10.04 status: implemented and verified locally.** Next proposed step: `11.01` (awaiting user approval).

@@ -236,6 +236,30 @@ Implemented in Step 10.03 (answer guards, `ai-backend/app/modules/respond/answer
 - **Observability and limits:** guard decisions are logged by reason and counts only, never content. All checks are lexical, not entailment, and the injection patterns are English-only. Paraphrased answers can be abstained, and recombined evidence words or paraphrased injections can pass. Prompt isolation, citation validation, tenant-scoped retrieval, and server-side tool validation remain the other layers.
 - **Evaluation and budgets:** `quality_eval_v2` adds prompt-injection, system-prompt-probe, cross-tenant, provider-timeout, embedding-outage, and tool-loop cases under 10 safety gates. Quality and offline latency, token, and cost release budgets live in `ai-backend/evaluation/quality/budgets.py`.
 
+## Tenant analytics (Step 10.04, `FR-14`)
+
+Analytics are a read-only Node.js business concern (`backend/src/modules/analytics/`). They are computed on request from existing PostgreSQL records: no analytics table, materialized view, migration, cache, or call to FastAPI or LangSmith.
+
+- **Endpoint:** `GET /api/v1/businesses/:businessId/analytics/summary?from=&to=&includePlayground=`. Requires a staff session and verified `owner` or `operator` membership; the business ID comes from that membership, never from the query string. Responses are `Cache-Control: no-store`.
+- **Window:** half-open `[from, to)` in UTC. `from`/`to` accept `YYYY-MM-DD` or an ISO 8601 date-time with `Z`/`±hh:mm` (offset-less times are rejected as ambiguous). A date-only `to` includes that whole UTC day. The default is the last 30 days; the maximum is 366 days. Unknown, repeated, or malformed parameters return `400 VALIDATION_ERROR`; reversed/empty/oversized windows return `400 INVALID_DATE_RANGE`.
+- **Playground exclusion:** `includePlayground` defaults to `false`, which counts only `visitor` conversations and excludes playground-origin leads and bookings.
+- **Consistency:** all sections are read in one `REPEATABLE READ READ ONLY` transaction, so totals come from a single snapshot. Every query filters `business_id = $1` first.
+- **Privacy:** queries select only counts and numeric usage fields. Message content, contact details, prompts, citations, request IDs, tool payloads, and traces are never selected.
+
+| Metric | Definition |
+| --- | --- |
+| `conversations.started` / `byChannel` / `byStatus` | Non-deleted conversations in the selected channels created in the window, by current status |
+| `conversations.handoffsRequested` | Handoff records created in the window on those conversations |
+| `messages.user` / `assistant` / `operator` | Messages created in the window in non-deleted, selected-channel conversations (the window applies to the message, not the conversation) |
+| `ai.responses`, `byStatus`, `grounded`, `cacheHits`, `byMode` | Assistant messages in that scope, read from the AI metadata stored by the turn (`aiStatus`, `grounded`, `cacheLayer`, `mode`). Rows without metadata are counted under `byMode.unrecorded` |
+| `ai.tokens` | Sums of the generation token counts reported by the AI service. `responsesWithUsage` shows how many responses carried usage. Cache hits and mock responses record 0 tokens because no model call was made |
+| `ai.latencyMs` | `avg`/`p50`/`p95`/`max` (`percentile_cont`) over live (`mode = gemini`), non-cached responses only. Cache hits record 0 ms and mock latency is not model latency. All values are `null` when `sampleSize` is 0 |
+| `ai.estimatedCostUsd` | Unavailable (`available: false`): there is no verified per-model price source. The 10.03 cost figures use assumed prices and stay evaluation-only |
+| `leads` / `bookings` | Records created in the window, by current status and origin. Origin is the linked conversation's channel; otherwise a lead's declared `visitor`/`playground` source; otherwise `staff`. Leads and bookings are counted even if their conversation was later deleted |
+| `failures.toolActions` | Tool executions with status `rejected` or `failed` on assistant messages in scope |
+| `failures.webhookDeliveries` / `documentIngestion` | Tenant-wide (not channel-filtered): deliveries that reached `failed` in the window (`failed_at`), and ingestion jobs currently `failed` whose last update is in the window |
+| `failures.aiRequests` | Unavailable: a timed-out or failed AI turn returns an error without persisting a row |
+
 ## Failure handling and security checks
 
 | Failure / threat | Planned response |
