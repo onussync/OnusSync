@@ -17,6 +17,7 @@ DEFAULT_EMBEDDING_DIMENSIONS = 768
 DEFAULT_EMBEDDING_MODEL_VERSION = "embed-v1"
 MODEL_NAME_PATTERN = re.compile(r"^[A-Za-z0-9._-]+$")
 COLLECTION_PREFIX_PATTERN = re.compile(r"^[A-Za-z0-9_-]+$")
+UUID_TEXT_PATTERN = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 
 
 def _validate_http_origin(value: str, env_name: str) -> str:
@@ -114,6 +115,10 @@ class Settings(BaseSettings):
     rag_max_output_tokens: int = Field(default=1024, ge=64, le=2048)
     tool_calling_max_iterations: int = Field(default=3, ge=1, le=5)
     tool_timeout_ms: int = Field(default=5000, ge=100, le=30_000)
+    # Step 09.03: how read-only business tools reach Node.js. "direct" (default) calls
+    # the internal REST endpoint; "mcp" calls the Node.js MCP server at
+    # {backend_service_url}/api/v1/internal/mcp with a tenant-delegated token.
+    tool_transport: Literal["direct", "mcp"] = "direct"
     graph_max_steps: int = Field(default=12, ge=2, le=20)
     graph_max_tool_calls: int = Field(default=5, ge=1, le=10)
 
@@ -127,6 +132,30 @@ class Settings(BaseSettings):
     checkpoint_connect_timeout_ms: int = Field(default=5000, ge=500, le=30_000)
     memory_max_history_chars: int = Field(default=8000, ge=500, le=32_000)
     memory_max_history_tokens: int = Field(default=2000, ge=128, le=8000)
+
+    redis_enabled: bool = False
+    redis_url: SecretStr | None = None
+    redis_connect_timeout_ms: int = Field(default=5000, ge=100, le=60_000)
+    redis_socket_timeout_ms: int = Field(default=2000, ge=100, le=60_000)
+    redis_key_prefix: str = Field(default="onussync", min_length=1, max_length=32)
+
+    # Semantic cache (Step 09.02b). Off by default; threshold must come from evaluation.
+    semantic_cache_mode: Literal["off", "shadow", "active"] = "off"
+    semantic_cache_similarity_threshold: float | None = Field(default=None, ge=0.5, le=0.999)
+    semantic_cache_business_ids: str = Field(default="", max_length=4000)
+    semantic_cache_ttl_seconds: int = Field(default=600, ge=60, le=86_400)
+    semantic_cache_max_candidates: int = Field(default=3, ge=1, le=10)
+    semantic_cache_lookup_timeout_ms: int = Field(default=1500, ge=100, le=10_000)
+    semantic_cache_collection_prefix: str = Field(
+        default="onussync_semcache", min_length=1, max_length=64
+    )
+
+    @property
+    def semantic_cache_hotel_business_ids(self) -> frozenset[str]:
+        """Businesses explicitly opted in to the hospitality.hotel semantic cache policy."""
+        return frozenset(
+            part.strip().lower() for part in self.semantic_cache_business_ids.split(",") if part.strip()
+        )
 
     @field_validator("internal_auth_secret", mode="before")
     @classmethod
@@ -292,4 +321,50 @@ class Settings(BaseSettings):
             raise ValueError(
                 "AI_CHECKPOINT_DATABASE_URL is required when AI_CHECKPOINT_ENABLED is true."
             )
+        if self.redis_enabled and self.redis_url is None:
+            raise ValueError(
+                "AI_REDIS_URL is required when AI_REDIS_ENABLED is true."
+            )
+        if self.semantic_cache_mode != "off":
+            if self.semantic_cache_similarity_threshold is None:
+                raise ValueError(
+                    "AI_SEMANTIC_CACHE_SIMILARITY_THRESHOLD is required when semantic caching is enabled."
+                )
+            if not (self.redis_enabled and self.rag_enabled and self.generation_mode == "gemini"):
+                raise ValueError(
+                    "Semantic caching requires AI_REDIS_ENABLED, AI_RAG_ENABLED, and gemini generation mode."
+                )
+            if not self.semantic_cache_hotel_business_ids:
+                raise ValueError(
+                    "AI_SEMANTIC_CACHE_BUSINESS_IDS must list opted-in businesses when semantic caching is enabled."
+                )
+            for business_id in self.semantic_cache_hotel_business_ids:
+                if not UUID_TEXT_PATTERN.match(business_id):
+                    raise ValueError("AI_SEMANTIC_CACHE_BUSINESS_IDS must contain only UUIDs.")
         return self
+
+    @field_validator("redis_key_prefix")
+    @classmethod
+    def validate_redis_key_prefix(cls, value: str) -> str:
+        """Accept only safe Redis key prefix characters."""
+        if not COLLECTION_PREFIX_PATTERN.match(value):
+            raise ValueError(
+                "AI_REDIS_KEY_PREFIX must contain only letters, digits, underscores, or hyphens."
+            )
+        return value
+
+    @field_validator("redis_url", mode="before")
+    @classmethod
+    def validate_redis_url(cls, value: object) -> object:
+        """Validate Redis URL scheme when provided."""
+        if value is None or value == "":
+            return None
+        raw = value.get_secret_value() if isinstance(value, SecretStr) else value
+        if not isinstance(raw, str) or not raw.strip():
+            raise ValueError("AI_REDIS_URL must not be empty.")
+        parsed = urlsplit(raw.strip())
+        if parsed.scheme not in {"redis", "rediss"} or not parsed.netloc or parsed.query or parsed.fragment:
+            raise ValueError(
+                "AI_REDIS_URL must be a valid redis:// or rediss:// URL."
+            )
+        return value

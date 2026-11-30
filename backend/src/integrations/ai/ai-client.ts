@@ -170,6 +170,44 @@ export async function getAiHealth(requestId?: string): Promise<AiHealthResponse>
   return { status: 'ok' };
 }
 
+let cachedRuntimeFingerprint: { value: string; expiresAt: number } | null = null;
+
+export async function getAiRuntimeFingerprint(requestId?: string): Promise<string | null> {
+  const now = Date.now();
+  if (cachedRuntimeFingerprint && cachedRuntimeFingerprint.expiresAt > now) {
+    return cachedRuntimeFingerprint.value;
+  }
+
+  try {
+    const token = createInternalServiceToken('ai:health');
+    const body = await fetchAiJson('/api/v1/internal/health', {
+      method: 'GET',
+      token,
+      ...(requestId !== undefined ? { requestId } : {}),
+      timeoutMs: Math.min(env.aiServiceTimeoutMs, 1500),
+    });
+
+    if (
+      typeof body === 'object' &&
+      body !== null &&
+      !Array.isArray(body) &&
+      'runtimeFingerprint' in body &&
+      typeof body.runtimeFingerprint === 'string' &&
+      /^[A-Za-z0-9._-]{1,64}$/.test(body.runtimeFingerprint)
+    ) {
+      cachedRuntimeFingerprint = {
+        value: body.runtimeFingerprint,
+        expiresAt: now + 5000,
+      };
+      return body.runtimeFingerprint;
+    }
+  } catch {
+    // Return null so callers bypass exact cache when AI runtime config cannot be verified.
+  }
+
+  return null;
+}
+
 export async function requestAiResponse(
   input: AiRespondInput,
   options?: AiRespondCallOptions,

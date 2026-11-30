@@ -726,7 +726,7 @@ Phase `03` (`03.01`–`03.04`) is verified complete. Await user review and appro
 | 06 | Embeddings, Qdrant, semantic search, and grounded RAG | Not started; steps `06.01`–`06.04` |
 | 07 | LangChain, deterministic business operations, and tool calling | Not started; steps `07.01`–`07.04` |
 | 08 | LangGraph, memory, and human-in-the-loop approvals (Backend) | Not started; steps `08.01`–`08.03` |
-| 09 | Redis, semantic caching, MCP, and asynchronous webhooks | Not started; steps `09.01`–`09.04` |
+| 09 | Redis, semantic caching, MCP, and asynchronous webhooks | **Verified complete** (`09.01`–`09.04`, migrations `0028`–`0030`; final regression 30 November 2026) |
 | 10 | LangSmith, evaluation, guardrails, and backend analytics | Not started; steps `10.01`–`10.04` |
 | 11 | React dashboard and staff interfaces (Frontend) | Not verified; separately appearing `dashboard/` scaffold must be inspected at `11.01`; steps `11.01`–`11.03` |
 | 12 | Chat widget and synthetic demo website (Frontend) | Not started; steps `12.01`–`12.03` |
@@ -1416,3 +1416,391 @@ Date: 29 November 2026 (Asia/Kolkata). Implementation: **verified locally**.
 - **Backend (`cd backend && npm run typecheck && npm run db:verify && npm test`)**: `typecheck` clean, `db:verify` (`27` applied migrations, `0` mismatches, isolated schema `ok`), and `npm test` exited with code `0`.
 - **Live Vite-proxied E2E (`verify_08_fe_live.py`, Vite `5199` → Node.js `3099` → FastAPI `8099` → PostgreSQL `5433` + `gemini-3.5-flash-lite`)**: Verified `/approvals`, `/operations`, `/conversations` SPA routes (`200 OK`), consented booking → approval (`confirmedCount == 1`) → confirmed booking cancellation (`confirmedCount == 0`) → handoff (`pending_human` + `handoffReason`) → accept (`human_active` + `assignedOperatorUserId`) → operator message → return-to-AI (`active`) (`LIVE_08_FE_E2E_OK`), with cleanup.
 - **Limitations**: Headless browser automation (`playwright`/`chromium`) is not installed in `dashboard/`, so interactive DOM clicks were verified via unit/contract tests and live Vite-proxied E2E requests; manual browser click-through steps are documented in the final report. No new dependencies installed; no Git commit or push performed. Next proposed step: **Phase `09` — Step `09.01`** (awaiting user approval).
+
+## Shared Redis rate limits and scoped exact caching (09.01) — verified approved scope
+
+Date: 30 November 2026 (Asia/Kolkata). Implementation: **verified locally**. Learning: **not assessed**.
+
+### Approved scope and dependencies
+
+Implemented OnusSync Phase `09`, Step `09.01`: Redis connection lifecycle, configuration validation, timeouts, bounded reconnection, health/readiness checks, graceful shutdown, reusable tenant-scoped cache operations (`getJson`, `setJson`, `deleteKey`, `invalidatePrefix` via `SCAN`+`UNLINK`), atomic Lua fixed-window rate limiting with `Retry-After` (`429`) and explicit outage policies (`503` fail-closed / configurable fail-open), exact caching for eligible grounded informational AI responses with `knowledgeEpoch` verification, and bounded singleflight duplicate-work protection. PostgreSQL remains authoritative for sessions, durable jobs, conversation leases, bookings, approvals, and LangGraph checkpoints. No semantic caching (`09.02`), MCP (`09.03`), webhook delivery (`09.04`), or SQL migration edits were performed.
+
+Installed and pinned dependencies:
+- Node.js (`backend/`): `redis@6.4.0` (`package.json` and `package-lock.json` updated).
+- Python (`ai-backend/`): `redis==8.2.0` (`requirements.txt` updated; `pip check` clean).
+
+### Implemented and modified files
+
+- `backend/`:
+  - `src/config/env.ts` & `.env.example`: Added validated `REDIS_ENABLED`, `REDIS_URL`, `REDIS_CONNECT_TIMEOUT_MS`, `REDIS_COMMAND_TIMEOUT_MS`, `REDIS_KEY_PREFIX`, `REDIS_EXACT_CACHE_*`, `REDIS_SINGLEFLIGHT_*`, and `REDIS_RATE_LIMIT_*` settings.
+  - `src/integrations/redis/redis.ts`: Managed singleton client (`buildManagedRedisClient`, bounded reconnect strategy, `disableOfflineQueue: true`, safe error handler, `withRedisTimeout`, `checkRedisReadiness`, idempotent `closeRedisClient`).
+  - `src/integrations/redis/cache.ts`: `ScopedRedisCache` with strict `{prefix}:node:v1:t:{businessId}:{namespace}:{version}:{key}` key validation, 64 KiB payload cap, TTL bounds, JSON/schema validation, `SCAN`+`UNLINK` prefix invalidation, and UUID-owned singleflight locks with Lua compare-and-delete release.
+  - `src/integrations/redis/rate-limiter.ts`: Atomic Lua fixed-window `createRateLimitMiddleware` setting `X-RateLimit-*` and `Retry-After`, wired to `POST /api/v1/auth/login` (`auth.routes.ts`) and `POST /api/v1/businesses/:businessId/conversations/:conversationId/turns` (`conversations.routes.ts`).
+  - `src/modules/conversations/exact-cache.ts` & `conversations.service.ts`: Scoped exact cache (`executeWithExactCache`) for single-turn, non-personalized, non-tool, grounded informational responses with SHA-256 identity, pre/post `knowledgeEpoch` verification, bounded singleflight wait, and PostgreSQL turn persistence on cache hits.
+  - `src/modules/health/health.routes.ts` & `src/server.ts`: Added `redis: 'ready' | 'disabled'` to `GET /api/v1/health/ready` and graceful Redis shutdown on `SIGINT`/`SIGTERM`.
+  - Tests: `backend/tests/redis.test.mjs`, `backend/tests/redis.integration.test.mjs`, and updated `env.test.mjs`, `postgres.test.mjs`, `postgres.integration.test.mjs`.
+- `ai-backend/`:
+  - `app/core/config.py` & `.env.example`: Added validated `AI_REDIS_ENABLED`, `AI_REDIS_URL`, `AI_REDIS_CONNECT_TIMEOUT_MS`, `AI_REDIS_SOCKET_TIMEOUT_MS`, and `AI_REDIS_KEY_PREFIX`.
+  - `app/integrations/redis_client.py`: `RedisClientManager` (`redis.asyncio.Redis` pool, timeouts, `ping`, `aclose`) and `RedisCacheStore` (`{prefix}:ai:v1:t:{business_id}:...` key validation, 64 KiB cap, TTL bounds, `scan_iter`+`unlink`, graceful degradation).
+  - `app/main.py` & `app/api/v1/health.py`: Wired `RedisClientManager` into `lifespan` and added `GET /api/v1/health/ready`.
+  - Tests: `ai-backend/tests/test_redis_cache.py` and updated `ai-backend/tests/test_config.py`.
+
+### Live benchmark & verification results
+
+- **Live benchmark (`gemini-3.5-flash-lite`, Qdrant RAG, PostgreSQL, Docker `redis:8`)**:
+  - Uncached informational turn: `3160 ms`, `cacheHit: false`, `grounded: true`, `404` total tokens.
+  - Identical second informational turn (fresh conversation): `128 ms`, `cacheHit: true`, `grounded: true`, `0` additional LLM calls (`AI_RESPOND_HTTP_CALLS: 1` total across both turns).
+- **Hardening & correctness addendum**:
+  - **Outage recovery without restart**: Updated `backend/src/integrations/redis/redis.ts` (`getRedisClient()`) to discard closed clients after bounded reconnect exhaustion and apply a `2000 ms` reconnect cooldown so Node.js recovers automatically when Redis returns; updated `ai-backend/app/integrations/redis_client.py` (`RedisClientManager.initialize()`) to retain the pooled async client on startup `PING` failure so FastAPI also recovers automatically.
+  - **Exact cache correctness**: Added `runtimeFingerprint` (hash of `generationMode`, `geminiModel`, `orchestrationMode`, `ragEnabled`, `embeddingModelVersion`, and `PROMPT_VERSION`) to `GET /api/v1/internal/health` and `getAiRuntimeFingerprint()` in `ai-client.ts` (returning `null` when unavailable so cache reads/writes bypass safely without a `'default'` fallback); added `verifyCachedCitations` using PostgreSQL `validateRetrievalCandidates()` before serving cached hits; bypassed exact cache when `consentGranted === true`; and set `usage` tokens and `latencyMs` to `0` on cache hits. Added unit and live integration tests for singleflight lock expiry/ownership, query normalization preservation, consent bypass, null runtime-fingerprint bypass, unauthorized-citation rejection, Redis outage recovery without restart, and multi-turn LangGraph continuation after an exact-cache hit.
+  - **Dashboard test restoration & Qdrant test cleanup timeout**: Saved the pre-existing `dashboard/tests/approvals-and-handoff.test.mts` diff to `/tmp/onussync_dashboard_test_diff_20261130.patch` and restored that file to `HEAD`; increased the test-only Qdrant collection cleanup `httpx2.AsyncClient` timeout from `2.0s` to `20.0s` in `test_cleanup_worker.py`, `test_retrieval.py`, and `test_vector_indexing.py` after `docker logs` showed local Qdrant `DELETE /collections/...` taking up to `10.1s`.
+- **Final verification**:
+  - **Node.js (`backend/`)**: `npm run typecheck`, `npm run build`, and `npm run db:verify` (`27` applied migrations across `27` files, `pending=0, isolatedSchema=ok`, zero migration file changes) clean; `node --test --test-concurrency=2 tests/*.test.mjs` (`TEST_DATABASE_URL` + `TEST_REDIS_URL` set): **166 passed, 0 failed, 0 skipped**.
+  - **Python (`ai-backend/`)**: `compileall -q app tests` and `pip check` clean; `AI_TEST_REDIS_URL=redis://127.0.0.1:6379/0 .venv/bin/python -m unittest discover -s tests -v`: **111 passed, 0 failed, 0 skipped**.
+  - **Dashboard (`dashboard/`)**: `npm run build` (`tsc -b && vite build`) and `npm run lint` (`eslint .`) clean; `npm test`: **58 passed, 0 failed, 0 skipped**.
+  - **Hygiene**: `git diff --check` clean (no trailing whitespace or conflict markers).
+- **Limitations**: Exact caching applies only to single-turn, non-personalized, non-tool grounded informational queries; semantic caching (`09.02`), MCP (`09.03`), and webhook delivery (`09.04`) remain deferred. No Git commit or push was performed. Next proposed step: **Phase `09` — Step `09.02`** (awaiting user approval).
+
+## Semantic cache evaluation: eligibility policy, guard signatures, and threshold selection (09.02a) — verified approved scope
+
+Date: 30 November 2026 (Asia/Kolkata). Implementation: **verified locally** (evaluation only; no runtime integration). Learning: **not assessed**.
+
+### Approved scope and dependencies
+
+Implemented OnusSync Phase `09`, Step `09.02a`, approved with these decisions: Python owns the semantic layer, Node.js keeps authorization/exact caching/persistence, semantic hits are never copied into the exact cache, semantic caching is disabled by default, and an evaluated threshold is mandatory when enabled. This step adds the eligibility policy, guard signatures, cache identity primitives, a synthetic labelled dataset, and a reproducible threshold evaluation using real Gemini embeddings and Qdrant. Nothing is wired into `/internal/respond`, Node.js, or Redis yet (`09.02b`). No new dependencies, SQL migrations, MCP, or webhooks.
+
+### Implemented and modified files
+
+- `ai-backend/app/modules/semantic_cache/policy.py` (new): explicit **policy boundary**. The domain-agnostic core (`core-v1`) handles multi-turn/consent, length, PII (email/handle, phone, booking reference, long digit runs), personalized phrasing, actions/tools, handoff/lead, and time-sensitive wording, plus generic guards for negation, numbers/times, months/weekdays, and polarity pairs. A versioned `DomainCachePolicy` adds the concept lexicon, extra bypass terms, and *validated languages*. Only `hospitality.hotel` / `hotel-v1` is registered (validated language: English). Unregistered domains are always ineligible (`domain_policy_unavailable`). Tamil and Tanglish have lexicons for shadow evaluation only and bypass with `unsupported_language`; all other languages bypass too. A parity test parses the Node.js `NON_CACHEABLE_QUERY_PATTERN` so the Python policy is never less strict.
+- `ai-backend/app/modules/semantic_cache/identity.py` (new): `SemanticCacheScope` → `scope_hash` (assistant ID/version/config hash, channel, knowledge scopes, location scope/IDs, runtime fingerprint, domain, policy version); deterministic entry ID and UUIDv5 point ID; versioned cache collection name (`onussync_semcache__{model_version}__d{dims}`); mandatory Qdrant filter (`business_id`, `scope_hash`, `knowledge_epoch`, `language`, `expires_at > now`) and payload indexes.
+- `ai-backend/app/integrations/qdrant_client.py`: `ensure_collection(..., payload_indexes=...)` (knowledge-collection default unchanged) and idempotent `delete_collection`.
+- `ai-backend/app/integrations/gemini_embeddings.py`: allowlisted `embed_questions(texts, task_type=RETRIEVAL_QUERY|SEMANTIC_SIMILARITY)` batch method and an `api_call_count` counter (mock adapter mirrored).
+- `ai-backend/evaluation/semantic_cache/` (new): `datasets/hotel_semantic_cache_v1.jsonl`, `dataset.py` (schema plus leakage validation), `metrics.py` (pre-registered selection and decision rule), `run_threshold_eval.py` (paced live run, temporary Qdrant collections deleted afterwards, `--render-only`), and `results/threshold_eval_v1.{json,md}`. Raw vectors are cached only in the gitignored `evaluation/semantic_cache/.cache/`.
+- Tests (new): `tests/test_semantic_cache_policy.py`, `tests/test_semantic_cache_identity.py`, `tests/test_semantic_cache_evaluation.py`.
+
+### Evaluation design
+
+- **Dataset:** 329 records. 51 seed questions (43 English, 4 Tamil, 4 Tanglish) and 278 lookups across 50 question families in 11 clusters, for 3 fictional tenants.
+  - **Categories:** 102 paraphrase, 8 equivalent, 80 hard negatives (check-in vs check-out, allowed vs not/prohibited, before vs after, minimum vs maximum, higher vs lower, room types, guest counts, prices/percentages, months, cities, airport vs railway, laundry vs dry cleaning, and more), 7 unrelated, 11 cross-tenant, 4 stale-epoch, 4 scope-mismatch, and 62 must-bypass (personalized, tool/action, handoff/lead, time-sensitive, date-specific, PII, unsupported language including Hindi/Hinglish/French/Spanish).
+  - 113 lookups expect reuse. 25 Tamil/Tanglish lookups carry shadow labels.
+- **Leakage control:** splits are assigned per cluster of confusable families (tuning: 34 seeds / 186 lookups; held-out: 17 seeds / 92 lookups). Validation rejects any cluster or family that spans splits.
+- **Method:** real `gemini-embedding-001` (768 dimensions) for both `RETRIEVAL_QUERY` and `SEMANTIC_SIMILARITY`. One temporary Qdrant collection per task type and split, with production identity payloads. Every lookup is searched through the production filter against all seeds in its split, so serving the wrong seed counts as a false positive. Thresholds are swept from 0.70 to 0.99, with and without guards.
+- **Pre-registered rule:** the lowest tuning threshold with zero false positives at and above it, plus a 0.01 margin. The held-out split must have zero false positives, recall must be ≥ 0.25 on both splits, and there must be zero isolation violations and zero ineligible leaks.
+
+### Results
+
+- **Gemini embedding API usage:** 28 counted calls (13 `RETRIEVAL_QUERY` including 4 rate-limited attempts, 9 `SEMANTIC_SIMILARITY`, and 6 single-vs-batch checks with min cosine 1.0 for both task types). 540 text embeddings (270 unique texts × 2). An earlier attempt hit the free-tier limit (`embed_content` 100 texts/minute, counted per batched text) before saving any vectors; those roughly 7 requests are not in the counter. The runner now paces to 90 texts/minute.
+- **Eligibility:** 278/278 correct, 0 ineligible leaks, 0 over-blocked, 0 seeds rejected, 0 language-detection errors. The labels and policy were written together, so this is a consistency check, not independent evidence.
+- **`RETRIEVAL_QUERY`, guarded, recommended threshold 0.88** (lowest zero-FP threshold on tuning: 0.87):
+  - Tuning: TP 33, FP 0, FN 46, TN 107, precision 1.0, recall 0.418, hit rate 0.232.
+  - Held-out: TP 18, FP 0, FN 16, TN 58, precision 1.0, recall 0.529, hit rate 0.243.
+- **`SEMANTIC_SIMILARITY`, guarded, threshold 0.94:**
+  - Tuning: TP 59, FP 0, FN 20, precision 1.0, recall 0.747.
+  - Held-out: TP 27, FP 0, FN 7, precision 1.0, recall 0.794.
+  - It requires a second embedding call on every cache miss, because RAG retrieval needs a `RETRIEVAL_QUERY` vector.
+- **Similarity alone is unsafe:**
+  - `RETRIEVAL_QUERY` without guards reaches zero false positives only at 0.99 (recall 0.013 / 0.029). At 0.88 it produces 9 tuning and 4 held-out false positives.
+  - `SEMANTIC_SIMILARITY` without guards never reaches zero false positives on the grid.
+  - The highest-scoring wrong candidates, all blocked by the guard, were:
+
+    | Lookup | Wrong seed | `RETRIEVAL_QUERY` score | `SEMANTIC_SIMILARITY` score |
+    | --- | --- | --- | --- |
+    | "after check-in" | "before check-in" | 0.989 | 0.996 |
+    | "lower in December" | "higher in December" | 0.975 | |
+    | "minimum occupancy" | "maximum occupancy" | 0.957 | 0.982 |
+    | "Is smoking not allowed in rooms?" | "Is smoking allowed in rooms?" | | 0.978 |
+    | "Are pets prohibited?" | "Are pets allowed?" | | 0.976 |
+- **Isolation:** 0 cross-tenant, stale-epoch, or scope violations in either task type. Qdrant filters returned no foreign candidates across 482 searches. All 4 temporary collections were deleted.
+- **False negatives (`RETRIEVAL_QUERY` at 0.88):** 62 in total. 11 are caused by the guard being conservative (for example "standard check-in time" picks up the `room_standard` concept, "for one night" adds the number 1, and "hasn't been made" reads as negation). The other 51 are similarity scores below the threshold. These fall back to normal RAG, so correctness is preserved.
+- **Tamil/Tanglish shadow (guarded, at the English threshold):** `RETRIEVAL_QUERY` TP 6 / FP 0 / FN 4 out of 25 lookups (10 expect reuse). Tamil and Tanglish negations ("அனுமதிக்கப்படாதா", "சேர்க்கப்படவில்லையா", "illaya") were blocked by the guard. They remain bypassed in `hotel-v1` until validated on a larger set.
+- **Decision (pre-registered rule):** `integration_justified` with `RETRIEVAL_QUERY` at threshold **0.88** (no extra embedding call). `SEMANTIC_SIMILARITY` also qualifies, with higher recall but a second embedding call per miss.
+
+### Verification results
+
+- **Python (`ai-backend/`):**
+  - `AI_TEST_REDIS_URL=redis://127.0.0.1:6379/0 .venv/bin/python -m unittest discover -s tests`: **147 passed, 0 failed** (111 existing + 36 new).
+  - `compileall -q app tests evaluation` clean; `python -m pip check` clean.
+- **Node.js (`backend/`):** `npm run typecheck` clean. `npm run db:verify` reports 27 applied migrations across 27 files, `pending=0`, `isolatedSchema=ok` (no migration changes). The Node.js and dashboard test suites were not re-run because this step changed no Node.js or dashboard source.
+- **Hygiene:** `git diff --check` clean. The vector cache and `__pycache__` are gitignored. The results contain no vectors or credentials. The Phase 09.01 uncommitted changes were preserved.
+
+### Limitations
+
+- **Optimistic bias:** the guard lexicon and the dataset were written together, including terms for held-out hard negatives. The held-out split is blind for the threshold but not for the lexicon.
+- **Domain:** the dataset is synthetic and single-domain, with no typos or real-traffic phrasing. Thresholds must be re-evaluated per domain and on real traffic before enabling.
+- **Guard coverage:** discriminating words outside the lexicon rely on similarity alone.
+- **Batching:** the evaluation embeds in batches, while production embeds one query per call. A 3-text sample showed identical vectors.
+- **Answer correctness:** this is judged by question-equivalence labels; comparing generated answers live is deferred to the `09.02b` benchmark.
+- **Rate limits:** the production adapter's retry backoff (0.25 s base) cannot absorb a free-tier 429 with a ~50 s `retryDelay`. `09.02b` must treat embedding 429s as a cache miss / normal RAG failure path and must not add extra embedding calls.
+- No Git commit or push was performed. Next proposed step: **Phase `09` — Step `09.02b` runtime integration** (awaiting user approval).
+
+## Semantic cache runtime integration: off/shadow/active modes, guarded hits, and live benchmark (09.02b) — verified approved scope
+
+Date: 30 November 2026 (Asia/Kolkata). Implementation: **verified locally** (targeted tests plus live benchmark; full regression reserved for Phase 09 completion). Learning: **not assessed**.
+
+### Implemented
+
+- **Python owns the semantic layer** (`ai-backend/app/modules/semantic_cache/service.py`). Modes are `off` (default; the service is not even constructed), `shadow` (lookups and writes run and outcomes are logged, but nothing is served and no LLM calls are added), and `active`.
+  - **Eligibility:** only businesses listed in `AI_SEMANTIC_CACHE_BUSINESS_IDS` use the `hospitality.hotel` policy, and only English questions that pass the policy.
+  - **Lookup:** one `RETRIEVAL_QUERY` embedding, then a Qdrant search at threshold `0.88` inside the mandatory tenant/scope/epoch/language/expiry filter, then a Redis value check, then an exact guard-signature match, then citation re-authorization through Node.js `/internal/retrieval/validate`.
+  - **Miss path:** the same vector is reused for RAG retrieval (`precomputed_query_vector` context in `retrieval/service.py`). The cache is then populated only from fresh, grounded, cited answers with no tool proposals and no pending interrupt.
+  - **Population safeguards:** a Redis SET NX write lock with Lua compare-and-delete release; a post-generation epoch re-check (`/internal/retrieval/cache-epoch`); Redis is written first, then the Qdrant point.
+  - **Cleanup:** orphan points (Redis value expired or missing) are deleted lazily. Expired points are swept at most every 300 s per tenant.
+  - **Failure handling:** every failure (Redis, Qdrant, embedding, Node.js, or lookup timeout) is a miss that falls back to normal RAG.
+- **Contract:** an optional, strictly validated `cacheContext {knowledgeEpoch, semanticCacheAllowed}` on requests and `cache {layer: "semantic", similarity}` on responses (Node.js and FastAPI). `AiCacheContext` and `AiCacheInfo` were added. The runtime fingerprint moved to `app/core/runtime_fingerprint.py`.
+- **Node.js** (`exact-cache.ts`, `conversations.service.ts`):
+  - Exact cache stays the first layer.
+  - `cacheContext` is sent only for exact-cache-eligible turns (single-turn, non-personalized, no consent or tool, verified runtime). Otherwise `null` is sent, so the semantic cache is bypassed.
+  - Semantic hits are never written to the exact cache (`isExactCacheEligibleResponse` rejects `cache`).
+  - Node.js re-authorizes semantic-hit citations and retries without the semantic cache if they fail.
+  - Message metadata records `cacheLayer` (`exact` | `semantic` | null) and `semanticSimilarity`.
+- **Configuration** (`AI_SEMANTIC_CACHE_*` in `ai-backend/.env.example`): mode, threshold (required when not `off`), business allowlist (UUIDs, required), TTL `600` s, max candidates `3`, lookup timeout `1500` ms, and collection prefix. Startup rejects non-`off` modes without Redis, RAG, and gemini generation.
+- **Policy `hotel-v1.1`:** adds a `visitor` audience concept after an independent live check (below). This only makes matching stricter, and the version is part of the cache identity, so `hotel-v1` entries become unreachable. 09.02a dataset results are unaffected (no lookup text mentions visitors).
+- **Bug fixed (pre-existing since the 09.01 hardening):** the exact cache's `verifyCachedCitations` sent `documentVersionId: ''`, which `validateRetrievalCandidates` always rejected, so exact-cache hits were never served after the hardening. Candidate validation now accepts `documentVersionId: null` (no version claim; the SQL join still requires the chunk's document to be active, ready, and indexed). Explicit version claims from Qdrant payloads are still strictly matched.
+- **Live tooling:** `ai-backend/evaluation/semantic_cache/benchmark_live.py` drives the real Node.js API (phases `off`, `active`, `shadow`, `stale`, `followup`, `bump`) with per-turn Gemini embedding and LLM call counts.
+
+### Test results (targeted)
+
+- **Python:** 119 passed across the semantic cache (runtime, policy, identity, evaluation), AI contract, application, config, retrieval, RAG, LangChain, LangGraph workflow, tool calling, and Redis suites. `compileall` clean.
+  - New `tests/test_semantic_cache_runtime.py` covers: config validation; 8 bypass classes (no embedding or lookup); a paraphrase hit served without the pipeline; high-similarity hard negatives blocked by the guard; tenant/epoch/channel/assistant-version isolation; unauthorized citations; orphan deletion and repopulation; epoch change during generation; the writer lock; non-cacheable responses; Qdrant, Redis, and embedding outages; shadow mode (no serve, one pipeline run, hit logged); query-vector reuse; and 14 independent hard-negative pairs plus 2 pinned known gaps.
+- **Node.js:** `typecheck` and `build` clean; 39 passed (`semantic-cache`, `ai`, `redis`, `retrieval.unit`, `env`). The new `tests/semantic-cache.test.mjs` covers contract strictness, cache-context gating, no exact-cache copy of semantic hits, and null version claims.
+- `git diff --check` clean. No migrations changed; no dependencies added.
+
+### Live benchmark (Node.js → FastAPI → PostgreSQL/Qdrant/Redis, `gemini-3.5-flash-lite`, `gemini-embedding-001`)
+
+The benchmark used an isolated synthetic tenant (*Semantic Cache Bench Hotel (synthetic)*) with one indexed `hotel.txt` (2 chunks), a fresh conversation per turn, and Node.js `AI_SERVICE_TIMEOUT_MS=30000`.
+
+| Scenario | Turns | Median e2e | Embedding calls / turn | LLM calls / turn | Tokens / turn |
+| --- | --- | --- | --- | --- | --- |
+| Normal RAG (semantic off) | 4 | 1,661 ms | 1 | 1 | ~731 |
+| Exact hit | 8 | 47–80 ms | 0 | 0 | 0 |
+| Semantic miss (active) | 4 | 1,806 ms | 1 (reused for retrieval) | 1 | ~748 |
+| Semantic hit (active) | 3 | 680–930 ms | 1 | 0 | 0 |
+| Shadow (paraphrases) | 4 | 1,562–2,199 ms | 1 | 1 | normal |
+
+- **Semantic hits served:**
+
+  | Pipeline | Similarity | Lookup paraphrase | Cached seed |
+  | --- | --- | --- | --- |
+  | Direct | 0.9722 | "What is the nightly rate for a Deluxe room?" | "How much is a Deluxe room per night?" |
+  | Direct | 0.8988 | "At what time does check-in start?" | "What time is check-in?" |
+  | LangGraph | 0.9962 | "What's the nightly rate for a Deluxe room?" | "What is the nightly rate for a Deluxe room?" |
+
+  The answers were identical to the seed answers, and the citations were re-authorized.
+- **Lookup overhead:** 80–367 ms on misses and about 445 ms on hits (includes Node.js citation validation).
+- **Hard negatives:** 4/4 were not served ("What time is check-out?", "Is lunch included?", "How much is a Standard room per night?", "Is breakfast not included?"). All of them were fresh, correct answers.
+- **Paraphrase recall:** 1 of 4 paraphrases in the active set hit; the others scored below 0.88. This matches the evaluated recall of 0.42–0.53.
+- **Staleness:** a paraphrase hit at 0.8988 before a document visibility change (epoch bump) and was a miss, regenerated, afterwards.
+- **Shadow mode:** 1 would-hit logged (0.8857), 0 served, exactly 1 LLM call and 1 embedding call per turn.
+- **LangGraph follow-up** (`AI_ORCHESTRATION_MODE=langgraph`): turn 1 was a semantic hit (0 LLM calls, 680 ms); turns 2–3 bypassed as multi-turn and ran the graph normally with grounded answers.
+- **Independent guard gaps (live `RETRIEVAL_QUERY` scores):** cat vs dog 0.8145 and lobby vs rooms 0.8410 are below 0.88, so they are protected by the threshold. **Guests vs visitors scored 0.8900 (≥ 0.88), a would-be false positive**, now fixed by `hotel-v1.1`.
+
+### Issues and limitations
+
+- The live paraphrase recall is modest (about 25–50%). In practice, the cache mainly saves LLM calls for close paraphrases. Each hit still costs one embedding call plus about 0.4 s of lookup and validation.
+- Guard coverage depends on the lexicon. The guests/visitors gap was found only by an independent check. Run `shadow` mode on real traffic before `active`.
+- Semantic caching requires the Node.js exact-cache path to be enabled (`REDIS_ENABLED`, exact cache on, verified runtime fingerprint) because that path supplies `cacheContext`.
+- The runtime fingerprint includes the orchestration mode, so cache entries are partitioned per mode (by design).
+- Node.js default `AI_SERVICE_TIMEOUT_MS=5000` was exceeded by Gemini during the run (one transient 503, and medians near 10 s at one point). The benchmark used 30 s; the default was left unchanged.
+- Gemini free-tier embedding rate limits (100 texts/minute) count every semantic lookup embedding. Any 429 falls back to normal RAG.
+- Synthetic benchmark data remains in the local database: tenant `33138b01-6066-439e-a045-43777ca706b5`, staff user `semcache-bench@example.com`, assistant, document, and conversations. Semantic cache points expire by TTL and sweep.
+- Full Node.js, Python, and dashboard regression was not run (reserved for Phase 09 completion). No Git commit or push was performed. Next proposed step: **Phase `09` — Step `09.03`** (awaiting user approval).
+
+### Step 09.02 acceptance verification addendum (30 November 2026)
+
+- **Exact-cache citation fix stays strict:** extended `backend/tests/retrieval.integration.test.mjs` (isolated PostgreSQL schema) with `documentVersionId: null` cases. Without a version claim, these are still excluded:
+  - deleted, failed, and processing documents;
+  - cross-tenant chunks;
+  - chunks outside the allowed visibility or location;
+  - a chunk paired with the wrong document;
+  - the chunk of an explicitly superseded version (new version activated).
+
+  The active-version chunk is accepted, and explicit mismatched version claims are still rejected. Result: **1/1 passed**.
+- **Embedding rate-limit fallback:** if the semantic-cache query embedding fails (for example HTTP 429), RAG retrieval previously sent a second embedding request. The failure is now carried in the per-turn `precomputed_query_vector` context, so retrieval reports the same error (HTTP 502, leading to safe abstention) without calling Gemini again. Covered by `EmbeddingFailureTests` (exactly one embedding request per turn; no Qdrant search). Targeted Python: 25 passed. The adapter's existing internal retry (up to 3 quick retries within one logical embedding) is unchanged.
+- Semantic caching remains `off` by default.
+
+## Phase 09 — Step 09.03: Allowlisted MCP server and client adapter (30 November 2026)
+
+Implemented one allowlisted MCP server in Node.js and an MCP client adapter in FastAPI around the existing read-only availability operation (`FR-11`). Only `lookup_availability` is exposed. The direct REST tool transport remains the default. No SQL migrations, no new business operations, and no Step `09.04` work.
+
+### Compatibility checks (before install)
+
+- **Python `mcp==2.3.0`:** `pip install --dry-run` resolved with no upgrades or downgrades of existing pins. It adds `mcp-types`, `jsonschema`, `jsonschema-specifications`, `referencing`, `rpds-py`, `attrs`, `PyJWT`, `python-multipart`, and `sse-starlette`, all pinned in `requirements.txt`. It uses `httpx2`, which the project already pins. `pip check` is clean.
+- **Node `@modelcontextprotocol/sdk@1.32.2`** (published 2026-10-23): requires `express ^5.2.1` (installed 5.3.0) and a `zod ^3.25 || ^4` peer, so `zod@4.6.7` was added and pinned exactly.
+- **Protocol:** the Python `ClientSession.initialize()` handshake offers `2025-11-25`, which is the Node SDK's latest supported version. Confirmed live.
+
+### Implemented
+
+- **Node.js** (`backend/src/modules/mcp/`):
+  - `mcp.routes.ts`: stateless Streamable HTTP endpoint `POST /api/v1/internal/mcp` (JSON responses; GET/DELETE → `405`). It is mounted only when `MCP_SERVER_ENABLED=true` (default `false`) and requires the `mcp:tools` worker scope.
+  - `mcp.delegation.ts`: strict validation of the token's `delegation` claim (exact key set, UUIDs, bounded tool list). Any deviation returns `403`.
+  - `mcp.server.ts`: builds a fresh `McpServer` per request and registers only *server allowlist ∩ delegated `allowedTools`*. The input schema is strict (`resourceId`, `serviceType`, `from`, `to`, `limit`) with no tenant fields. It declares an `outputSchema` and the annotations `readOnlyHint`, `idempotentHint`, and `openWorldHint=false`. It reuses `validateInternalAvailabilityQuery` and `queryInternalAvailability` unchanged, so behavior matches the direct path.
+  - `mcp.repository.ts`: PostgreSQL re-authorization on every call. The assistant version must belong to the delegated business and assistant, and its stored `allowed_tools` must include the tool.
+  - `ai-auth.ts`: `verifyInternalWorkerToken` now also returns the raw, unvalidated `delegation` claim for the MCP layer to validate.
+- **FastAPI:**
+  - `AI_TOOL_TRANSPORT=direct|mcp` (default `direct`). The MCP URL is derived from the already-validated `AI_BACKEND_SERVICE_URL`, so no new URL surface is added.
+  - `sign_worker_service_token(..., delegation=...)`.
+  - `app/modules/respond/mcp_client.py` is selected inside `execute_lookup_availability`, so the LangChain tool runner and the LangGraph graph both use it with no other changes.
+  - Delegation is built from the request scope that `verify_delegation_binding` already bound to Node's signed delegation.
+  - Call sequence: `initialize → tools/list` (confirms the tool is exposed and caches `outputSchema`) `→ tools/call`, all under the tool deadline.
+  - Output checks: SDK `outputSchema` validation, then a strict Pydantic model, then checks that `businessId` and every slot match the tenant, that slots match the scoped location, that the result respects the limit, and that `endsAt > startsAt`. Unknown server error text is replaced with a generic message.
+  - Failures: transport, protocol, or HTTP failures return `{"ok": false, "error": "Availability service is unavailable."}`, and timeouts return the same message as the direct path. There is no silent fallback to direct. Logs show the root cause type (ExceptionGroups are unwrapped).
+- **Configuration:** `MCP_SERVER_ENABLED` (backend `.env.example`) and `AI_TOOL_TRANSPORT` (ai-backend `.env.example`).
+
+### Test results (targeted)
+
+- **Node.js:** `typecheck` and `build` clean. **43 passed** (`mcp`, `env`, `ai*`, `semantic-cache`, `redis`). The new `tests/mcp.test.mjs` covers:
+  - strict delegation validation;
+  - only `lookup_availability` exposed, and only when delegated (permission parity);
+  - tenant fields in arguments rejected; tenant taken only from delegation;
+  - database denial, not-found, and repository failures mapped to safe tool errors;
+  - over real HTTP: `401` without a token, `403` for an `appointments:read` scope, `403` without or with an invalid delegation, `401` for the wrong subject, `405` for GET, and a successful SDK client round trip.
+- **Python:** **72 passed** (`test_mcp_tools`, tool calling, LangGraph workflow and interrupt/resume, internal auth, config, application, contract). The new `tests/test_mcp_tools.py` uses a fake Streamable HTTP server and covers:
+  - default `direct` transport never touching MCP;
+  - delegated `mcp:tools` token claims and tenant-free arguments;
+  - unallowed tool → no MCP call; tool not exposed by server → no `tools/call`;
+  - forwarded known denials and sanitized unknown error text (prompt injection);
+  - 15 malformed or cross-tenant outputs plus an SDK `outputSchema` violation;
+  - connection refused, `401`/`403`/`404`/`500`, garbage body, failure after initialize, and a bounded timeout.
+- `compileall` and `git diff --check` clean.
+
+### Live verification (Node.js MCP server ↔ Python MCP client ↔ PostgreSQL; Gemini `gemini-3.5-flash-lite`)
+
+Two isolated synthetic tenants (*MCP Bench Clinic A/B (synthetic)*), each with one resource, 3 future slots, and a published assistant allowing `lookup_availability`.
+
+- **Cross-SDK probes: 22/22 passed.**
+  - **Parity:** MCP results are byte-identical to the direct REST results for default, `limit`, case-insensitive `serviceType`, and `resourceId` arguments. Warm latency was ~70–80 ms over MCP vs ~45–50 ms direct (4 HTTP round trips per stateless call); the first call took ~230 ms.
+  - **Strict tenant authorization:**
+    - tenant B's assistant version inside a tenant A delegation → denied by the PostgreSQL re-check;
+    - signed claims allowing the tool while the DB version does not → denied;
+    - tenant B's location or resource → not found;
+    - tenant B sees only its own slots.
+  - **Protocol:** `2025-11-25` negotiated. `tools/list` returns only `lookup_availability`. A `businessId` argument is rejected (`Unrecognized key`). `request_appointment_booking` is not found. With an empty delegation, no tools are exposed. `appointments:read` token → `403`, token without delegation → `403`, tampered token → `401`, GET → `405`.
+- **End to end through the Node.js API** (`AI_TOOL_TRANSPORT=mcp`):
+
+  | Runner | MCP call | Turn total | Result |
+  | --- | --- | --- | --- |
+  | LangChain | 142 ms | 3.4 s | grounded answer listing the 3 real slots |
+  | LangGraph | 153 ms | 3.1 s | `tool=lookup_availability:ok`, `grounded=True` |
+
+- **Default preserved:** with `AI_TOOL_TRANSPORT` unset, the LangGraph turn used the direct path (0 MCP log lines, `tool=lookup_availability:ok`).
+- **Outages:**
+  - MCP server disabled (`404`) → safe "unavailable". In the end-to-end turn the graph recorded `tool=lookup_availability:err` and the assistant said it could not retrieve slots (`grounded=False`, no fabricated slots).
+  - Node.js down → `ConnectError` → safe "unavailable".
+
+### Issues and limitations
+
+- Each MCP tool call is stateless and costs 4 HTTP requests (`initialize`, `notifications/initialized`, `tools/list`, `tools/call`), about 25–30 ms more than direct per call on localhost. Session reuse was deliberately not added. The direct path remains the default.
+- With zero delegated tools the Node SDK omits the `tools` capability, so `tools/list` returns `-32601` instead of an empty list. This still fails closed.
+- HS256 is symmetric, so the AI worker could mint any delegation. The PostgreSQL re-check limits this to assistant versions that already allow the tool for that tenant, and location and resource ownership are still enforced by the existing repository.
+- Synthetic data remains in the local database: businesses `7322a6d2-e07b-42d1-a140-b1b2ab4f4578` (A) and `83c1242f-7590-46f5-b2f9-51397d91502a` (B), staff `mcp-bench-a@example.com` / `mcp-bench-b@example.com`, resources, slots, assistants, one draft version without tools, and conversations.
+- Full Node.js, Python, and dashboard regression was not run (reserved for Phase 09 completion). No Git commit or push was performed. Next proposed step: **Phase `09` — Step `09.04`** (awaiting user approval).
+
+## Phase 09 — Step 09.04: Versioned REST integration contract and durable outbound webhooks (30 November 2026)
+
+Implemented tenant-scoped outbound webhooks for `lead.created` and `booking.confirmed`. The design uses a transactional outbox, a leased at-least-once delivery worker (disabled by default), Standard-Webhooks-style HMAC signatures, SSRF-safe transport, retries with backoff, manual redelivery, and secret rotation. No new dependencies. No Phase `10` work.
+
+### Migrations (new forward migrations only; `0001`–`0027` untouched)
+
+- `0028_create_webhook_endpoints_and_secrets.sql`: `webhook_endpoints` (event allowlist, `v1` contract, `active`/`disabled`). `webhook_endpoint_secrets` stores AES-256-GCM ciphertext, IV, tag, and key version, with an `active`/`retiring`/`revoked` state machine and one active secret per endpoint.
+- `0029_create_webhook_outbox_and_deliveries.sql`: `webhook_events` (one row per business fact via `(business_id, event_type, aggregate_id)`) and `webhook_deliveries` (one per event × endpoint, with lease fields, attempt budget, and CHECKed terminal and lease states).
+- `0030_create_webhook_delivery_attempts.sql`: per-attempt history (trigger, outcome, HTTP status, error code, duration, signature timestamp).
+- `npm run db:verify` before applying: 27 applied, 3 pending, no checksum drift, isolated chain OK. After `db:migrate`: **30/30 applied, pending=0, isolatedSchema=ok**.
+
+### Implemented (`backend/src/modules/webhooks/`)
+
+- **Outbox** (`webhooks.outbox.ts`): `enqueueWebhookEvent` runs on the producer's transaction client. It is called from `createLead` (`leads.repository.ts`) and from the booking-approval transaction (`approvals.repository.ts`), so events commit or roll back with the business change. Idempotent lead replays and retried transactions create no duplicate events. Events are stored only when an active endpoint subscribes.
+- **Contract** (`webhooks.contract.ts`, `GET …/webhooks/contract`): `v1` envelope `{id, type, contractVersion, businessId, occurredAt, data}`. Headers are `webhook-id` (the delivery ID, stable across retries and redelivery), `webhook-timestamp` (fresh per attempt), and `webhook-signature` (`v1,<base64 HMAC-SHA256(id.timestamp.body)>`). Payloads are thin, carrying identifiers and state only with **no contact PII**.
+- **Secrets** (`webhooks.crypto.ts`): `whsec_` secrets encrypted with `WEBHOOK_SECRET_ENCRYPTION_KEY`. AAD binds ciphertext to tenant, endpoint, and secret ID. Plaintext is returned once (on create or rotate) with `Cache-Control: no-store`. Rotation with a grace period signs with both secrets; `graceSeconds: 0` revokes immediately. Undecryptable rows are never used to sign.
+- **SSRF** (`webhooks.transport.ts`): HTTPS only; no credentials or fragments. Private, loopback, link-local, metadata, CGNAT, multicast, reserved, NAT64, and 6to4 ranges are blocked at registration and again on every attempt. DNS is resolved once, every address is checked, and the socket connects to the pinned IP (anti-rebinding; TLS still verifies the hostname). Redirects are not followed. One hard deadline per attempt. Response reads are capped at 4 KiB. `WEBHOOK_ALLOW_LOOPBACK_TARGETS` (dev/test only; rejected in production) allows only `127.0.0.0/8`/`::1` plus `http://` to loopback.
+- **Worker** (`webhooks.worker.ts`, `webhooks.repository.ts`):
+  - Leasing and fencing: `FOR UPDATE SKIP LOCKED` claims; lease-token fencing on completion; expired-lease recovery records `lease_expired` attempts.
+  - Retries: `2xx` = success. `408/425/429/5xx`, timeouts, connection errors, and DNS failures are retryable, with exponential backoff (±20% jitter, capped, honoring `Retry-After`). Other `4xx`, redirects, and blocked destinations fail permanently.
+  - Lifecycle: per-delivery error isolation. Started from `server.ts` only when `WEBHOOK_WORKER_ENABLED=true`, and drained on SIGTERM before the PostgreSQL pool closes.
+- **REST API** (`/api/v1/businesses/:businessId/webhooks`, session + CSRF):
+  - Owner-only: endpoint create, list, get, and patch, `rotate-secret`, and `deliveries/:id/redeliver` (same delivery ID, fresh retry budget, capped at 20).
+  - Owner and operator: `contract`, delivery list (status/endpoint filters, pagination), and delivery detail with attempts.
+  - Disabling an endpoint cancels its queued deliveries.
+
+### Defect found and fixed during verification
+
+Node's `net.BlockList` matches IPv4 addresses against the IPv4-mapped rule `::ffff:0:0/96`, so that entry blocked **every** IPv4 destination. It was removed. Mapped addresses are still caught by the IPv4 rules (for example, `::ffff:10.0.0.1` matches `10/8`). A unit test now asserts that public IPv4 addresses are allowed.
+
+### Test results
+
+- `typecheck` and `build` clean.
+- **Full backend suite** (`TEST_DATABASE_URL` set): **186 tests, 183 passed, 0 failed, 3 skipped**. The skips are existing opt-in Redis and LangGraph live tests.
+- New `tests/webhooks.unit.test.mjs` (9 tests):
+  - signature binding, tamper, stale, and rotation;
+  - AES-GCM AAD binding and tamper;
+  - SSRF address and URL policy;
+  - DNS pinning;
+  - status classification and backoff;
+  - envelope shape and input validation.
+- New `tests/webhooks.integration.test.mjs` (isolated schema + in-process mock receiver that verifies signatures and deduplicates on `webhook-id`):
+  - RBAC, SSRF registration, encrypted-at-rest secret, and tenant isolation;
+  - outbox rollback and idempotent replay;
+  - `500` → backoff → success with a stable ID and fresh timestamp;
+  - redelivery detected as a duplicate;
+  - `400` permanent failure, retry exhaustion, redirect not followed, and timeout retry;
+  - `SKIP LOCKED` claim race, lease recovery, and stale-lease fencing;
+  - rotation (dual and immediate), `booking.confirmed` from approval, and disable/cancel;
+  - tampered ciphertext → `no_signing_secret`;
+  - background loop start/stop.
+- Updated `env.test.mjs` (webhook defaults and guards) and the hard-coded migration counts and index inventory in `migrations.integration.test.mjs` and `ingestion-jobs.integration.test.mjs` (27 → 30).
+
+### Live verification
+
+The built `dist/server.js` ran as a separate process with the worker enabled, against a throwaway schema (dropped afterwards), with a separate mock receiver:
+
+- endpoint created (`201`, `whsec_`) and metadata URL rejected (`400 WEBHOOK_DESTINATION_BLOCKED`);
+- lead created → first delivery got `503` → automatic retry → `204`;
+- both requests had the same `webhook-id`, valid signatures, and no PII; the attempts API showed `[1, retryable_failure, 503], [2, succeeded, 204]`;
+- SIGTERM: worker drained, pool closed, exit code `0`.
+
+### Limitations
+
+- At-least-once delivery: receivers must deduplicate on `webhook-id`. Ordering across events is not guaranteed.
+- Only one encryption key version is active. Re-encrypting secrets after key rotation is not implemented; rows with other key versions are skipped, which makes their deliveries fail with `no_signing_secret`.
+- No event/attempt retention or pruning job, no dashboard UI, and no per-tenant delivery rate limiting yet.
+- Python, dashboard, and full Phase `09` cross-service regression were not run in this step. No Git commit or push was performed. Next proposed step: Phase `09` completion review or Phase `10` (awaiting user approval).
+
+## Phase 09 — Final regression (30 November 2026)
+
+Regression and review only; no features added, no dependencies added, no commit or push. Local services: PostgreSQL (`5433`), Redis (`6379`), and Qdrant (`6333`) Docker containers.
+
+### Results
+
+| Check | Result |
+| --- | --- |
+| Node.js backend `npm test` (`TEST_DATABASE_URL` + `TEST_REDIS_URL`) | **186/186 passed, 0 skipped** (the live Redis/LangGraph tests now run) |
+| Node.js `typecheck` / `build` | Clean |
+| `npm run db:verify` | 30 applied / 30 files, `pending=0`, no checksum drift, `isolatedSchema=ok` |
+| Python `unittest discover` (`AI_TEST_REDIS_URL` + live Qdrant) | **176/176 OK, 0 skipped** |
+| Python `pip check` / `compileall` | No broken requirements / clean |
+| Dashboard `npm test` / `tsc -b` / `lint` / `build` | 58/58 passed / clean / clean / built (non-blocking >500 kB chunk-size warning) |
+| `git diff --check` | Clean |
+
+- **Environment dependency (not a Phase 09 regression):** without Qdrant running, Python `test_ingestion_worker.test_leases_validates_and_completes_job` errors and 3 live Qdrant tests skip. The Phase 05 test is not hermetic, because the worker path has indexed into Qdrant since Phase 06. With Qdrant up, all tests pass.
+- No Python static type checker (mypy or pyright) is installed, so Python type checking was limited to `compileall`.
+
+### Diff review (Phase 09: 47 modified tracked files, 49 untracked)
+
+- **Migrations:** applied migrations `0001`–`0027` are unmodified. `0028`–`0030` are new forward migrations with tenant-composite foreign keys, CHECKed state machines, and uniqueness for one event per fact and one delivery per event × endpoint.
+- **Tenant isolation:**
+  - Redis keys are namespaced `prefix:node:v1:t:<businessId>:…`, and exact-cache hits are re-checked against business, location, assistant version, and knowledge epoch.
+  - Semantic-cache Qdrant filters include business and epoch, and the Redis value is re-checked.
+  - MCP re-authorizes `allowed_tools` in PostgreSQL per call.
+  - Retrieval with a `null` `documentVersionId` (cached citations) still enforces `business_id` and `active_version_id` in SQL.
+  - Every webhook query is scoped by `business_id`, and cross-tenant endpoint and delivery IDs return `404`.
+- **Secrets:** no credentials in tracked or untracked changes. Both `.env` files are git-ignored. `.env.example` values are placeholders or empty. Webhook secrets are encrypted at rest and never logged or listed.
+- **Accidental changes:** none found. The 2→20 s cleanup-client timeouts in three Python live tests are deliberate test-stability changes. No `.only`, `debugger`, or stray `console.log` in source.
+- **Documentation:** ROADMAP (`09.04` marked Verified), JD_COVERAGE (REST, Webhooks, Event-driven), and ARCHITECTURE (09.04 outbox/delivery/security note) were updated for consistency with this record.
+
+### Limitations carried forward
+
+- No `trust proxy` setting: the login rate limiter keys on the socket IP. This is correct for the current `127.0.0.1` bind, but it must be configured before deploying behind a reverse proxy, or all clients will share one bucket.
+- Webhooks: at-least-once with no ordering guarantee; no re-encryption on encryption-key rotation; no retention or pruning of events and attempts; no dashboard UI or per-tenant delivery throttling.
+- MCP calls are stateless (4 HTTP round trips); the direct transport remains the default. Semantic cache defaults to `off`.
+- Synthetic Phase 09.03 benchmark tenants remain in the local development database (see the 09.03 entry).
+
+**Phase 09 status: verified complete.** Next proposed step: Phase `10`, Step `10.01` (awaiting user approval).

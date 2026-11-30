@@ -1,13 +1,13 @@
 """AI response orchestration supporting explicit mock mode and direct Gemini generation."""
 
+import logging
 import time
-
 from typing import Any
 
 from app.core.async_boundary import run_cpu_bound
 from app.core.config import Settings
 from app.integrations.gemini_client import GeminiAdapter
-from app.integrations.gemini_embeddings import EmbeddingAdapter
+from app.integrations.gemini_embeddings import EmbeddingAdapter, GeminiEmbeddingError
 from app.integrations.langchain_gemini import LangChainGeminiAdapter
 from app.modules.respond.graph import resume_langgraph_turn, run_langgraph_turn
 from app.modules.respond.langchain_rag import generate_langchain_rag_response
@@ -18,12 +18,16 @@ from app.modules.respond.prompts import (
 )
 from app.modules.respond.rag import generate_rag_response
 from app.modules.respond.tools import run_bounded_tool_turn
+from app.modules.retrieval.service import precomputed_query_vector
+from app.modules.semantic_cache.service import SemanticCacheService
 from app.modules.respond.schemas import (
     AiRespondRequest,
     AiRespondResponse,
     AiResumeRequest,
     AiUsageMetadata,
 )
+
+logger = logging.getLogger(__name__)
 
 
 def _format_mock_answer(display_name: str, user_message: str) -> str:
@@ -36,6 +40,59 @@ def _format_mock_answer(display_name: str, user_message: str) -> str:
 
 
 async def generate_ai_response(
+    request_data: AiRespondRequest,
+    settings: Settings,
+    gemini_adapter: GeminiAdapter | None = None,
+    embedding_adapter: EmbeddingAdapter | None = None,
+    checkpointer: Any = None,
+    semantic_cache: SemanticCacheService | None = None,
+) -> AiRespondResponse:
+    """Run the semantic cache (when enabled) around RAG/direct generation."""
+    plan = (
+        semantic_cache.plan(request_data)
+        if semantic_cache is not None
+        and settings.generation_mode == "gemini"
+        and settings.rag_enabled
+        and embedding_adapter is not None
+        else None
+    )
+    if plan is None or semantic_cache is None or embedding_adapter is None:
+        return await _generate_ai_response(
+            request_data, settings, gemini_adapter, embedding_adapter, checkpointer
+        )
+
+    query = request_data.conversation.user_message
+    try:
+        query_vector = await embedding_adapter.embed_query(query)
+    except Exception as exc:  # noqa: BLE001 - embedding failure must not block the turn
+        logger.warning("semantic_cache query embedding failed (%s)", type(exc).__name__)
+        error = (
+            exc
+            if isinstance(exc, GeminiEmbeddingError)
+            else GeminiEmbeddingError("Query embedding failed.", retryable=True)
+        )
+        # Normal RAG handles the failure exactly as without the cache (safe abstention),
+        # reusing this error instead of sending a second embedding request.
+        with precomputed_query_vector(query, embedding_adapter.model_version, error):
+            return await _generate_ai_response(
+                request_data, settings, gemini_adapter, embedding_adapter, checkpointer
+            )
+
+    lookup = await semantic_cache.lookup(request_data, plan, query_vector)
+    if lookup.response is not None and semantic_cache.mode == "active":
+        return lookup.response
+
+    # Miss (or shadow mode): reuse the same vector for retrieval, then populate the cache.
+    with precomputed_query_vector(query, embedding_adapter.model_version, query_vector):
+        response = await _generate_ai_response(
+            request_data, settings, gemini_adapter, embedding_adapter, checkpointer
+        )
+    if lookup.response is None:
+        await semantic_cache.store(request_data, plan, query_vector, response)
+    return response
+
+
+async def _generate_ai_response(
     request_data: AiRespondRequest,
     settings: Settings,
     gemini_adapter: GeminiAdapter | None = None,

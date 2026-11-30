@@ -266,8 +266,12 @@ def sign_worker_service_token(
     ttl_seconds: int = 60,
     now_seconds: int | None = None,
     token_id: str | None = None,
+    delegation: dict[str, Any] | None = None,
 ) -> str:
-    """Sign a short-lived HS256 JWT for Python-to-Node.js internal worker callbacks."""
+    """Sign a short-lived HS256 JWT for Python-to-Node.js internal worker callbacks.
+
+    ``delegation`` binds the token to one tenant context (used by the MCP transport).
+    """
     if not scope.strip():
         raise ValueError("Worker token scope must not be empty.")
     if ttl_seconds < 1 or ttl_seconds > settings.internal_auth_max_ttl_seconds:
@@ -275,17 +279,18 @@ def sign_worker_service_token(
 
     issued_at = int(time.time()) if now_seconds is None else now_seconds
     header_b64 = _encode_base64url_json({"alg": "HS256", "typ": "JWT"})
-    payload_b64 = _encode_base64url_json(
-        {
-            "iss": settings.internal_auth_audience,
-            "aud": settings.internal_auth_issuer,
-            "sub": EXPECTED_WORKER_SUBJECT,
-            "iat": issued_at,
-            "exp": issued_at + ttl_seconds,
-            "jti": token_id or secrets.token_urlsafe(16),
-            "scope": scope.strip(),
-        }
-    )
+    claims: dict[str, Any] = {
+        "iss": settings.internal_auth_audience,
+        "aud": settings.internal_auth_issuer,
+        "sub": EXPECTED_WORKER_SUBJECT,
+        "iat": issued_at,
+        "exp": issued_at + ttl_seconds,
+        "jti": token_id or secrets.token_urlsafe(16),
+        "scope": scope.strip(),
+    }
+    if delegation is not None:
+        claims["delegation"] = delegation
+    payload_b64 = _encode_base64url_json(claims)
     signing_input = f"{header_b64}.{payload_b64}".encode("ascii")
     secret_bytes = settings.internal_auth_secret.get_secret_value().encode("utf-8")
     signature_b64 = (

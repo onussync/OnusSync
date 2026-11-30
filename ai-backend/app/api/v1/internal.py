@@ -5,10 +5,11 @@ from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.core.async_boundary import run_with_deadline
 from app.core.config import Settings
+from app.core.runtime_fingerprint import build_runtime_fingerprint
 from app.core.internal_auth import (
     InternalServiceContext,
     require_internal_service_auth,
@@ -31,10 +32,12 @@ class InternalHealthResponse(BaseModel):
 
     status: Literal["ok"] = "ok"
     subject: str
+    runtime_fingerprint: str = Field(alias="runtimeFingerprint")
 
 
 @router.get("/health", response_model=InternalHealthResponse)
 async def get_internal_health(
+    request: Request,
     response: Response,
     auth: Annotated[
         InternalServiceContext,
@@ -43,7 +46,11 @@ async def get_internal_health(
 ) -> InternalHealthResponse:
     """Verify internal service authentication without contacting external AI providers."""
     response.headers["Cache-Control"] = "no-store"
-    return InternalHealthResponse(subject=auth.subject)
+    settings: Settings = request.app.state.settings
+    return InternalHealthResponse(
+        subject=auth.subject,
+        runtimeFingerprint=build_runtime_fingerprint(settings),
+    )
 
 
 @router.post("/respond", response_model=AiRespondResponse)
@@ -92,6 +99,7 @@ async def post_internal_respond(
             getattr(request.app.state, "gemini_adapter", None),
             getattr(request.app.state, "embedding_adapter", None),
             checkpointer=checkpointer,
+            semantic_cache=getattr(request.app.state, "semantic_cache", None),
         ),
         remaining_ms,
     )

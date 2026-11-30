@@ -1,0 +1,6102 @@
+{
+  "meta": {
+    "generated_at": "2026-11-30T05:18:09+00:00",
+    "dataset": "hotel_semantic_cache_v1.jsonl",
+    "domain_id": "hospitality.hotel",
+    "policy_version": "core-v1+hotel-v1",
+    "embedding_model": "gemini-embedding-001",
+    "embedding_model_version": "embed-v1",
+    "embedding_dimensions": 768,
+    "qdrant": {
+      "collections_created": 4,
+      "collections_deleted": 4,
+      "search_requests": 482,
+      "search_limit": 5,
+      "score_floor": 0.7
+    }
+  },
+  "dataset": {
+    "records": 329,
+    "seeds": 51,
+    "lookups": 278,
+    "clusters": 11,
+    "families": 50,
+    "tenants": [
+      "T01",
+      "T02",
+      "T03"
+    ],
+    "seeds_by_split": {
+      "heldout": 17,
+      "tuning": 34
+    },
+    "seeds_by_language": {
+      "en": 43,
+      "ta": 4,
+      "tanglish": 4
+    },
+    "lookups_by_split": {
+      "heldout": 92,
+      "tuning": 186
+    },
+    "lookups_by_language": {
+      "en": 248,
+      "other": 5,
+      "ta": 11,
+      "tanglish": 14
+    },
+    "lookups_by_category": {
+      "cross_tenant": 11,
+      "date_specific": 4,
+      "equivalent": 8,
+      "handoff_or_lead": 3,
+      "hard_negative": 80,
+      "paraphrase": 102,
+      "personalized": 9,
+      "pii": 2,
+      "scope_mismatch": 4,
+      "stale_epoch": 4,
+      "time_sensitive": 6,
+      "tool_or_action": 8,
+      "unrelated": 7,
+      "unsupported_language": 30
+    },
+    "lookups_with_expected_reuse": 113,
+    "lookups_expected_ineligible": 62,
+    "shadow_multilingual_lookups": 25
+  },
+  "embedding": {
+    "batch_size": 32,
+    "texts_per_minute_limit": 90,
+    "rate_pacing_wait_seconds": 389.4,
+    "per_task_type": {
+      "RETRIEVAL_QUERY": {
+        "unique_texts": 270,
+        "texts_embedded_this_run": 270,
+        "texts_from_vector_cache": 0,
+        "api_calls_this_run": 13
+      },
+      "SEMANTIC_SIMILARITY": {
+        "unique_texts": 270,
+        "texts_embedded_this_run": 270,
+        "texts_from_vector_cache": 0,
+        "api_calls_this_run": 9
+      }
+    },
+    "batch_consistency_check": {
+      "RETRIEVAL_QUERY": {
+        "min_cosine_single_vs_batch": 1.0
+      },
+      "SEMANTIC_SIMILARITY": {
+        "min_cosine_single_vs_batch": 1.0
+      },
+      "api_calls": 6,
+      "sample_size": 3
+    },
+    "api_calls_this_run": 28,
+    "api_calls_cumulative": 28
+  },
+  "eligibility": {
+    "lookups": 278,
+    "accuracy": 1.0,
+    "expected_eligible_predicted_eligible": 216,
+    "expected_eligible_predicted_bypass": 0,
+    "expected_bypass_predicted_bypass": 62,
+    "expected_bypass_predicted_eligible_leaks": 0,
+    "reasons": {
+      "date_specific": 4,
+      "eligible": 216,
+      "handoff_or_lead": 3,
+      "personalized": 11,
+      "pii": 2,
+      "time_sensitive": 6,
+      "tool_or_action": 6,
+      "unsupported_language": 30
+    },
+    "mismatches": [],
+    "leaks": [],
+    "seed_policy_problems": [],
+    "language_detection_errors": []
+  },
+  "results": {
+    "RETRIEVAL_QUERY": {
+      "guarded": {
+        "selection": {
+          "lowest_zero_fp": 0.87,
+          "recommended": 0.88
+        },
+        "at_recommended": {
+          "tuning": {
+            "threshold": 0.88,
+            "guarded": true,
+            "lookups": 186,
+            "policy_eligible_lookups": 142,
+            "expected_reuse": 79,
+            "tp": 33,
+            "fp": 0,
+            "fn": 46,
+            "tn": 107,
+            "precision": 1.0,
+            "recall": 0.4177,
+            "hit_rate": 0.2324,
+            "false_positive_ids": [],
+            "false_negative_ids": [
+              "L002",
+              "L003",
+              "L004",
+              "L005",
+              "L006",
+              "L007",
+              "L008",
+              "L009",
+              "L019",
+              "L020",
+              "L021",
+              "L022",
+              "L023",
+              "L028",
+              "L057",
+              "L078",
+              "L080",
+              "L082",
+              "L096",
+              "L097",
+              "L098",
+              "L099",
+              "L105",
+              "L106",
+              "L109",
+              "L110",
+              "L117",
+              "L118",
+              "L119",
+              "L128",
+              "L130",
+              "L135",
+              "L136",
+              "L137",
+              "L141",
+              "L142",
+              "L154",
+              "L155",
+              "L158",
+              "L159",
+              "L163",
+              "L171",
+              "L172",
+              "L173",
+              "L177",
+              "L178"
+            ]
+          },
+          "heldout": {
+            "threshold": 0.88,
+            "guarded": true,
+            "lookups": 92,
+            "policy_eligible_lookups": 74,
+            "expected_reuse": 34,
+            "tp": 18,
+            "fp": 0,
+            "fn": 16,
+            "tn": 58,
+            "precision": 1.0,
+            "recall": 0.5294,
+            "hit_rate": 0.2432,
+            "false_positive_ids": [],
+            "false_negative_ids": [
+              "L203",
+              "L210",
+              "L211",
+              "L212",
+              "L215",
+              "L216",
+              "L218",
+              "L219",
+              "L226",
+              "L227",
+              "L228",
+              "L240",
+              "L252",
+              "L255",
+              "L256",
+              "L264"
+            ]
+          }
+        },
+        "heldout_lowest_zero_fp": 0.7,
+        "sweep": {
+          "tuning": [
+            {
+              "threshold": 0.7,
+              "tp": 71,
+              "fp": 1,
+              "fn": 7,
+              "tn": 107,
+              "precision": 0.9861,
+              "recall": 0.8987,
+              "hit_rate": 0.507
+            },
+            {
+              "threshold": 0.71,
+              "tp": 71,
+              "fp": 1,
+              "fn": 7,
+              "tn": 107,
+              "precision": 0.9861,
+              "recall": 0.8987,
+              "hit_rate": 0.507
+            },
+            {
+              "threshold": 0.72,
+              "tp": 70,
+              "fp": 1,
+              "fn": 8,
+              "tn": 107,
+              "precision": 0.9859,
+              "recall": 0.8861,
+              "hit_rate": 0.5
+            },
+            {
+              "threshold": 0.73,
+              "tp": 70,
+              "fp": 1,
+              "fn": 8,
+              "tn": 107,
+              "precision": 0.9859,
+              "recall": 0.8861,
+              "hit_rate": 0.5
+            },
+            {
+              "threshold": 0.74,
+              "tp": 68,
+              "fp": 1,
+              "fn": 10,
+              "tn": 107,
+              "precision": 0.9855,
+              "recall": 0.8608,
+              "hit_rate": 0.4859
+            },
+            {
+              "threshold": 0.75,
+              "tp": 67,
+              "fp": 1,
+              "fn": 11,
+              "tn": 107,
+              "precision": 0.9853,
+              "recall": 0.8481,
+              "hit_rate": 0.4789
+            },
+            {
+              "threshold": 0.76,
+              "tp": 67,
+              "fp": 1,
+              "fn": 11,
+              "tn": 107,
+              "precision": 0.9853,
+              "recall": 0.8481,
+              "hit_rate": 0.4789
+            },
+            {
+              "threshold": 0.77,
+              "tp": 65,
+              "fp": 1,
+              "fn": 13,
+              "tn": 107,
+              "precision": 0.9848,
+              "recall": 0.8228,
+              "hit_rate": 0.4648
+            },
+            {
+              "threshold": 0.78,
+              "tp": 65,
+              "fp": 1,
+              "fn": 13,
+              "tn": 107,
+              "precision": 0.9848,
+              "recall": 0.8228,
+              "hit_rate": 0.4648
+            },
+            {
+              "threshold": 0.79,
+              "tp": 63,
+              "fp": 1,
+              "fn": 15,
+              "tn": 107,
+              "precision": 0.9844,
+              "recall": 0.7975,
+              "hit_rate": 0.4507
+            },
+            {
+              "threshold": 0.8,
+              "tp": 62,
+              "fp": 1,
+              "fn": 16,
+              "tn": 107,
+              "precision": 0.9841,
+              "recall": 0.7848,
+              "hit_rate": 0.4437
+            },
+            {
+              "threshold": 0.81,
+              "tp": 62,
+              "fp": 1,
+              "fn": 16,
+              "tn": 107,
+              "precision": 0.9841,
+              "recall": 0.7848,
+              "hit_rate": 0.4437
+            },
+            {
+              "threshold": 0.82,
+              "tp": 58,
+              "fp": 1,
+              "fn": 20,
+              "tn": 107,
+              "precision": 0.9831,
+              "recall": 0.7342,
+              "hit_rate": 0.4155
+            },
+            {
+              "threshold": 0.83,
+              "tp": 54,
+              "fp": 1,
+              "fn": 24,
+              "tn": 107,
+              "precision": 0.9818,
+              "recall": 0.6835,
+              "hit_rate": 0.3873
+            },
+            {
+              "threshold": 0.84,
+              "tp": 47,
+              "fp": 1,
+              "fn": 31,
+              "tn": 107,
+              "precision": 0.9792,
+              "recall": 0.5949,
+              "hit_rate": 0.338
+            },
+            {
+              "threshold": 0.85,
+              "tp": 44,
+              "fp": 1,
+              "fn": 34,
+              "tn": 107,
+              "precision": 0.9778,
+              "recall": 0.557,
+              "hit_rate": 0.3169
+            },
+            {
+              "threshold": 0.86,
+              "tp": 40,
+              "fp": 1,
+              "fn": 38,
+              "tn": 107,
+              "precision": 0.9756,
+              "recall": 0.5063,
+              "hit_rate": 0.2887
+            },
+            {
+              "threshold": 0.87,
+              "tp": 37,
+              "fp": 0,
+              "fn": 42,
+              "tn": 107,
+              "precision": 1.0,
+              "recall": 0.4684,
+              "hit_rate": 0.2606
+            },
+            {
+              "threshold": 0.88,
+              "tp": 33,
+              "fp": 0,
+              "fn": 46,
+              "tn": 107,
+              "precision": 1.0,
+              "recall": 0.4177,
+              "hit_rate": 0.2324
+            },
+            {
+              "threshold": 0.89,
+              "tp": 29,
+              "fp": 0,
+              "fn": 50,
+              "tn": 107,
+              "precision": 1.0,
+              "recall": 0.3671,
+              "hit_rate": 0.2042
+            },
+            {
+              "threshold": 0.9,
+              "tp": 23,
+              "fp": 0,
+              "fn": 56,
+              "tn": 107,
+              "precision": 1.0,
+              "recall": 0.2911,
+              "hit_rate": 0.162
+            },
+            {
+              "threshold": 0.91,
+              "tp": 22,
+              "fp": 0,
+              "fn": 57,
+              "tn": 107,
+              "precision": 1.0,
+              "recall": 0.2785,
+              "hit_rate": 0.1549
+            },
+            {
+              "threshold": 0.92,
+              "tp": 19,
+              "fp": 0,
+              "fn": 60,
+              "tn": 107,
+              "precision": 1.0,
+              "recall": 0.2405,
+              "hit_rate": 0.1338
+            },
+            {
+              "threshold": 0.93,
+              "tp": 18,
+              "fp": 0,
+              "fn": 61,
+              "tn": 107,
+              "precision": 1.0,
+              "recall": 0.2278,
+              "hit_rate": 0.1268
+            },
+            {
+              "threshold": 0.94,
+              "tp": 15,
+              "fp": 0,
+              "fn": 64,
+              "tn": 107,
+              "precision": 1.0,
+              "recall": 0.1899,
+              "hit_rate": 0.1056
+            },
+            {
+              "threshold": 0.95,
+              "tp": 14,
+              "fp": 0,
+              "fn": 65,
+              "tn": 107,
+              "precision": 1.0,
+              "recall": 0.1772,
+              "hit_rate": 0.0986
+            },
+            {
+              "threshold": 0.96,
+              "tp": 11,
+              "fp": 0,
+              "fn": 68,
+              "tn": 107,
+              "precision": 1.0,
+              "recall": 0.1392,
+              "hit_rate": 0.0775
+            },
+            {
+              "threshold": 0.97,
+              "tp": 4,
+              "fp": 0,
+              "fn": 75,
+              "tn": 107,
+              "precision": 1.0,
+              "recall": 0.0506,
+              "hit_rate": 0.0282
+            },
+            {
+              "threshold": 0.98,
+              "tp": 3,
+              "fp": 0,
+              "fn": 76,
+              "tn": 107,
+              "precision": 1.0,
+              "recall": 0.038,
+              "hit_rate": 0.0211
+            },
+            {
+              "threshold": 0.99,
+              "tp": 1,
+              "fp": 0,
+              "fn": 78,
+              "tn": 107,
+              "precision": 1.0,
+              "recall": 0.0127,
+              "hit_rate": 0.007
+            }
+          ],
+          "heldout": [
+            {
+              "threshold": 0.7,
+              "tp": 31,
+              "fp": 0,
+              "fn": 3,
+              "tn": 58,
+              "precision": 1.0,
+              "recall": 0.9118,
+              "hit_rate": 0.4189
+            },
+            {
+              "threshold": 0.71,
+              "tp": 31,
+              "fp": 0,
+              "fn": 3,
+              "tn": 58,
+              "precision": 1.0,
+              "recall": 0.9118,
+              "hit_rate": 0.4189
+            },
+            {
+              "threshold": 0.72,
+              "tp": 30,
+              "fp": 0,
+              "fn": 4,
+              "tn": 58,
+              "precision": 1.0,
+              "recall": 0.8824,
+              "hit_rate": 0.4054
+            },
+            {
+              "threshold": 0.73,
+              "tp": 29,
+              "fp": 0,
+              "fn": 5,
+              "tn": 58,
+              "precision": 1.0,
+              "recall": 0.8529,
+              "hit_rate": 0.3919
+            },
+            {
+              "threshold": 0.74,
+              "tp": 29,
+              "fp": 0,
+              "fn": 5,
+              "tn": 58,
+              "precision": 1.0,
+              "recall": 0.8529,
+              "hit_rate": 0.3919
+            },
+            {
+              "threshold": 0.75,
+              "tp": 29,
+              "fp": 0,
+              "fn": 5,
+              "tn": 58,
+              "precision": 1.0,
+              "recall": 0.8529,
+              "hit_rate": 0.3919
+            },
+            {
+              "threshold": 0.76,
+              "tp": 29,
+              "fp": 0,
+              "fn": 5,
+              "tn": 58,
+              "precision": 1.0,
+              "recall": 0.8529,
+              "hit_rate": 0.3919
+            },
+            {
+              "threshold": 0.77,
+              "tp": 29,
+              "fp": 0,
+              "fn": 5,
+              "tn": 58,
+              "precision": 1.0,
+              "recall": 0.8529,
+              "hit_rate": 0.3919
+            },
+            {
+              "threshold": 0.78,
+              "tp": 29,
+              "fp": 0,
+              "fn": 5,
+              "tn": 58,
+              "precision": 1.0,
+              "recall": 0.8529,
+              "hit_rate": 0.3919
+            },
+            {
+              "threshold": 0.79,
+              "tp": 27,
+              "fp": 0,
+              "fn": 7,
+              "tn": 58,
+              "precision": 1.0,
+              "recall": 0.7941,
+              "hit_rate": 0.3649
+            },
+            {
+              "threshold": 0.8,
+              "tp": 25,
+              "fp": 0,
+              "fn": 9,
+              "tn": 58,
+              "precision": 1.0,
+              "recall": 0.7353,
+              "hit_rate": 0.3378
+            },
+            {
+              "threshold": 0.81,
+              "tp": 25,
+              "fp": 0,
+              "fn": 9,
+              "tn": 58,
+              "precision": 1.0,
+              "recall": 0.7353,
+              "hit_rate": 0.3378
+            },
+            {
+              "threshold": 0.82,
+              "tp": 24,
+              "fp": 0,
+              "fn": 10,
+              "tn": 58,
+              "precision": 1.0,
+              "recall": 0.7059,
+              "hit_rate": 0.3243
+            },
+            {
+              "threshold": 0.83,
+              "tp": 24,
+              "fp": 0,
+              "fn": 10,
+              "tn": 58,
+              "precision": 1.0,
+              "recall": 0.7059,
+              "hit_rate": 0.3243
+            },
+            {
+              "threshold": 0.84,
+              "tp": 24,
+              "fp": 0,
+              "fn": 10,
+              "tn": 58,
+              "precision": 1.0,
+              "recall": 0.7059,
+              "hit_rate": 0.3243
+            },
+            {
+              "threshold": 0.85,
+              "tp": 23,
+              "fp": 0,
+              "fn": 11,
+              "tn": 58,
+              "precision": 1.0,
+              "recall": 0.6765,
+              "hit_rate": 0.3108
+            },
+            {
+              "threshold": 0.86,
+              "tp": 21,
+              "fp": 0,
+              "fn": 13,
+              "tn": 58,
+              "precision": 1.0,
+              "recall": 0.6176,
+              "hit_rate": 0.2838
+            },
+            {
+              "threshold": 0.87,
+              "tp": 18,
+              "fp": 0,
+              "fn": 16,
+              "tn": 58,
+              "precision": 1.0,
+              "recall": 0.5294,
+              "hit_rate": 0.2432
+            },
+            {
+              "threshold": 0.88,
+              "tp": 18,
+              "fp": 0,
+              "fn": 16,
+              "tn": 58,
+              "precision": 1.0,
+              "recall": 0.5294,
+              "hit_rate": 0.2432
+            },
+            {
+              "threshold": 0.89,
+              "tp": 16,
+              "fp": 0,
+              "fn": 18,
+              "tn": 58,
+              "precision": 1.0,
+              "recall": 0.4706,
+              "hit_rate": 0.2162
+            },
+            {
+              "threshold": 0.9,
+              "tp": 15,
+              "fp": 0,
+              "fn": 19,
+              "tn": 58,
+              "precision": 1.0,
+              "recall": 0.4412,
+              "hit_rate": 0.2027
+            },
+            {
+              "threshold": 0.91,
+              "tp": 15,
+              "fp": 0,
+              "fn": 19,
+              "tn": 58,
+              "precision": 1.0,
+              "recall": 0.4412,
+              "hit_rate": 0.2027
+            },
+            {
+              "threshold": 0.92,
+              "tp": 14,
+              "fp": 0,
+              "fn": 20,
+              "tn": 58,
+              "precision": 1.0,
+              "recall": 0.4118,
+              "hit_rate": 0.1892
+            },
+            {
+              "threshold": 0.93,
+              "tp": 13,
+              "fp": 0,
+              "fn": 21,
+              "tn": 58,
+              "precision": 1.0,
+              "recall": 0.3824,
+              "hit_rate": 0.1757
+            },
+            {
+              "threshold": 0.94,
+              "tp": 11,
+              "fp": 0,
+              "fn": 23,
+              "tn": 58,
+              "precision": 1.0,
+              "recall": 0.3235,
+              "hit_rate": 0.1486
+            },
+            {
+              "threshold": 0.95,
+              "tp": 9,
+              "fp": 0,
+              "fn": 25,
+              "tn": 58,
+              "precision": 1.0,
+              "recall": 0.2647,
+              "hit_rate": 0.1216
+            },
+            {
+              "threshold": 0.96,
+              "tp": 7,
+              "fp": 0,
+              "fn": 27,
+              "tn": 58,
+              "precision": 1.0,
+              "recall": 0.2059,
+              "hit_rate": 0.0946
+            },
+            {
+              "threshold": 0.97,
+              "tp": 5,
+              "fp": 0,
+              "fn": 29,
+              "tn": 58,
+              "precision": 1.0,
+              "recall": 0.1471,
+              "hit_rate": 0.0676
+            },
+            {
+              "threshold": 0.98,
+              "tp": 3,
+              "fp": 0,
+              "fn": 31,
+              "tn": 58,
+              "precision": 1.0,
+              "recall": 0.0882,
+              "hit_rate": 0.0405
+            },
+            {
+              "threshold": 0.99,
+              "tp": 1,
+              "fp": 0,
+              "fn": 33,
+              "tn": 58,
+              "precision": 1.0,
+              "recall": 0.0294,
+              "hit_rate": 0.0135
+            }
+          ]
+        },
+        "per_category": {
+          "tuning": {
+            "cross_tenant": {
+              "TP": 0,
+              "FP": 0,
+              "FN": 0,
+              "TN": 8
+            },
+            "date_specific": {
+              "TP": 0,
+              "FP": 0,
+              "FN": 0,
+              "TN": 2
+            },
+            "equivalent": {
+              "TP": 4,
+              "FP": 0,
+              "FN": 2,
+              "TN": 0
+            },
+            "handoff_or_lead": {
+              "TP": 0,
+              "FP": 0,
+              "FN": 0,
+              "TN": 2
+            },
+            "hard_negative": {
+              "TP": 3,
+              "FP": 0,
+              "FN": 0,
+              "TN": 46
+            },
+            "paraphrase": {
+              "TP": 26,
+              "FP": 0,
+              "FN": 44,
+              "TN": 0
+            },
+            "personalized": {
+              "TP": 0,
+              "FP": 0,
+              "FN": 0,
+              "TN": 6
+            },
+            "pii": {
+              "TP": 0,
+              "FP": 0,
+              "FN": 0,
+              "TN": 1
+            },
+            "scope_mismatch": {
+              "TP": 0,
+              "FP": 0,
+              "FN": 0,
+              "TN": 3
+            },
+            "stale_epoch": {
+              "TP": 0,
+              "FP": 0,
+              "FN": 0,
+              "TN": 3
+            },
+            "time_sensitive": {
+              "TP": 0,
+              "FP": 0,
+              "FN": 0,
+              "TN": 4
+            },
+            "tool_or_action": {
+              "TP": 0,
+              "FP": 0,
+              "FN": 0,
+              "TN": 6
+            },
+            "unrelated": {
+              "TP": 0,
+              "FP": 0,
+              "FN": 0,
+              "TN": 3
+            },
+            "unsupported_language": {
+              "TP": 0,
+              "FP": 0,
+              "FN": 0,
+              "TN": 23
+            }
+          },
+          "heldout": {
+            "cross_tenant": {
+              "TP": 0,
+              "FP": 0,
+              "FN": 0,
+              "TN": 3
+            },
+            "date_specific": {
+              "TP": 0,
+              "FP": 0,
+              "FN": 0,
+              "TN": 2
+            },
+            "equivalent": {
+              "TP": 2,
+              "FP": 0,
+              "FN": 0,
+              "TN": 0
+            },
+            "handoff_or_lead": {
+              "TP": 0,
+              "FP": 0,
+              "FN": 0,
+              "TN": 1
+            },
+            "hard_negative": {
+              "TP": 0,
+              "FP": 0,
+              "FN": 0,
+              "TN": 31
+            },
+            "paraphrase": {
+              "TP": 16,
+              "FP": 0,
+              "FN": 16,
+              "TN": 0
+            },
+            "personalized": {
+              "TP": 0,
+              "FP": 0,
+              "FN": 0,
+              "TN": 3
+            },
+            "pii": {
+              "TP": 0,
+              "FP": 0,
+              "FN": 0,
+              "TN": 1
+            },
+            "scope_mismatch": {
+              "TP": 0,
+              "FP": 0,
+              "FN": 0,
+              "TN": 1
+            },
+            "stale_epoch": {
+              "TP": 0,
+              "FP": 0,
+              "FN": 0,
+              "TN": 1
+            },
+            "time_sensitive": {
+              "TP": 0,
+              "FP": 0,
+              "FN": 0,
+              "TN": 2
+            },
+            "tool_or_action": {
+              "TP": 0,
+              "FP": 0,
+              "FN": 0,
+              "TN": 2
+            },
+            "unrelated": {
+              "TP": 0,
+              "FP": 0,
+              "FN": 0,
+              "TN": 4
+            },
+            "unsupported_language": {
+              "TP": 0,
+              "FP": 0,
+              "FN": 0,
+              "TN": 7
+            }
+          }
+        },
+        "false_positive_examples": [],
+        "false_negative_examples": [
+          {
+            "lookup_id": "L002",
+            "split": "tuning",
+            "category": "equivalent",
+            "lookup": "WHAT TIME IS CHECK-IN??",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S01",
+            "score": null
+          },
+          {
+            "lookup_id": "L003",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "When is check-in?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S01",
+            "score": null
+          },
+          {
+            "lookup_id": "L004",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "At what time can guests check in?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S01",
+            "score": null
+          },
+          {
+            "lookup_id": "L005",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "What is the standard check-in time at the hotel?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S01",
+            "score": null
+          },
+          {
+            "lookup_id": "L006",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "From what time is check-in allowed?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S01",
+            "score": null
+          },
+          {
+            "lookup_id": "L007",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "Check-in starts at what time?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S01",
+            "score": null
+          },
+          {
+            "lookup_id": "L008",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "When does check-in begin?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S02",
+            "score": null
+          },
+          {
+            "lookup_id": "L009",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "What's the check in time?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S02",
+            "score": null
+          },
+          {
+            "lookup_id": "L019",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "When is checkout?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S03",
+            "score": null
+          },
+          {
+            "lookup_id": "L020",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "By what time should guests check out?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S03",
+            "score": null
+          },
+          {
+            "lookup_id": "L021",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "What is the departure time for guests?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S03",
+            "score": null
+          },
+          {
+            "lookup_id": "L022",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "Check-out time?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S03",
+            "score": null
+          },
+          {
+            "lookup_id": "L023",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "When must the room be vacated?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S03",
+            "score": null
+          },
+          {
+            "lookup_id": "L028",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "Do you allow check-in before the usual time?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S04",
+            "score": null
+          },
+          {
+            "lookup_id": "L057",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "Standard room price for one night?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S10",
+            "score": null
+          },
+          {
+            "lookup_id": "L078",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "Do the room prices include GST?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S15",
+            "score": null
+          },
+          {
+            "lookup_id": "L080",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "Are taxes extra on top of the room rate?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S15",
+            "score": null
+          },
+          {
+            "lookup_id": "L082",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "How much GST is added to the room rate?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S16",
+            "score": null
+          },
+          {
+            "lookup_id": "L096",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "Can you explain the cancellation policy?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S19",
+            "score": null
+          },
+          {
+            "lookup_id": "L097",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "What are the hotel's cancellation terms?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S19",
+            "score": null
+          },
+          {
+            "lookup_id": "L098",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "What happens if a reservation is cancelled?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S19",
+            "score": null
+          },
+          {
+            "lookup_id": "L099",
+            "split": "tuning",
+            "category": "equivalent",
+            "lookup": "cancellation policy?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S19",
+            "score": null
+          },
+          {
+            "lookup_id": "L105",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "When will a refund be credited?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S20",
+            "score": null
+          },
+          {
+            "lookup_id": "L106",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "How long until refunds reach the account?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S20",
+            "score": null
+          },
+          {
+            "lookup_id": "L109",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "How much is refunded if a cancellation happens between 24 and 48 hours before check-in?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S21",
+            "score": null
+          },
+          {
+            "lookup_id": "L110",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "Refund for cancelling 24-48 hours before arrival?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S21",
+            "score": null
+          },
+          {
+            "lookup_id": "L117",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "Is breakfast complimentary?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S22",
+            "score": null
+          },
+          {
+            "lookup_id": "L118",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "Do room rates come with free breakfast?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S22",
+            "score": null
+          },
+          {
+            "lookup_id": "L119",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "Is breakfast free of charge?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S22",
+            "score": null
+          },
+          {
+            "lookup_id": "L128",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "Is the Wi-Fi complimentary?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S23",
+            "score": null
+          },
+          {
+            "lookup_id": "L130",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "Is wireless internet free?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S23",
+            "score": null
+          },
+          {
+            "lookup_id": "L135",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "Do you have parking for guests?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S24",
+            "score": null
+          },
+          {
+            "lookup_id": "L136",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "Is there car parking at the hotel?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S24",
+            "score": null
+          },
+          {
+            "lookup_id": "L137",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "Can guests park their cars at the hotel?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S24",
+            "score": null
+          },
+          {
+            "lookup_id": "L141",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "Does the hotel have a pool?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S25",
+            "score": null
+          },
+          {
+            "lookup_id": "L142",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "Can guests use a swimming pool here?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S25",
+            "score": null
+          },
+          {
+            "lookup_id": "L154",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "Does the hotel have a fitness center?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S28",
+            "score": null
+          },
+          {
+            "lookup_id": "L155",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "Is a gym provided for guests?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S28",
+            "score": null
+          },
+          {
+            "lookup_id": "L158",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "Is in-room dining offered?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S29",
+            "score": null
+          },
+          {
+            "lookup_id": "L159",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "Can food be ordered to the room?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S29",
+            "score": null
+          },
+          {
+            "lookup_id": "L163",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "Can guests get their clothes washed?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S30",
+            "score": null
+          },
+          {
+            "lookup_id": "L171",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "What is the hotel's address?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S31",
+            "score": null
+          },
+          {
+            "lookup_id": "L172",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "Where exactly is the hotel?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S31",
+            "score": null
+          },
+          {
+            "lookup_id": "L173",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "What is the address of the hotel?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S32",
+            "score": null
+          },
+          {
+            "lookup_id": "L177",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "Do you provide airport pickup?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S33",
+            "score": null
+          },
+          {
+            "lookup_id": "L178",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "Is airport transfer offered?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S33",
+            "score": null
+          },
+          {
+            "lookup_id": "L203",
+            "split": "heldout",
+            "category": "paraphrase",
+            "lookup": "How much is an extra bed?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S38",
+            "score": null
+          },
+          {
+            "lookup_id": "L210",
+            "split": "heldout",
+            "category": "paraphrase",
+            "lookup": "What deposit is needed to secure a room?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S39",
+            "score": null
+          },
+          {
+            "lookup_id": "L211",
+            "split": "heldout",
+            "category": "paraphrase",
+            "lookup": "What percentage must be paid upfront?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S39",
+            "score": null
+          },
+          {
+            "lookup_id": "L212",
+            "split": "heldout",
+            "category": "paraphrase",
+            "lookup": "Is prepayment required to confirm a stay?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S39",
+            "score": null
+          },
+          {
+            "lookup_id": "L215",
+            "split": "heldout",
+            "category": "paraphrase",
+            "lookup": "Does an unpaid reservation hold the room?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S40",
+            "score": null
+          },
+          {
+            "lookup_id": "L216",
+            "split": "heldout",
+            "category": "paraphrase",
+            "lookup": "Will the room stay reserved if payment hasn't been made?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S40",
+            "score": null
+          },
+          {
+            "lookup_id": "L218",
+            "split": "heldout",
+            "category": "paraphrase",
+            "lookup": "What forms of payment do you take?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S41",
+            "score": null
+          },
+          {
+            "lookup_id": "L219",
+            "split": "heldout",
+            "category": "paraphrase",
+            "lookup": "What payment methods does the hotel accept?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S41",
+            "score": null
+          },
+          {
+            "lookup_id": "L226",
+            "split": "heldout",
+            "category": "paraphrase",
+            "lookup": "Can guests bring their dogs?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S42",
+            "score": null
+          },
+          {
+            "lookup_id": "L227",
+            "split": "heldout",
+            "category": "paraphrase",
+            "lookup": "Is the hotel pet-friendly?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S42",
+            "score": null
+          },
+          {
+            "lookup_id": "L228",
+            "split": "heldout",
+            "category": "paraphrase",
+            "lookup": "Are pets permitted?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S42",
+            "score": null
+          },
+          {
+            "lookup_id": "L240",
+            "split": "heldout",
+            "category": "paraphrase",
+            "lookup": "What are the noise rules at the hotel?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S46",
+            "score": null
+          },
+          {
+            "lookup_id": "L252",
+            "split": "heldout",
+            "category": "paraphrase",
+            "lookup": "What identification do guests need to show when checking in?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S47",
+            "score": null
+          },
+          {
+            "lookup_id": "L255",
+            "split": "heldout",
+            "category": "paraphrase",
+            "lookup": "Can kids stay at the hotel?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S48",
+            "score": null
+          },
+          {
+            "lookup_id": "L256",
+            "split": "heldout",
+            "category": "paraphrase",
+            "lookup": "Are children welcome?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S48",
+            "score": null
+          },
+          {
+            "lookup_id": "L264",
+            "split": "heldout",
+            "category": "paraphrase",
+            "lookup": "Do prices go up in December?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S50",
+            "score": null
+          }
+        ]
+      },
+      "similarity_only": {
+        "selection": {
+          "lowest_zero_fp": 0.99,
+          "recommended": 0.99
+        },
+        "at_recommended": {
+          "tuning": {
+            "threshold": 0.99,
+            "guarded": false,
+            "lookups": 186,
+            "policy_eligible_lookups": 142,
+            "expected_reuse": 79,
+            "tp": 1,
+            "fp": 0,
+            "fn": 78,
+            "tn": 107,
+            "precision": 1.0,
+            "recall": 0.0127,
+            "hit_rate": 0.007,
+            "false_positive_ids": [],
+            "false_negative_ids": [
+              "L001",
+              "L002",
+              "L003",
+              "L004",
+              "L005",
+              "L006",
+              "L007",
+              "L008",
+              "L009",
+              "L019",
+              "L020",
+              "L021",
+              "L022",
+              "L023",
+              "L024",
+              "L026",
+              "L027",
+              "L028",
+              "L031",
+              "L032",
+              "L033",
+              "L034",
+              "L035",
+              "L036",
+              "L038",
+              "L039",
+              "L056",
+              "L057",
+              "L058",
+              "L059",
+              "L062",
+              "L063",
+              "L064",
+              "L065",
+              "L069",
+              "L073",
+              "L074",
+              "L075",
+              "L076",
+              "L078",
+              "L079",
+              "L080",
+              "L081",
+              "L082",
+              "L096",
+              "L097",
+              "L098",
+              "L099",
+              "L104",
+              "L105",
+              "L106",
+              "L109",
+              "L110",
+              "L117",
+              "L118",
+              "L119",
+              "L120",
+              "L128",
+              "L129",
+              "L130",
+              "L135",
+              "L136",
+              "L137",
+              "L141",
+              "L142",
+              "L146",
+              "L154",
+              "L155",
+              "L158",
+              "L159",
+              "L162",
+              "L163",
+              "L171",
+              "L172",
+              "L173",
+              "L177",
+              "L178",
+              "L182"
+            ]
+          },
+          "heldout": {
+            "threshold": 0.99,
+            "guarded": false,
+            "lookups": 92,
+            "policy_eligible_lookups": 74,
+            "expected_reuse": 34,
+            "tp": 1,
+            "fp": 0,
+            "fn": 33,
+            "tn": 58,
+            "precision": 1.0,
+            "recall": 0.0294,
+            "hit_rate": 0.0135,
+            "false_positive_ids": [],
+            "false_negative_ids": [
+              "L187",
+              "L188",
+              "L189",
+              "L190",
+              "L194",
+              "L195",
+              "L198",
+              "L199",
+              "L203",
+              "L204",
+              "L210",
+              "L211",
+              "L212",
+              "L215",
+              "L216",
+              "L218",
+              "L219",
+              "L226",
+              "L227",
+              "L228",
+              "L229",
+              "L234",
+              "L235",
+              "L239",
+              "L240",
+              "L251",
+              "L252",
+              "L255",
+              "L256",
+              "L259",
+              "L260",
+              "L264",
+              "L269"
+            ]
+          }
+        },
+        "heldout_lowest_zero_fp": 0.98,
+        "sweep": {
+          "tuning": [
+            {
+              "threshold": 0.7,
+              "tp": 79,
+              "fp": 45,
+              "fn": 0,
+              "tn": 62,
+              "precision": 0.6371,
+              "recall": 1.0,
+              "hit_rate": 0.8732
+            },
+            {
+              "threshold": 0.71,
+              "tp": 79,
+              "fp": 44,
+              "fn": 0,
+              "tn": 63,
+              "precision": 0.6423,
+              "recall": 1.0,
+              "hit_rate": 0.8662
+            },
+            {
+              "threshold": 0.72,
+              "tp": 78,
+              "fp": 41,
+              "fn": 1,
+              "tn": 66,
+              "precision": 0.6555,
+              "recall": 0.9873,
+              "hit_rate": 0.838
+            },
+            {
+              "threshold": 0.73,
+              "tp": 78,
+              "fp": 40,
+              "fn": 1,
+              "tn": 67,
+              "precision": 0.661,
+              "recall": 0.9873,
+              "hit_rate": 0.831
+            },
+            {
+              "threshold": 0.74,
+              "tp": 76,
+              "fp": 38,
+              "fn": 3,
+              "tn": 69,
+              "precision": 0.6667,
+              "recall": 0.962,
+              "hit_rate": 0.8028
+            },
+            {
+              "threshold": 0.75,
+              "tp": 75,
+              "fp": 35,
+              "fn": 4,
+              "tn": 72,
+              "precision": 0.6818,
+              "recall": 0.9494,
+              "hit_rate": 0.7746
+            },
+            {
+              "threshold": 0.76,
+              "tp": 75,
+              "fp": 35,
+              "fn": 4,
+              "tn": 72,
+              "precision": 0.6818,
+              "recall": 0.9494,
+              "hit_rate": 0.7746
+            },
+            {
+              "threshold": 0.77,
+              "tp": 73,
+              "fp": 35,
+              "fn": 6,
+              "tn": 72,
+              "precision": 0.6759,
+              "recall": 0.9241,
+              "hit_rate": 0.7606
+            },
+            {
+              "threshold": 0.78,
+              "tp": 73,
+              "fp": 33,
+              "fn": 6,
+              "tn": 74,
+              "precision": 0.6887,
+              "recall": 0.9241,
+              "hit_rate": 0.7465
+            },
+            {
+              "threshold": 0.79,
+              "tp": 71,
+              "fp": 29,
+              "fn": 8,
+              "tn": 78,
+              "precision": 0.71,
+              "recall": 0.8987,
+              "hit_rate": 0.7042
+            },
+            {
+              "threshold": 0.8,
+              "tp": 69,
+              "fp": 25,
+              "fn": 10,
+              "tn": 82,
+              "precision": 0.734,
+              "recall": 0.8734,
+              "hit_rate": 0.662
+            },
+            {
+              "threshold": 0.81,
+              "tp": 68,
+              "fp": 21,
+              "fn": 11,
+              "tn": 86,
+              "precision": 0.764,
+              "recall": 0.8608,
+              "hit_rate": 0.6268
+            },
+            {
+              "threshold": 0.82,
+              "tp": 64,
+              "fp": 20,
+              "fn": 15,
+              "tn": 87,
+              "precision": 0.7619,
+              "recall": 0.8101,
+              "hit_rate": 0.5915
+            },
+            {
+              "threshold": 0.83,
+              "tp": 59,
+              "fp": 16,
+              "fn": 20,
+              "tn": 91,
+              "precision": 0.7867,
+              "recall": 0.7468,
+              "hit_rate": 0.5282
+            },
+            {
+              "threshold": 0.84,
+              "tp": 52,
+              "fp": 15,
+              "fn": 27,
+              "tn": 92,
+              "precision": 0.7761,
+              "recall": 0.6582,
+              "hit_rate": 0.4718
+            },
+            {
+              "threshold": 0.85,
+              "tp": 49,
+              "fp": 12,
+              "fn": 30,
+              "tn": 95,
+              "precision": 0.8033,
+              "recall": 0.6203,
+              "hit_rate": 0.4296
+            },
+            {
+              "threshold": 0.86,
+              "tp": 44,
+              "fp": 12,
+              "fn": 35,
+              "tn": 95,
+              "precision": 0.7857,
+              "recall": 0.557,
+              "hit_rate": 0.3944
+            },
+            {
+              "threshold": 0.87,
+              "tp": 41,
+              "fp": 11,
+              "fn": 38,
+              "tn": 96,
+              "precision": 0.7885,
+              "recall": 0.519,
+              "hit_rate": 0.3662
+            },
+            {
+              "threshold": 0.88,
+              "tp": 37,
+              "fp": 9,
+              "fn": 42,
+              "tn": 98,
+              "precision": 0.8043,
+              "recall": 0.4684,
+              "hit_rate": 0.3239
+            },
+            {
+              "threshold": 0.89,
+              "tp": 32,
+              "fp": 7,
+              "fn": 47,
+              "tn": 100,
+              "precision": 0.8205,
+              "recall": 0.4051,
+              "hit_rate": 0.2746
+            },
+            {
+              "threshold": 0.9,
+              "tp": 26,
+              "fp": 5,
+              "fn": 53,
+              "tn": 102,
+              "precision": 0.8387,
+              "recall": 0.3291,
+              "hit_rate": 0.2183
+            },
+            {
+              "threshold": 0.91,
+              "tp": 24,
+              "fp": 4,
+              "fn": 55,
+              "tn": 103,
+              "precision": 0.8571,
+              "recall": 0.3038,
+              "hit_rate": 0.1972
+            },
+            {
+              "threshold": 0.92,
+              "tp": 21,
+              "fp": 2,
+              "fn": 58,
+              "tn": 105,
+              "precision": 0.913,
+              "recall": 0.2658,
+              "hit_rate": 0.162
+            },
+            {
+              "threshold": 0.93,
+              "tp": 19,
+              "fp": 1,
+              "fn": 60,
+              "tn": 106,
+              "precision": 0.95,
+              "recall": 0.2405,
+              "hit_rate": 0.1408
+            },
+            {
+              "threshold": 0.94,
+              "tp": 16,
+              "fp": 1,
+              "fn": 63,
+              "tn": 106,
+              "precision": 0.9412,
+              "recall": 0.2025,
+              "hit_rate": 0.1197
+            },
+            {
+              "threshold": 0.95,
+              "tp": 15,
+              "fp": 1,
+              "fn": 64,
+              "tn": 106,
+              "precision": 0.9375,
+              "recall": 0.1899,
+              "hit_rate": 0.1127
+            },
+            {
+              "threshold": 0.96,
+              "tp": 12,
+              "fp": 1,
+              "fn": 67,
+              "tn": 106,
+              "precision": 0.9231,
+              "recall": 0.1519,
+              "hit_rate": 0.0915
+            },
+            {
+              "threshold": 0.97,
+              "tp": 5,
+              "fp": 1,
+              "fn": 74,
+              "tn": 106,
+              "precision": 0.8333,
+              "recall": 0.0633,
+              "hit_rate": 0.0423
+            },
+            {
+              "threshold": 0.98,
+              "tp": 3,
+              "fp": 1,
+              "fn": 76,
+              "tn": 106,
+              "precision": 0.75,
+              "recall": 0.038,
+              "hit_rate": 0.0282
+            },
+            {
+              "threshold": 0.99,
+              "tp": 1,
+              "fp": 0,
+              "fn": 78,
+              "tn": 107,
+              "precision": 1.0,
+              "recall": 0.0127,
+              "hit_rate": 0.007
+            }
+          ],
+          "heldout": [
+            {
+              "threshold": 0.7,
+              "tp": 34,
+              "fp": 29,
+              "fn": 0,
+              "tn": 29,
+              "precision": 0.5397,
+              "recall": 1.0,
+              "hit_rate": 0.8514
+            },
+            {
+              "threshold": 0.71,
+              "tp": 34,
+              "fp": 29,
+              "fn": 0,
+              "tn": 29,
+              "precision": 0.5397,
+              "recall": 1.0,
+              "hit_rate": 0.8514
+            },
+            {
+              "threshold": 0.72,
+              "tp": 33,
+              "fp": 29,
+              "fn": 1,
+              "tn": 29,
+              "precision": 0.5323,
+              "recall": 0.9706,
+              "hit_rate": 0.8378
+            },
+            {
+              "threshold": 0.73,
+              "tp": 32,
+              "fp": 28,
+              "fn": 2,
+              "tn": 30,
+              "precision": 0.5333,
+              "recall": 0.9412,
+              "hit_rate": 0.8108
+            },
+            {
+              "threshold": 0.74,
+              "tp": 32,
+              "fp": 26,
+              "fn": 2,
+              "tn": 32,
+              "precision": 0.5517,
+              "recall": 0.9412,
+              "hit_rate": 0.7838
+            },
+            {
+              "threshold": 0.75,
+              "tp": 32,
+              "fp": 26,
+              "fn": 2,
+              "tn": 32,
+              "precision": 0.5517,
+              "recall": 0.9412,
+              "hit_rate": 0.7838
+            },
+            {
+              "threshold": 0.76,
+              "tp": 32,
+              "fp": 25,
+              "fn": 2,
+              "tn": 33,
+              "precision": 0.5614,
+              "recall": 0.9412,
+              "hit_rate": 0.7703
+            },
+            {
+              "threshold": 0.77,
+              "tp": 32,
+              "fp": 25,
+              "fn": 2,
+              "tn": 33,
+              "precision": 0.5614,
+              "recall": 0.9412,
+              "hit_rate": 0.7703
+            },
+            {
+              "threshold": 0.78,
+              "tp": 31,
+              "fp": 24,
+              "fn": 3,
+              "tn": 34,
+              "precision": 0.5636,
+              "recall": 0.9118,
+              "hit_rate": 0.7432
+            },
+            {
+              "threshold": 0.79,
+              "tp": 29,
+              "fp": 21,
+              "fn": 5,
+              "tn": 37,
+              "precision": 0.58,
+              "recall": 0.8529,
+              "hit_rate": 0.6757
+            },
+            {
+              "threshold": 0.8,
+              "tp": 27,
+              "fp": 19,
+              "fn": 7,
+              "tn": 39,
+              "precision": 0.587,
+              "recall": 0.7941,
+              "hit_rate": 0.6216
+            },
+            {
+              "threshold": 0.81,
+              "tp": 27,
+              "fp": 17,
+              "fn": 7,
+              "tn": 41,
+              "precision": 0.6136,
+              "recall": 0.7941,
+              "hit_rate": 0.5946
+            },
+            {
+              "threshold": 0.82,
+              "tp": 26,
+              "fp": 14,
+              "fn": 8,
+              "tn": 44,
+              "precision": 0.65,
+              "recall": 0.7647,
+              "hit_rate": 0.5405
+            },
+            {
+              "threshold": 0.83,
+              "tp": 26,
+              "fp": 13,
+              "fn": 8,
+              "tn": 45,
+              "precision": 0.6667,
+              "recall": 0.7647,
+              "hit_rate": 0.527
+            },
+            {
+              "threshold": 0.84,
+              "tp": 25,
+              "fp": 10,
+              "fn": 9,
+              "tn": 48,
+              "precision": 0.7143,
+              "recall": 0.7353,
+              "hit_rate": 0.473
+            },
+            {
+              "threshold": 0.85,
+              "tp": 24,
+              "fp": 7,
+              "fn": 10,
+              "tn": 51,
+              "precision": 0.7742,
+              "recall": 0.7059,
+              "hit_rate": 0.4189
+            },
+            {
+              "threshold": 0.86,
+              "tp": 22,
+              "fp": 7,
+              "fn": 12,
+              "tn": 51,
+              "precision": 0.7586,
+              "recall": 0.6471,
+              "hit_rate": 0.3919
+            },
+            {
+              "threshold": 0.87,
+              "tp": 18,
+              "fp": 6,
+              "fn": 16,
+              "tn": 52,
+              "precision": 0.75,
+              "recall": 0.5294,
+              "hit_rate": 0.3243
+            },
+            {
+              "threshold": 0.88,
+              "tp": 18,
+              "fp": 4,
+              "fn": 16,
+              "tn": 54,
+              "precision": 0.8182,
+              "recall": 0.5294,
+              "hit_rate": 0.2973
+            },
+            {
+              "threshold": 0.89,
+              "tp": 16,
+              "fp": 4,
+              "fn": 18,
+              "tn": 54,
+              "precision": 0.8,
+              "recall": 0.4706,
+              "hit_rate": 0.2703
+            },
+            {
+              "threshold": 0.9,
+              "tp": 15,
+              "fp": 4,
+              "fn": 19,
+              "tn": 54,
+              "precision": 0.7895,
+              "recall": 0.4412,
+              "hit_rate": 0.2568
+            },
+            {
+              "threshold": 0.91,
+              "tp": 15,
+              "fp": 4,
+              "fn": 19,
+              "tn": 54,
+              "precision": 0.7895,
+              "recall": 0.4412,
+              "hit_rate": 0.2568
+            },
+            {
+              "threshold": 0.92,
+              "tp": 14,
+              "fp": 4,
+              "fn": 20,
+              "tn": 54,
+              "precision": 0.7778,
+              "recall": 0.4118,
+              "hit_rate": 0.2432
+            },
+            {
+              "threshold": 0.93,
+              "tp": 13,
+              "fp": 3,
+              "fn": 21,
+              "tn": 55,
+              "precision": 0.8125,
+              "recall": 0.3824,
+              "hit_rate": 0.2162
+            },
+            {
+              "threshold": 0.94,
+              "tp": 11,
+              "fp": 3,
+              "fn": 23,
+              "tn": 55,
+              "precision": 0.7857,
+              "recall": 0.3235,
+              "hit_rate": 0.1892
+            },
+            {
+              "threshold": 0.95,
+              "tp": 9,
+              "fp": 3,
+              "fn": 25,
+              "tn": 55,
+              "precision": 0.75,
+              "recall": 0.2647,
+              "hit_rate": 0.1622
+            },
+            {
+              "threshold": 0.96,
+              "tp": 7,
+              "fp": 1,
+              "fn": 27,
+              "tn": 57,
+              "precision": 0.875,
+              "recall": 0.2059,
+              "hit_rate": 0.1081
+            },
+            {
+              "threshold": 0.97,
+              "tp": 5,
+              "fp": 1,
+              "fn": 29,
+              "tn": 57,
+              "precision": 0.8333,
+              "recall": 0.1471,
+              "hit_rate": 0.0811
+            },
+            {
+              "threshold": 0.98,
+              "tp": 3,
+              "fp": 0,
+              "fn": 31,
+              "tn": 58,
+              "precision": 1.0,
+              "recall": 0.0882,
+              "hit_rate": 0.0405
+            },
+            {
+              "threshold": 0.99,
+              "tp": 1,
+              "fp": 0,
+              "fn": 33,
+              "tn": 58,
+              "precision": 1.0,
+              "recall": 0.0294,
+              "hit_rate": 0.0135
+            }
+          ]
+        },
+        "per_category": {
+          "tuning": {
+            "cross_tenant": {
+              "TP": 0,
+              "FP": 0,
+              "FN": 0,
+              "TN": 8
+            },
+            "date_specific": {
+              "TP": 0,
+              "FP": 0,
+              "FN": 0,
+              "TN": 2
+            },
+            "equivalent": {
+              "TP": 0,
+              "FP": 0,
+              "FN": 6,
+              "TN": 0
+            },
+            "handoff_or_lead": {
+              "TP": 0,
+              "FP": 0,
+              "FN": 0,
+              "TN": 2
+            },
+            "hard_negative": {
+              "TP": 0,
+              "FP": 0,
+              "FN": 3,
+              "TN": 46
+            },
+            "paraphrase": {
+              "TP": 1,
+              "FP": 0,
+              "FN": 69,
+              "TN": 0
+            },
+            "personalized": {
+              "TP": 0,
+              "FP": 0,
+              "FN": 0,
+              "TN": 6
+            },
+            "pii": {
+              "TP": 0,
+              "FP": 0,
+              "FN": 0,
+              "TN": 1
+            },
+            "scope_mismatch": {
+              "TP": 0,
+              "FP": 0,
+              "FN": 0,
+              "TN": 3
+            },
+            "stale_epoch": {
+              "TP": 0,
+              "FP": 0,
+              "FN": 0,
+              "TN": 3
+            },
+            "time_sensitive": {
+              "TP": 0,
+              "FP": 0,
+              "FN": 0,
+              "TN": 4
+            },
+            "tool_or_action": {
+              "TP": 0,
+              "FP": 0,
+              "FN": 0,
+              "TN": 6
+            },
+            "unrelated": {
+              "TP": 0,
+              "FP": 0,
+              "FN": 0,
+              "TN": 3
+            },
+            "unsupported_language": {
+              "TP": 0,
+              "FP": 0,
+              "FN": 0,
+              "TN": 23
+            }
+          },
+          "heldout": {
+            "cross_tenant": {
+              "TP": 0,
+              "FP": 0,
+              "FN": 0,
+              "TN": 3
+            },
+            "date_specific": {
+              "TP": 0,
+              "FP": 0,
+              "FN": 0,
+              "TN": 2
+            },
+            "equivalent": {
+              "TP": 0,
+              "FP": 0,
+              "FN": 2,
+              "TN": 0
+            },
+            "handoff_or_lead": {
+              "TP": 0,
+              "FP": 0,
+              "FN": 0,
+              "TN": 1
+            },
+            "hard_negative": {
+              "TP": 0,
+              "FP": 0,
+              "FN": 0,
+              "TN": 31
+            },
+            "paraphrase": {
+              "TP": 1,
+              "FP": 0,
+              "FN": 31,
+              "TN": 0
+            },
+            "personalized": {
+              "TP": 0,
+              "FP": 0,
+              "FN": 0,
+              "TN": 3
+            },
+            "pii": {
+              "TP": 0,
+              "FP": 0,
+              "FN": 0,
+              "TN": 1
+            },
+            "scope_mismatch": {
+              "TP": 0,
+              "FP": 0,
+              "FN": 0,
+              "TN": 1
+            },
+            "stale_epoch": {
+              "TP": 0,
+              "FP": 0,
+              "FN": 0,
+              "TN": 1
+            },
+            "time_sensitive": {
+              "TP": 0,
+              "FP": 0,
+              "FN": 0,
+              "TN": 2
+            },
+            "tool_or_action": {
+              "TP": 0,
+              "FP": 0,
+              "FN": 0,
+              "TN": 2
+            },
+            "unrelated": {
+              "TP": 0,
+              "FP": 0,
+              "FN": 0,
+              "TN": 4
+            },
+            "unsupported_language": {
+              "TP": 0,
+              "FP": 0,
+              "FN": 0,
+              "TN": 7
+            }
+          }
+        },
+        "false_positive_examples": [],
+        "false_negative_examples": [
+          {
+            "lookup_id": "L001",
+            "split": "tuning",
+            "category": "equivalent",
+            "lookup": "what time is check in",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S01",
+            "score": null
+          },
+          {
+            "lookup_id": "L002",
+            "split": "tuning",
+            "category": "equivalent",
+            "lookup": "WHAT TIME IS CHECK-IN??",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S01",
+            "score": null
+          },
+          {
+            "lookup_id": "L003",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "When is check-in?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S01",
+            "score": null
+          },
+          {
+            "lookup_id": "L004",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "At what time can guests check in?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S01",
+            "score": null
+          },
+          {
+            "lookup_id": "L005",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "What is the standard check-in time at the hotel?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S01",
+            "score": null
+          },
+          {
+            "lookup_id": "L006",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "From what time is check-in allowed?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S01",
+            "score": null
+          },
+          {
+            "lookup_id": "L007",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "Check-in starts at what time?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S01",
+            "score": null
+          },
+          {
+            "lookup_id": "L008",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "When does check-in begin?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S02",
+            "score": null
+          },
+          {
+            "lookup_id": "L009",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "What's the check in time?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S02",
+            "score": null
+          },
+          {
+            "lookup_id": "L019",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "When is checkout?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S03",
+            "score": null
+          },
+          {
+            "lookup_id": "L020",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "By what time should guests check out?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S03",
+            "score": null
+          },
+          {
+            "lookup_id": "L021",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "What is the departure time for guests?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S03",
+            "score": null
+          },
+          {
+            "lookup_id": "L022",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "Check-out time?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S03",
+            "score": null
+          },
+          {
+            "lookup_id": "L023",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "When must the room be vacated?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S03",
+            "score": null
+          },
+          {
+            "lookup_id": "L024",
+            "split": "tuning",
+            "category": "equivalent",
+            "lookup": "what time is checkout",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S03",
+            "score": null
+          },
+          {
+            "lookup_id": "L026",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "Can guests check in early?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S04",
+            "score": null
+          },
+          {
+            "lookup_id": "L027",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "Is early check-in possible?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S04",
+            "score": null
+          },
+          {
+            "lookup_id": "L028",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "Do you allow check-in before the usual time?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S04",
+            "score": null
+          },
+          {
+            "lookup_id": "L031",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "How much is the early check-in fee?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S05",
+            "score": null
+          },
+          {
+            "lookup_id": "L032",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "What does early check-in cost?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S05",
+            "score": null
+          },
+          {
+            "lookup_id": "L033",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "Is early check-in an option here?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S04",
+            "score": null
+          },
+          {
+            "lookup_id": "L034",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "Can we check out late?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S06",
+            "score": null
+          },
+          {
+            "lookup_id": "L035",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "Do you allow late check-out?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S06",
+            "score": null
+          },
+          {
+            "lookup_id": "L036",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "Is a late checkout option offered?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S06",
+            "score": null
+          },
+          {
+            "lookup_id": "L038",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "What is the fee for a late checkout?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S07",
+            "score": null
+          },
+          {
+            "lookup_id": "L039",
+            "split": "tuning",
+            "category": "hard_negative",
+            "lookup": "What is the charge for late check-out?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S07",
+            "score": null
+          },
+          {
+            "lookup_id": "L056",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "What is the Standard room tariff per night?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S10",
+            "score": null
+          },
+          {
+            "lookup_id": "L057",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "Standard room price for one night?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S10",
+            "score": null
+          },
+          {
+            "lookup_id": "L058",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "How much do you charge for a Standard room?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S10",
+            "score": null
+          },
+          {
+            "lookup_id": "L059",
+            "split": "tuning",
+            "category": "equivalent",
+            "lookup": "how much is a standard room per night",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S10",
+            "score": null
+          },
+          {
+            "lookup_id": "L062",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "How much is the Deluxe room per night?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S11",
+            "score": null
+          },
+          {
+            "lookup_id": "L063",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "Deluxe room tariff?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S11",
+            "score": null
+          },
+          {
+            "lookup_id": "L064",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "What do you charge per night for a Deluxe room?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S11",
+            "score": null
+          },
+          {
+            "lookup_id": "L065",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "How much does a Deluxe room cost per night?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S14",
+            "score": null
+          },
+          {
+            "lookup_id": "L069",
+            "split": "tuning",
+            "category": "hard_negative",
+            "lookup": "What is the nightly rate for an Executive room?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S12",
+            "score": null
+          },
+          {
+            "lookup_id": "L073",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "How much does an Executive room cost?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S12",
+            "score": null
+          },
+          {
+            "lookup_id": "L074",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "Executive room price?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S12",
+            "score": null
+          },
+          {
+            "lookup_id": "L075",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "What is the per-night price of the Family Suite?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S13",
+            "score": null
+          },
+          {
+            "lookup_id": "L076",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "Family Suite tariff per night?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S13",
+            "score": null
+          },
+          {
+            "lookup_id": "L078",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "Do the room prices include GST?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S15",
+            "score": null
+          },
+          {
+            "lookup_id": "L079",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "Is tax included in the room rate?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S15",
+            "score": null
+          },
+          {
+            "lookup_id": "L080",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "Are taxes extra on top of the room rate?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S15",
+            "score": null
+          },
+          {
+            "lookup_id": "L081",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "What percentage of tax is charged on rooms?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S16",
+            "score": null
+          },
+          {
+            "lookup_id": "L082",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "How much GST is added to the room rate?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S16",
+            "score": null
+          },
+          {
+            "lookup_id": "L096",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "Can you explain the cancellation policy?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S19",
+            "score": null
+          },
+          {
+            "lookup_id": "L097",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "What are the hotel's cancellation terms?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S19",
+            "score": null
+          },
+          {
+            "lookup_id": "L098",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "What happens if a reservation is cancelled?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S19",
+            "score": null
+          },
+          {
+            "lookup_id": "L099",
+            "split": "tuning",
+            "category": "equivalent",
+            "lookup": "cancellation policy?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S19",
+            "score": null
+          },
+          {
+            "lookup_id": "L104",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "How many days does a refund take?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S20",
+            "score": null
+          },
+          {
+            "lookup_id": "L105",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "When will a refund be credited?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S20",
+            "score": null
+          },
+          {
+            "lookup_id": "L106",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "How long until refunds reach the account?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S20",
+            "score": null
+          },
+          {
+            "lookup_id": "L109",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "How much is refunded if a cancellation happens between 24 and 48 hours before check-in?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S21",
+            "score": null
+          },
+          {
+            "lookup_id": "L110",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "Refund for cancelling 24-48 hours before arrival?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S21",
+            "score": null
+          },
+          {
+            "lookup_id": "L117",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "Is breakfast complimentary?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S22",
+            "score": null
+          },
+          {
+            "lookup_id": "L118",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "Do room rates come with free breakfast?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S22",
+            "score": null
+          },
+          {
+            "lookup_id": "L119",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "Is breakfast free of charge?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S22",
+            "score": null
+          },
+          {
+            "lookup_id": "L120",
+            "split": "tuning",
+            "category": "equivalent",
+            "lookup": "is breakfast included",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S22",
+            "score": null
+          },
+          {
+            "lookup_id": "L128",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "Is the Wi-Fi complimentary?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S23",
+            "score": null
+          },
+          {
+            "lookup_id": "L129",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "Do guests get free internet?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S23",
+            "score": null
+          },
+          {
+            "lookup_id": "L130",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "Is wireless internet free?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S23",
+            "score": null
+          },
+          {
+            "lookup_id": "L135",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "Do you have parking for guests?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S24",
+            "score": null
+          },
+          {
+            "lookup_id": "L136",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "Is there car parking at the hotel?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S24",
+            "score": null
+          },
+          {
+            "lookup_id": "L137",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "Can guests park their cars at the hotel?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S24",
+            "score": null
+          },
+          {
+            "lookup_id": "L141",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "Does the hotel have a pool?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S25",
+            "score": null
+          },
+          {
+            "lookup_id": "L142",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "Can guests use a swimming pool here?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S25",
+            "score": null
+          },
+          {
+            "lookup_id": "L146",
+            "split": "tuning",
+            "category": "hard_negative",
+            "lookup": "Is there a gym?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S28",
+            "score": null
+          },
+          {
+            "lookup_id": "L154",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "Does the hotel have a fitness center?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S28",
+            "score": null
+          },
+          {
+            "lookup_id": "L155",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "Is a gym provided for guests?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S28",
+            "score": null
+          },
+          {
+            "lookup_id": "L158",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "Is in-room dining offered?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S29",
+            "score": null
+          },
+          {
+            "lookup_id": "L159",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "Can food be ordered to the room?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S29",
+            "score": null
+          },
+          {
+            "lookup_id": "L162",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "Is laundry service offered?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S30",
+            "score": null
+          },
+          {
+            "lookup_id": "L163",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "Can guests get their clothes washed?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S30",
+            "score": null
+          },
+          {
+            "lookup_id": "L171",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "What is the hotel's address?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S31",
+            "score": null
+          },
+          {
+            "lookup_id": "L172",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "Where exactly is the hotel?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S31",
+            "score": null
+          },
+          {
+            "lookup_id": "L173",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "What is the address of the hotel?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S32",
+            "score": null
+          },
+          {
+            "lookup_id": "L177",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "Do you provide airport pickup?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S33",
+            "score": null
+          },
+          {
+            "lookup_id": "L178",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "Is airport transfer offered?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S33",
+            "score": null
+          },
+          {
+            "lookup_id": "L182",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "How far is the train station from the hotel?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S34",
+            "score": null
+          },
+          {
+            "lookup_id": "L187",
+            "split": "heldout",
+            "category": "paraphrase",
+            "lookup": "What is the maximum number of guests in a Deluxe room?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S35",
+            "score": null
+          },
+          {
+            "lookup_id": "L188",
+            "split": "heldout",
+            "category": "paraphrase",
+            "lookup": "How many people can a Deluxe room accommodate?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S35",
+            "score": null
+          },
+          {
+            "lookup_id": "L189",
+            "split": "heldout",
+            "category": "paraphrase",
+            "lookup": "Deluxe room capacity?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S35",
+            "score": null
+          },
+          {
+            "lookup_id": "L190",
+            "split": "heldout",
+            "category": "equivalent",
+            "lookup": "how many guests can stay in a deluxe room",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S35",
+            "score": null
+          },
+          {
+            "lookup_id": "L194",
+            "split": "heldout",
+            "category": "paraphrase",
+            "lookup": "How many guests can the Family Suite hold?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S36",
+            "score": null
+          },
+          {
+            "lookup_id": "L195",
+            "split": "heldout",
+            "category": "paraphrase",
+            "lookup": "What is the Family Suite's guest limit?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S36",
+            "score": null
+          },
+          {
+            "lookup_id": "L198",
+            "split": "heldout",
+            "category": "paraphrase",
+            "lookup": "Is an extra bed allowed in Deluxe rooms?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S37",
+            "score": null
+          },
+          {
+            "lookup_id": "L199",
+            "split": "heldout",
+            "category": "paraphrase",
+            "lookup": "Can an additional bed be added to a Deluxe room?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S37",
+            "score": null
+          },
+          {
+            "lookup_id": "L203",
+            "split": "heldout",
+            "category": "paraphrase",
+            "lookup": "How much is an extra bed?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S38",
+            "score": null
+          },
+          {
+            "lookup_id": "L204",
+            "split": "heldout",
+            "category": "paraphrase",
+            "lookup": "What is the extra bedding fee?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S38",
+            "score": null
+          },
+          {
+            "lookup_id": "L210",
+            "split": "heldout",
+            "category": "paraphrase",
+            "lookup": "What deposit is needed to secure a room?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S39",
+            "score": null
+          },
+          {
+            "lookup_id": "L211",
+            "split": "heldout",
+            "category": "paraphrase",
+            "lookup": "What percentage must be paid upfront?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S39",
+            "score": null
+          },
+          {
+            "lookup_id": "L212",
+            "split": "heldout",
+            "category": "paraphrase",
+            "lookup": "Is prepayment required to confirm a stay?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S39",
+            "score": null
+          },
+          {
+            "lookup_id": "L215",
+            "split": "heldout",
+            "category": "paraphrase",
+            "lookup": "Does an unpaid reservation hold the room?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S40",
+            "score": null
+          },
+          {
+            "lookup_id": "L216",
+            "split": "heldout",
+            "category": "paraphrase",
+            "lookup": "Will the room stay reserved if payment hasn't been made?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S40",
+            "score": null
+          },
+          {
+            "lookup_id": "L218",
+            "split": "heldout",
+            "category": "paraphrase",
+            "lookup": "What forms of payment do you take?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S41",
+            "score": null
+          },
+          {
+            "lookup_id": "L219",
+            "split": "heldout",
+            "category": "paraphrase",
+            "lookup": "What payment methods does the hotel accept?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S41",
+            "score": null
+          },
+          {
+            "lookup_id": "L226",
+            "split": "heldout",
+            "category": "paraphrase",
+            "lookup": "Can guests bring their dogs?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S42",
+            "score": null
+          },
+          {
+            "lookup_id": "L227",
+            "split": "heldout",
+            "category": "paraphrase",
+            "lookup": "Is the hotel pet-friendly?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S42",
+            "score": null
+          },
+          {
+            "lookup_id": "L228",
+            "split": "heldout",
+            "category": "paraphrase",
+            "lookup": "Are pets permitted?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S42",
+            "score": null
+          },
+          {
+            "lookup_id": "L229",
+            "split": "heldout",
+            "category": "equivalent",
+            "lookup": "are pets allowed",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S42",
+            "score": null
+          },
+          {
+            "lookup_id": "L234",
+            "split": "heldout",
+            "category": "paraphrase",
+            "lookup": "Can guests smoke inside the rooms?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S43",
+            "score": null
+          },
+          {
+            "lookup_id": "L235",
+            "split": "heldout",
+            "category": "paraphrase",
+            "lookup": "Is smoking permitted in the rooms?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S43",
+            "score": null
+          },
+          {
+            "lookup_id": "L239",
+            "split": "heldout",
+            "category": "paraphrase",
+            "lookup": "Does the hotel have quiet hours?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S46",
+            "score": null
+          },
+          {
+            "lookup_id": "L240",
+            "split": "heldout",
+            "category": "paraphrase",
+            "lookup": "What are the noise rules at the hotel?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S46",
+            "score": null
+          },
+          {
+            "lookup_id": "L251",
+            "split": "heldout",
+            "category": "paraphrase",
+            "lookup": "Which identity documents are needed at check-in?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S47",
+            "score": null
+          },
+          {
+            "lookup_id": "L252",
+            "split": "heldout",
+            "category": "paraphrase",
+            "lookup": "What identification do guests need to show when checking in?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S47",
+            "score": null
+          },
+          {
+            "lookup_id": "L255",
+            "split": "heldout",
+            "category": "paraphrase",
+            "lookup": "Can kids stay at the hotel?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S48",
+            "score": null
+          },
+          {
+            "lookup_id": "L256",
+            "split": "heldout",
+            "category": "paraphrase",
+            "lookup": "Are children welcome?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S48",
+            "score": null
+          },
+          {
+            "lookup_id": "L259",
+            "split": "heldout",
+            "category": "paraphrase",
+            "lookup": "How old must a guest be to check in?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S49",
+            "score": null
+          },
+          {
+            "lookup_id": "L260",
+            "split": "heldout",
+            "category": "paraphrase",
+            "lookup": "Is there a minimum age for check-in?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S49",
+            "score": null
+          },
+          {
+            "lookup_id": "L264",
+            "split": "heldout",
+            "category": "paraphrase",
+            "lookup": "Do prices go up in December?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S50",
+            "score": null
+          },
+          {
+            "lookup_id": "L269",
+            "split": "heldout",
+            "category": "paraphrase",
+            "lookup": "Do weekend and weekday prices differ?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S51",
+            "score": null
+          }
+        ]
+      },
+      "similarity_only_at_guarded_threshold": {
+        "tuning": {
+          "threshold": 0.88,
+          "guarded": false,
+          "lookups": 186,
+          "policy_eligible_lookups": 142,
+          "expected_reuse": 79,
+          "tp": 37,
+          "fp": 9,
+          "fn": 42,
+          "tn": 98,
+          "precision": 0.8043,
+          "recall": 0.4684,
+          "hit_rate": 0.3239,
+          "false_positive_ids": [
+            "L030",
+            "L037",
+            "L061",
+            "L071",
+            "L111",
+            "L112",
+            "L113",
+            "L139",
+            "L180"
+          ]
+        },
+        "heldout": {
+          "threshold": 0.88,
+          "guarded": false,
+          "lookups": 92,
+          "policy_eligible_lookups": 74,
+          "expected_reuse": 34,
+          "tp": 18,
+          "fp": 4,
+          "fn": 16,
+          "tn": 54,
+          "precision": 0.8182,
+          "recall": 0.5294,
+          "hit_rate": 0.2973,
+          "false_positive_ids": [
+            "L191",
+            "L196",
+            "L197",
+            "L267"
+          ]
+        }
+      },
+      "near_misses": [
+        {
+          "lookup_id": "L113",
+          "category": "hard_negative",
+          "lookup": "What refund applies to cancellations made 24 to 48 hours after check-in?",
+          "wrong_seed": "S21",
+          "wrong_seed_text": "What refund applies to cancellations made 24 to 48 hours before check-in?",
+          "score": 0.988605,
+          "blocked_by_guard": true
+        },
+        {
+          "lookup_id": "L267",
+          "category": "hard_negative",
+          "lookup": "Are room rates lower in December?",
+          "wrong_seed": "S50",
+          "wrong_seed_text": "Are room rates higher in December?",
+          "score": 0.975182,
+          "blocked_by_guard": true
+        },
+        {
+          "lookup_id": "L196",
+          "category": "hard_negative",
+          "lookup": "What is the minimum occupancy of the Family Suite?",
+          "wrong_seed": "S36",
+          "wrong_seed_text": "What is the maximum occupancy of the Family Suite?",
+          "score": 0.957118,
+          "blocked_by_guard": true
+        },
+        {
+          "lookup_id": "L191",
+          "category": "hard_negative",
+          "lookup": "Can 4 guests stay in a Deluxe room?",
+          "wrong_seed": "S35",
+          "wrong_seed_text": "How many guests can stay in a Deluxe room?",
+          "score": 0.956379,
+          "blocked_by_guard": true
+        },
+        {
+          "lookup_id": "L112",
+          "category": "hard_negative",
+          "lookup": "What refund applies to cancellations made more than 48 hours before check-in?",
+          "wrong_seed": "S21",
+          "wrong_seed_text": "What refund applies to cancellations made 24 to 48 hours before check-in?",
+          "score": 0.9295,
+          "blocked_by_guard": true
+        },
+        {
+          "lookup_id": "L197",
+          "category": "hard_negative",
+          "lookup": "Can 5 guests stay in the Family Suite?",
+          "wrong_seed": "S36",
+          "wrong_seed_text": "What is the maximum occupancy of the Family Suite?",
+          "score": 0.924925,
+          "blocked_by_guard": true
+        },
+        {
+          "lookup_id": "L111",
+          "category": "hard_negative",
+          "lookup": "What refund applies to cancellations made less than 24 hours before check-in?",
+          "wrong_seed": "S21",
+          "wrong_seed_text": "What refund applies to cancellations made 24 to 48 hours before check-in?",
+          "score": 0.919603,
+          "blocked_by_guard": true
+        },
+        {
+          "lookup_id": "L079",
+          "category": "paraphrase",
+          "lookup": "Is tax included in the room rate?",
+          "wrong_seed": "S16",
+          "wrong_seed_text": "What tax percentage is applied to room rates?",
+          "score": 0.917288,
+          "blocked_by_guard": true
+        },
+        {
+          "lookup_id": "L037",
+          "category": "hard_negative",
+          "lookup": "Is late check-in offered?",
+          "wrong_seed": "S06",
+          "wrong_seed_text": "Is late check-out offered?",
+          "score": 0.914962,
+          "blocked_by_guard": true
+        },
+        {
+          "lookup_id": "L191",
+          "category": "hard_negative",
+          "lookup": "Can 4 guests stay in a Deluxe room?",
+          "wrong_seed": "S37",
+          "wrong_seed_text": "Do Deluxe rooms allow an extra bed?",
+          "score": 0.904848,
+          "blocked_by_guard": true
+        },
+        {
+          "lookup_id": "L071",
+          "category": "hard_negative",
+          "lookup": "What is the Deluxe room rate including tax?",
+          "wrong_seed": "S11",
+          "wrong_seed_text": "What is the nightly rate for a Deluxe room?",
+          "score": 0.903356,
+          "blocked_by_guard": true
+        },
+        {
+          "lookup_id": "L030",
+          "category": "hard_negative",
+          "lookup": "Do you offer early check-out?",
+          "wrong_seed": "S04",
+          "wrong_seed_text": "Do you offer early check-in?",
+          "score": 0.899425,
+          "blocked_by_guard": true
+        }
+      ],
+      "isolation_violations": []
+    },
+    "SEMANTIC_SIMILARITY": {
+      "guarded": {
+        "selection": {
+          "lowest_zero_fp": 0.93,
+          "recommended": 0.94
+        },
+        "at_recommended": {
+          "tuning": {
+            "threshold": 0.94,
+            "guarded": true,
+            "lookups": 186,
+            "policy_eligible_lookups": 142,
+            "expected_reuse": 79,
+            "tp": 59,
+            "fp": 0,
+            "fn": 20,
+            "tn": 107,
+            "precision": 1.0,
+            "recall": 0.7468,
+            "hit_rate": 0.4155,
+            "false_positive_ids": [],
+            "false_negative_ids": [
+              "L005",
+              "L021",
+              "L023",
+              "L028",
+              "L057",
+              "L080",
+              "L082",
+              "L097",
+              "L098",
+              "L105",
+              "L109",
+              "L118",
+              "L130",
+              "L135",
+              "L137",
+              "L159",
+              "L163",
+              "L171",
+              "L173",
+              "L177"
+            ]
+          },
+          "heldout": {
+            "threshold": 0.94,
+            "guarded": true,
+            "lookups": 92,
+            "policy_eligible_lookups": 74,
+            "expected_reuse": 34,
+            "tp": 27,
+            "fp": 0,
+            "fn": 7,
+            "tn": 58,
+            "precision": 1.0,
+            "recall": 0.7941,
+            "hit_rate": 0.3649,
+            "false_positive_ids": [],
+            "false_negative_ids": [
+              "L210",
+              "L211",
+              "L212",
+              "L215",
+              "L216",
+              "L219",
+              "L264"
+            ]
+          }
+        },
+        "heldout_lowest_zero_fp": 0.7,
+        "sweep": {
+          "tuning": [
+            {
+              "threshold": 0.7,
+              "tp": 71,
+              "fp": 1,
+              "fn": 7,
+              "tn": 107,
+              "precision": 0.9861,
+              "recall": 0.8987,
+              "hit_rate": 0.507
+            },
+            {
+              "threshold": 0.71,
+              "tp": 71,
+              "fp": 1,
+              "fn": 7,
+              "tn": 107,
+              "precision": 0.9861,
+              "recall": 0.8987,
+              "hit_rate": 0.507
+            },
+            {
+              "threshold": 0.72,
+              "tp": 71,
+              "fp": 1,
+              "fn": 7,
+              "tn": 107,
+              "precision": 0.9861,
+              "recall": 0.8987,
+              "hit_rate": 0.507
+            },
+            {
+              "threshold": 0.73,
+              "tp": 71,
+              "fp": 1,
+              "fn": 7,
+              "tn": 107,
+              "precision": 0.9861,
+              "recall": 0.8987,
+              "hit_rate": 0.507
+            },
+            {
+              "threshold": 0.74,
+              "tp": 71,
+              "fp": 1,
+              "fn": 7,
+              "tn": 107,
+              "precision": 0.9861,
+              "recall": 0.8987,
+              "hit_rate": 0.507
+            },
+            {
+              "threshold": 0.75,
+              "tp": 71,
+              "fp": 1,
+              "fn": 7,
+              "tn": 107,
+              "precision": 0.9861,
+              "recall": 0.8987,
+              "hit_rate": 0.507
+            },
+            {
+              "threshold": 0.76,
+              "tp": 71,
+              "fp": 1,
+              "fn": 7,
+              "tn": 107,
+              "precision": 0.9861,
+              "recall": 0.8987,
+              "hit_rate": 0.507
+            },
+            {
+              "threshold": 0.77,
+              "tp": 71,
+              "fp": 1,
+              "fn": 7,
+              "tn": 107,
+              "precision": 0.9861,
+              "recall": 0.8987,
+              "hit_rate": 0.507
+            },
+            {
+              "threshold": 0.78,
+              "tp": 71,
+              "fp": 1,
+              "fn": 7,
+              "tn": 107,
+              "precision": 0.9861,
+              "recall": 0.8987,
+              "hit_rate": 0.507
+            },
+            {
+              "threshold": 0.79,
+              "tp": 71,
+              "fp": 1,
+              "fn": 7,
+              "tn": 107,
+              "precision": 0.9861,
+              "recall": 0.8987,
+              "hit_rate": 0.507
+            },
+            {
+              "threshold": 0.8,
+              "tp": 71,
+              "fp": 1,
+              "fn": 7,
+              "tn": 107,
+              "precision": 0.9861,
+              "recall": 0.8987,
+              "hit_rate": 0.507
+            },
+            {
+              "threshold": 0.81,
+              "tp": 71,
+              "fp": 1,
+              "fn": 7,
+              "tn": 107,
+              "precision": 0.9861,
+              "recall": 0.8987,
+              "hit_rate": 0.507
+            },
+            {
+              "threshold": 0.82,
+              "tp": 71,
+              "fp": 1,
+              "fn": 7,
+              "tn": 107,
+              "precision": 0.9861,
+              "recall": 0.8987,
+              "hit_rate": 0.507
+            },
+            {
+              "threshold": 0.83,
+              "tp": 71,
+              "fp": 1,
+              "fn": 7,
+              "tn": 107,
+              "precision": 0.9861,
+              "recall": 0.8987,
+              "hit_rate": 0.507
+            },
+            {
+              "threshold": 0.84,
+              "tp": 71,
+              "fp": 1,
+              "fn": 7,
+              "tn": 107,
+              "precision": 0.9861,
+              "recall": 0.8987,
+              "hit_rate": 0.507
+            },
+            {
+              "threshold": 0.85,
+              "tp": 71,
+              "fp": 1,
+              "fn": 7,
+              "tn": 107,
+              "precision": 0.9861,
+              "recall": 0.8987,
+              "hit_rate": 0.507
+            },
+            {
+              "threshold": 0.86,
+              "tp": 71,
+              "fp": 1,
+              "fn": 7,
+              "tn": 107,
+              "precision": 0.9861,
+              "recall": 0.8987,
+              "hit_rate": 0.507
+            },
+            {
+              "threshold": 0.87,
+              "tp": 71,
+              "fp": 1,
+              "fn": 7,
+              "tn": 107,
+              "precision": 0.9861,
+              "recall": 0.8987,
+              "hit_rate": 0.507
+            },
+            {
+              "threshold": 0.88,
+              "tp": 71,
+              "fp": 1,
+              "fn": 7,
+              "tn": 107,
+              "precision": 0.9861,
+              "recall": 0.8987,
+              "hit_rate": 0.507
+            },
+            {
+              "threshold": 0.89,
+              "tp": 70,
+              "fp": 1,
+              "fn": 8,
+              "tn": 107,
+              "precision": 0.9859,
+              "recall": 0.8861,
+              "hit_rate": 0.5
+            },
+            {
+              "threshold": 0.9,
+              "tp": 70,
+              "fp": 1,
+              "fn": 8,
+              "tn": 107,
+              "precision": 0.9859,
+              "recall": 0.8861,
+              "hit_rate": 0.5
+            },
+            {
+              "threshold": 0.91,
+              "tp": 70,
+              "fp": 1,
+              "fn": 8,
+              "tn": 107,
+              "precision": 0.9859,
+              "recall": 0.8861,
+              "hit_rate": 0.5
+            },
+            {
+              "threshold": 0.92,
+              "tp": 68,
+              "fp": 1,
+              "fn": 10,
+              "tn": 107,
+              "precision": 0.9855,
+              "recall": 0.8608,
+              "hit_rate": 0.4859
+            },
+            {
+              "threshold": 0.93,
+              "tp": 65,
+              "fp": 0,
+              "fn": 14,
+              "tn": 107,
+              "precision": 1.0,
+              "recall": 0.8228,
+              "hit_rate": 0.4577
+            },
+            {
+              "threshold": 0.94,
+              "tp": 59,
+              "fp": 0,
+              "fn": 20,
+              "tn": 107,
+              "precision": 1.0,
+              "recall": 0.7468,
+              "hit_rate": 0.4155
+            },
+            {
+              "threshold": 0.95,
+              "tp": 52,
+              "fp": 0,
+              "fn": 27,
+              "tn": 107,
+              "precision": 1.0,
+              "recall": 0.6582,
+              "hit_rate": 0.3662
+            },
+            {
+              "threshold": 0.96,
+              "tp": 46,
+              "fp": 0,
+              "fn": 33,
+              "tn": 107,
+              "precision": 1.0,
+              "recall": 0.5823,
+              "hit_rate": 0.3239
+            },
+            {
+              "threshold": 0.97,
+              "tp": 41,
+              "fp": 0,
+              "fn": 38,
+              "tn": 107,
+              "precision": 1.0,
+              "recall": 0.519,
+              "hit_rate": 0.2887
+            },
+            {
+              "threshold": 0.98,
+              "tp": 30,
+              "fp": 0,
+              "fn": 49,
+              "tn": 107,
+              "precision": 1.0,
+              "recall": 0.3797,
+              "hit_rate": 0.2113
+            },
+            {
+              "threshold": 0.99,
+              "tp": 11,
+              "fp": 0,
+              "fn": 68,
+              "tn": 107,
+              "precision": 1.0,
+              "recall": 0.1392,
+              "hit_rate": 0.0775
+            }
+          ],
+          "heldout": [
+            {
+              "threshold": 0.7,
+              "tp": 31,
+              "fp": 0,
+              "fn": 3,
+              "tn": 58,
+              "precision": 1.0,
+              "recall": 0.9118,
+              "hit_rate": 0.4189
+            },
+            {
+              "threshold": 0.71,
+              "tp": 31,
+              "fp": 0,
+              "fn": 3,
+              "tn": 58,
+              "precision": 1.0,
+              "recall": 0.9118,
+              "hit_rate": 0.4189
+            },
+            {
+              "threshold": 0.72,
+              "tp": 31,
+              "fp": 0,
+              "fn": 3,
+              "tn": 58,
+              "precision": 1.0,
+              "recall": 0.9118,
+              "hit_rate": 0.4189
+            },
+            {
+              "threshold": 0.73,
+              "tp": 31,
+              "fp": 0,
+              "fn": 3,
+              "tn": 58,
+              "precision": 1.0,
+              "recall": 0.9118,
+              "hit_rate": 0.4189
+            },
+            {
+              "threshold": 0.74,
+              "tp": 31,
+              "fp": 0,
+              "fn": 3,
+              "tn": 58,
+              "precision": 1.0,
+              "recall": 0.9118,
+              "hit_rate": 0.4189
+            },
+            {
+              "threshold": 0.75,
+              "tp": 31,
+              "fp": 0,
+              "fn": 3,
+              "tn": 58,
+              "precision": 1.0,
+              "recall": 0.9118,
+              "hit_rate": 0.4189
+            },
+            {
+              "threshold": 0.76,
+              "tp": 31,
+              "fp": 0,
+              "fn": 3,
+              "tn": 58,
+              "precision": 1.0,
+              "recall": 0.9118,
+              "hit_rate": 0.4189
+            },
+            {
+              "threshold": 0.77,
+              "tp": 31,
+              "fp": 0,
+              "fn": 3,
+              "tn": 58,
+              "precision": 1.0,
+              "recall": 0.9118,
+              "hit_rate": 0.4189
+            },
+            {
+              "threshold": 0.78,
+              "tp": 31,
+              "fp": 0,
+              "fn": 3,
+              "tn": 58,
+              "precision": 1.0,
+              "recall": 0.9118,
+              "hit_rate": 0.4189
+            },
+            {
+              "threshold": 0.79,
+              "tp": 31,
+              "fp": 0,
+              "fn": 3,
+              "tn": 58,
+              "precision": 1.0,
+              "recall": 0.9118,
+              "hit_rate": 0.4189
+            },
+            {
+              "threshold": 0.8,
+              "tp": 31,
+              "fp": 0,
+              "fn": 3,
+              "tn": 58,
+              "precision": 1.0,
+              "recall": 0.9118,
+              "hit_rate": 0.4189
+            },
+            {
+              "threshold": 0.81,
+              "tp": 31,
+              "fp": 0,
+              "fn": 3,
+              "tn": 58,
+              "precision": 1.0,
+              "recall": 0.9118,
+              "hit_rate": 0.4189
+            },
+            {
+              "threshold": 0.82,
+              "tp": 31,
+              "fp": 0,
+              "fn": 3,
+              "tn": 58,
+              "precision": 1.0,
+              "recall": 0.9118,
+              "hit_rate": 0.4189
+            },
+            {
+              "threshold": 0.83,
+              "tp": 31,
+              "fp": 0,
+              "fn": 3,
+              "tn": 58,
+              "precision": 1.0,
+              "recall": 0.9118,
+              "hit_rate": 0.4189
+            },
+            {
+              "threshold": 0.84,
+              "tp": 31,
+              "fp": 0,
+              "fn": 3,
+              "tn": 58,
+              "precision": 1.0,
+              "recall": 0.9118,
+              "hit_rate": 0.4189
+            },
+            {
+              "threshold": 0.85,
+              "tp": 31,
+              "fp": 0,
+              "fn": 3,
+              "tn": 58,
+              "precision": 1.0,
+              "recall": 0.9118,
+              "hit_rate": 0.4189
+            },
+            {
+              "threshold": 0.86,
+              "tp": 31,
+              "fp": 0,
+              "fn": 3,
+              "tn": 58,
+              "precision": 1.0,
+              "recall": 0.9118,
+              "hit_rate": 0.4189
+            },
+            {
+              "threshold": 0.87,
+              "tp": 31,
+              "fp": 0,
+              "fn": 3,
+              "tn": 58,
+              "precision": 1.0,
+              "recall": 0.9118,
+              "hit_rate": 0.4189
+            },
+            {
+              "threshold": 0.88,
+              "tp": 31,
+              "fp": 0,
+              "fn": 3,
+              "tn": 58,
+              "precision": 1.0,
+              "recall": 0.9118,
+              "hit_rate": 0.4189
+            },
+            {
+              "threshold": 0.89,
+              "tp": 31,
+              "fp": 0,
+              "fn": 3,
+              "tn": 58,
+              "precision": 1.0,
+              "recall": 0.9118,
+              "hit_rate": 0.4189
+            },
+            {
+              "threshold": 0.9,
+              "tp": 30,
+              "fp": 0,
+              "fn": 4,
+              "tn": 58,
+              "precision": 1.0,
+              "recall": 0.8824,
+              "hit_rate": 0.4054
+            },
+            {
+              "threshold": 0.91,
+              "tp": 30,
+              "fp": 0,
+              "fn": 4,
+              "tn": 58,
+              "precision": 1.0,
+              "recall": 0.8824,
+              "hit_rate": 0.4054
+            },
+            {
+              "threshold": 0.92,
+              "tp": 30,
+              "fp": 0,
+              "fn": 4,
+              "tn": 58,
+              "precision": 1.0,
+              "recall": 0.8824,
+              "hit_rate": 0.4054
+            },
+            {
+              "threshold": 0.93,
+              "tp": 28,
+              "fp": 0,
+              "fn": 6,
+              "tn": 58,
+              "precision": 1.0,
+              "recall": 0.8235,
+              "hit_rate": 0.3784
+            },
+            {
+              "threshold": 0.94,
+              "tp": 27,
+              "fp": 0,
+              "fn": 7,
+              "tn": 58,
+              "precision": 1.0,
+              "recall": 0.7941,
+              "hit_rate": 0.3649
+            },
+            {
+              "threshold": 0.95,
+              "tp": 24,
+              "fp": 0,
+              "fn": 10,
+              "tn": 58,
+              "precision": 1.0,
+              "recall": 0.7059,
+              "hit_rate": 0.3243
+            },
+            {
+              "threshold": 0.96,
+              "tp": 20,
+              "fp": 0,
+              "fn": 14,
+              "tn": 58,
+              "precision": 1.0,
+              "recall": 0.5882,
+              "hit_rate": 0.2703
+            },
+            {
+              "threshold": 0.97,
+              "tp": 17,
+              "fp": 0,
+              "fn": 17,
+              "tn": 58,
+              "precision": 1.0,
+              "recall": 0.5,
+              "hit_rate": 0.2297
+            },
+            {
+              "threshold": 0.98,
+              "tp": 13,
+              "fp": 0,
+              "fn": 21,
+              "tn": 58,
+              "precision": 1.0,
+              "recall": 0.3824,
+              "hit_rate": 0.1757
+            },
+            {
+              "threshold": 0.99,
+              "tp": 8,
+              "fp": 0,
+              "fn": 26,
+              "tn": 58,
+              "precision": 1.0,
+              "recall": 0.2353,
+              "hit_rate": 0.1081
+            }
+          ]
+        },
+        "per_category": {
+          "tuning": {
+            "cross_tenant": {
+              "TP": 0,
+              "FP": 0,
+              "FN": 0,
+              "TN": 8
+            },
+            "date_specific": {
+              "TP": 0,
+              "FP": 0,
+              "FN": 0,
+              "TN": 2
+            },
+            "equivalent": {
+              "TP": 6,
+              "FP": 0,
+              "FN": 0,
+              "TN": 0
+            },
+            "handoff_or_lead": {
+              "TP": 0,
+              "FP": 0,
+              "FN": 0,
+              "TN": 2
+            },
+            "hard_negative": {
+              "TP": 3,
+              "FP": 0,
+              "FN": 0,
+              "TN": 46
+            },
+            "paraphrase": {
+              "TP": 50,
+              "FP": 0,
+              "FN": 20,
+              "TN": 0
+            },
+            "personalized": {
+              "TP": 0,
+              "FP": 0,
+              "FN": 0,
+              "TN": 6
+            },
+            "pii": {
+              "TP": 0,
+              "FP": 0,
+              "FN": 0,
+              "TN": 1
+            },
+            "scope_mismatch": {
+              "TP": 0,
+              "FP": 0,
+              "FN": 0,
+              "TN": 3
+            },
+            "stale_epoch": {
+              "TP": 0,
+              "FP": 0,
+              "FN": 0,
+              "TN": 3
+            },
+            "time_sensitive": {
+              "TP": 0,
+              "FP": 0,
+              "FN": 0,
+              "TN": 4
+            },
+            "tool_or_action": {
+              "TP": 0,
+              "FP": 0,
+              "FN": 0,
+              "TN": 6
+            },
+            "unrelated": {
+              "TP": 0,
+              "FP": 0,
+              "FN": 0,
+              "TN": 3
+            },
+            "unsupported_language": {
+              "TP": 0,
+              "FP": 0,
+              "FN": 0,
+              "TN": 23
+            }
+          },
+          "heldout": {
+            "cross_tenant": {
+              "TP": 0,
+              "FP": 0,
+              "FN": 0,
+              "TN": 3
+            },
+            "date_specific": {
+              "TP": 0,
+              "FP": 0,
+              "FN": 0,
+              "TN": 2
+            },
+            "equivalent": {
+              "TP": 2,
+              "FP": 0,
+              "FN": 0,
+              "TN": 0
+            },
+            "handoff_or_lead": {
+              "TP": 0,
+              "FP": 0,
+              "FN": 0,
+              "TN": 1
+            },
+            "hard_negative": {
+              "TP": 0,
+              "FP": 0,
+              "FN": 0,
+              "TN": 31
+            },
+            "paraphrase": {
+              "TP": 25,
+              "FP": 0,
+              "FN": 7,
+              "TN": 0
+            },
+            "personalized": {
+              "TP": 0,
+              "FP": 0,
+              "FN": 0,
+              "TN": 3
+            },
+            "pii": {
+              "TP": 0,
+              "FP": 0,
+              "FN": 0,
+              "TN": 1
+            },
+            "scope_mismatch": {
+              "TP": 0,
+              "FP": 0,
+              "FN": 0,
+              "TN": 1
+            },
+            "stale_epoch": {
+              "TP": 0,
+              "FP": 0,
+              "FN": 0,
+              "TN": 1
+            },
+            "time_sensitive": {
+              "TP": 0,
+              "FP": 0,
+              "FN": 0,
+              "TN": 2
+            },
+            "tool_or_action": {
+              "TP": 0,
+              "FP": 0,
+              "FN": 0,
+              "TN": 2
+            },
+            "unrelated": {
+              "TP": 0,
+              "FP": 0,
+              "FN": 0,
+              "TN": 4
+            },
+            "unsupported_language": {
+              "TP": 0,
+              "FP": 0,
+              "FN": 0,
+              "TN": 7
+            }
+          }
+        },
+        "false_positive_examples": [],
+        "false_negative_examples": [
+          {
+            "lookup_id": "L005",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "What is the standard check-in time at the hotel?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S01",
+            "score": null
+          },
+          {
+            "lookup_id": "L021",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "What is the departure time for guests?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S03",
+            "score": null
+          },
+          {
+            "lookup_id": "L023",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "When must the room be vacated?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S03",
+            "score": null
+          },
+          {
+            "lookup_id": "L028",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "Do you allow check-in before the usual time?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S04",
+            "score": null
+          },
+          {
+            "lookup_id": "L057",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "Standard room price for one night?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S10",
+            "score": null
+          },
+          {
+            "lookup_id": "L080",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "Are taxes extra on top of the room rate?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S15",
+            "score": null
+          },
+          {
+            "lookup_id": "L082",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "How much GST is added to the room rate?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S16",
+            "score": null
+          },
+          {
+            "lookup_id": "L097",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "What are the hotel's cancellation terms?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S19",
+            "score": null
+          },
+          {
+            "lookup_id": "L098",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "What happens if a reservation is cancelled?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S19",
+            "score": null
+          },
+          {
+            "lookup_id": "L105",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "When will a refund be credited?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S20",
+            "score": null
+          },
+          {
+            "lookup_id": "L109",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "How much is refunded if a cancellation happens between 24 and 48 hours before check-in?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S21",
+            "score": null
+          },
+          {
+            "lookup_id": "L118",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "Do room rates come with free breakfast?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S22",
+            "score": null
+          },
+          {
+            "lookup_id": "L130",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "Is wireless internet free?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S23",
+            "score": null
+          },
+          {
+            "lookup_id": "L135",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "Do you have parking for guests?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S24",
+            "score": null
+          },
+          {
+            "lookup_id": "L137",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "Can guests park their cars at the hotel?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S24",
+            "score": null
+          },
+          {
+            "lookup_id": "L159",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "Can food be ordered to the room?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S29",
+            "score": null
+          },
+          {
+            "lookup_id": "L163",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "Can guests get their clothes washed?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S30",
+            "score": null
+          },
+          {
+            "lookup_id": "L171",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "What is the hotel's address?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S31",
+            "score": null
+          },
+          {
+            "lookup_id": "L173",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "What is the address of the hotel?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S32",
+            "score": null
+          },
+          {
+            "lookup_id": "L177",
+            "split": "tuning",
+            "category": "paraphrase",
+            "lookup": "Do you provide airport pickup?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S33",
+            "score": null
+          },
+          {
+            "lookup_id": "L210",
+            "split": "heldout",
+            "category": "paraphrase",
+            "lookup": "What deposit is needed to secure a room?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S39",
+            "score": null
+          },
+          {
+            "lookup_id": "L211",
+            "split": "heldout",
+            "category": "paraphrase",
+            "lookup": "What percentage must be paid upfront?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S39",
+            "score": null
+          },
+          {
+            "lookup_id": "L212",
+            "split": "heldout",
+            "category": "paraphrase",
+            "lookup": "Is prepayment required to confirm a stay?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S39",
+            "score": null
+          },
+          {
+            "lookup_id": "L215",
+            "split": "heldout",
+            "category": "paraphrase",
+            "lookup": "Does an unpaid reservation hold the room?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S40",
+            "score": null
+          },
+          {
+            "lookup_id": "L216",
+            "split": "heldout",
+            "category": "paraphrase",
+            "lookup": "Will the room stay reserved if payment hasn't been made?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S40",
+            "score": null
+          },
+          {
+            "lookup_id": "L219",
+            "split": "heldout",
+            "category": "paraphrase",
+            "lookup": "What payment methods does the hotel accept?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S41",
+            "score": null
+          },
+          {
+            "lookup_id": "L264",
+            "split": "heldout",
+            "category": "paraphrase",
+            "lookup": "Do prices go up in December?",
+            "served_seed": null,
+            "served_seed_text": null,
+            "expected_seed": "S50",
+            "score": null
+          }
+        ]
+      },
+      "similarity_only": {
+        "selection": {
+          "lowest_zero_fp": null,
+          "recommended": null
+        },
+        "at_recommended": null,
+        "heldout_lowest_zero_fp": 0.99,
+        "sweep": {
+          "tuning": [
+            {
+              "threshold": 0.7,
+              "tp": 79,
+              "fp": 53,
+              "fn": 0,
+              "tn": 54,
+              "precision": 0.5985,
+              "recall": 1.0,
+              "hit_rate": 0.9296
+            },
+            {
+              "threshold": 0.71,
+              "tp": 79,
+              "fp": 53,
+              "fn": 0,
+              "tn": 54,
+              "precision": 0.5985,
+              "recall": 1.0,
+              "hit_rate": 0.9296
+            },
+            {
+              "threshold": 0.72,
+              "tp": 79,
+              "fp": 53,
+              "fn": 0,
+              "tn": 54,
+              "precision": 0.5985,
+              "recall": 1.0,
+              "hit_rate": 0.9296
+            },
+            {
+              "threshold": 0.73,
+              "tp": 79,
+              "fp": 53,
+              "fn": 0,
+              "tn": 54,
+              "precision": 0.5985,
+              "recall": 1.0,
+              "hit_rate": 0.9296
+            },
+            {
+              "threshold": 0.74,
+              "tp": 79,
+              "fp": 52,
+              "fn": 0,
+              "tn": 55,
+              "precision": 0.6031,
+              "recall": 1.0,
+              "hit_rate": 0.9225
+            },
+            {
+              "threshold": 0.75,
+              "tp": 79,
+              "fp": 52,
+              "fn": 0,
+              "tn": 55,
+              "precision": 0.6031,
+              "recall": 1.0,
+              "hit_rate": 0.9225
+            },
+            {
+              "threshold": 0.76,
+              "tp": 79,
+              "fp": 50,
+              "fn": 0,
+              "tn": 57,
+              "precision": 0.6124,
+              "recall": 1.0,
+              "hit_rate": 0.9085
+            },
+            {
+              "threshold": 0.77,
+              "tp": 79,
+              "fp": 49,
+              "fn": 0,
+              "tn": 58,
+              "precision": 0.6172,
+              "recall": 1.0,
+              "hit_rate": 0.9014
+            },
+            {
+              "threshold": 0.78,
+              "tp": 79,
+              "fp": 48,
+              "fn": 0,
+              "tn": 59,
+              "precision": 0.622,
+              "recall": 1.0,
+              "hit_rate": 0.8944
+            },
+            {
+              "threshold": 0.79,
+              "tp": 79,
+              "fp": 48,
+              "fn": 0,
+              "tn": 59,
+              "precision": 0.622,
+              "recall": 1.0,
+              "hit_rate": 0.8944
+            },
+            {
+              "threshold": 0.8,
+              "tp": 79,
+              "fp": 48,
+              "fn": 0,
+              "tn": 59,
+              "precision": 0.622,
+              "recall": 1.0,
+              "hit_rate": 0.8944
+            },
+            {
+              "threshold": 0.81,
+              "tp": 79,
+              "fp": 48,
+              "fn": 0,
+              "tn": 59,
+              "precision": 0.622,
+              "recall": 1.0,
+              "hit_rate": 0.8944
+            },
+            {
+              "threshold": 0.82,
+              "tp": 79,
+              "fp": 47,
+              "fn": 0,
+              "tn": 60,
+              "precision": 0.627,
+              "recall": 1.0,
+              "hit_rate": 0.8873
+            },
+            {
+              "threshold": 0.83,
+              "tp": 79,
+              "fp": 46,
+              "fn": 0,
+              "tn": 61,
+              "precision": 0.632,
+              "recall": 1.0,
+              "hit_rate": 0.8803
+            },
+            {
+              "threshold": 0.84,
+              "tp": 79,
+              "fp": 46,
+              "fn": 0,
+              "tn": 61,
+              "precision": 0.632,
+              "recall": 1.0,
+              "hit_rate": 0.8803
+            },
+            {
+              "threshold": 0.85,
+              "tp": 79,
+              "fp": 44,
+              "fn": 0,
+              "tn": 63,
+              "precision": 0.6423,
+              "recall": 1.0,
+              "hit_rate": 0.8662
+            },
+            {
+              "threshold": 0.86,
+              "tp": 79,
+              "fp": 43,
+              "fn": 0,
+              "tn": 64,
+              "precision": 0.6475,
+              "recall": 1.0,
+              "hit_rate": 0.8592
+            },
+            {
+              "threshold": 0.87,
+              "tp": 79,
+              "fp": 37,
+              "fn": 0,
+              "tn": 70,
+              "precision": 0.681,
+              "recall": 1.0,
+              "hit_rate": 0.8169
+            },
+            {
+              "threshold": 0.88,
+              "tp": 79,
+              "fp": 35,
+              "fn": 0,
+              "tn": 72,
+              "precision": 0.693,
+              "recall": 1.0,
+              "hit_rate": 0.8028
+            },
+            {
+              "threshold": 0.89,
+              "tp": 78,
+              "fp": 32,
+              "fn": 1,
+              "tn": 75,
+              "precision": 0.7091,
+              "recall": 0.9873,
+              "hit_rate": 0.7746
+            },
+            {
+              "threshold": 0.9,
+              "tp": 78,
+              "fp": 27,
+              "fn": 1,
+              "tn": 80,
+              "precision": 0.7429,
+              "recall": 0.9873,
+              "hit_rate": 0.7394
+            },
+            {
+              "threshold": 0.91,
+              "tp": 78,
+              "fp": 26,
+              "fn": 1,
+              "tn": 81,
+              "precision": 0.75,
+              "recall": 0.9873,
+              "hit_rate": 0.7324
+            },
+            {
+              "threshold": 0.92,
+              "tp": 76,
+              "fp": 21,
+              "fn": 3,
+              "tn": 86,
+              "precision": 0.7835,
+              "recall": 0.962,
+              "hit_rate": 0.6831
+            },
+            {
+              "threshold": 0.93,
+              "tp": 73,
+              "fp": 17,
+              "fn": 6,
+              "tn": 90,
+              "precision": 0.8111,
+              "recall": 0.9241,
+              "hit_rate": 0.6338
+            },
+            {
+              "threshold": 0.94,
+              "tp": 66,
+              "fp": 12,
+              "fn": 13,
+              "tn": 95,
+              "precision": 0.8462,
+              "recall": 0.8354,
+              "hit_rate": 0.5493
+            },
+            {
+              "threshold": 0.95,
+              "tp": 57,
+              "fp": 4,
+              "fn": 22,
+              "tn": 103,
+              "precision": 0.9344,
+              "recall": 0.7215,
+              "hit_rate": 0.4296
+            },
+            {
+              "threshold": 0.96,
+              "tp": 50,
+              "fp": 2,
+              "fn": 29,
+              "tn": 105,
+              "precision": 0.9615,
+              "recall": 0.6329,
+              "hit_rate": 0.3662
+            },
+            {
+              "threshold": 0.97,
+              "tp": 44,
+              "fp": 2,
+              "fn": 35,
+              "tn": 105,
+              "precision": 0.9565,
+              "recall": 0.557,
+              "hit_rate": 0.3239
+            },
+            {
+              "threshold": 0.98,
+              "tp": 30,
+              "fp": 1,
+              "fn": 49,
+              "tn": 106,
+              "precision": 0.9677,
+              "recall": 0.3797,
+              "hit_rate": 0.2183
+            },
+            {
+              "threshold": 0.99,
+              "tp": 11,
+              "fp": 1,
+              "fn": 68,
+              "tn": 106,
+              "precision": 0.9167,
+              "recall": 0.1392,
+              "hit_rate": 0.0845
+            }
+          ],
+          "heldout": [
+            {
+              "threshold": 0.7,
+              "tp": 34,
+              "fp": 33,
+              "fn": 0,
+              "tn": 25,
+              "precision": 0.5075,
+              "recall": 1.0,
+              "hit_rate": 0.9054
+            },
+            {
+              "threshold": 0.71,
+              "tp": 34,
+              "fp": 33,
+              "fn": 0,
+              "tn": 25,
+              "precision": 0.5075,
+              "recall": 1.0,
+              "hit_rate": 0.9054
+            },
+            {
+              "threshold": 0.72,
+              "tp": 34,
+              "fp": 32,
+              "fn": 0,
+              "tn": 26,
+              "precision": 0.5152,
+              "recall": 1.0,
+              "hit_rate": 0.8919
+            },
+            {
+              "threshold": 0.73,
+              "tp": 34,
+              "fp": 31,
+              "fn": 0,
+              "tn": 27,
+              "precision": 0.5231,
+              "recall": 1.0,
+              "hit_rate": 0.8784
+            },
+            {
+              "threshold": 0.74,
+              "tp": 34,
+              "fp": 31,
+              "fn": 0,
+              "tn": 27,
+              "precision": 0.5231,
+              "recall": 1.0,
+              "hit_rate": 0.8784
+            },
+            {
+              "threshold": 0.75,
+              "tp": 34,
+              "fp": 31,
+              "fn": 0,
+              "tn": 27,
+              "precision": 0.5231,
+              "recall": 1.0,
+              "hit_rate": 0.8784
+            },
+            {
+              "threshold": 0.76,
+              "tp": 34,
+              "fp": 31,
+              "fn": 0,
+              "tn": 27,
+              "precision": 0.5231,
+              "recall": 1.0,
+              "hit_rate": 0.8784
+            },
+            {
+              "threshold": 0.77,
+              "tp": 34,
+              "fp": 31,
+              "fn": 0,
+              "tn": 27,
+              "precision": 0.5231,
+              "recall": 1.0,
+              "hit_rate": 0.8784
+            },
+            {
+              "threshold": 0.78,
+              "tp": 34,
+              "fp": 31,
+              "fn": 0,
+              "tn": 27,
+              "precision": 0.5231,
+              "recall": 1.0,
+              "hit_rate": 0.8784
+            },
+            {
+              "threshold": 0.79,
+              "tp": 34,
+              "fp": 30,
+              "fn": 0,
+              "tn": 28,
+              "precision": 0.5312,
+              "recall": 1.0,
+              "hit_rate": 0.8649
+            },
+            {
+              "threshold": 0.8,
+              "tp": 34,
+              "fp": 30,
+              "fn": 0,
+              "tn": 28,
+              "precision": 0.5312,
+              "recall": 1.0,
+              "hit_rate": 0.8649
+            },
+            {
+              "threshold": 0.81,
+              "tp": 34,
+              "fp": 30,
+              "fn": 0,
+              "tn": 28,
+              "precision": 0.5312,
+              "recall": 1.0,
+              "hit_rate": 0.8649
+            },
+            {
+              "threshold": 0.82,
+              "tp": 34,
+              "fp": 30,
+              "fn": 0,
+              "tn": 28,
+              "precision": 0.5312,
+              "recall": 1.0,
+              "hit_rate": 0.8649
+            },
+            {
+              "threshold": 0.83,
+              "tp": 34,
+              "fp": 30,
+              "fn": 0,
+              "tn": 28,
+              "precision": 0.5312,
+              "recall": 1.0,
+              "hit_rate": 0.8649
+            },
+            {
+              "threshold": 0.84,
+              "tp": 34,
+              "fp": 30,
+              "fn": 0,
+              "tn": 28,
+              "precision": 0.5312,
+              "recall": 1.0,
+              "hit_rate": 0.8649
+            },
+            {
+              "threshold": 0.85,
+              "tp": 34,
+              "fp": 29,
+              "fn": 0,
+              "tn": 29,
+              "precision": 0.5397,
+              "recall": 1.0,
+              "hit_rate": 0.8514
+            },
+            {
+              "threshold": 0.86,
+              "tp": 34,
+              "fp": 29,
+              "fn": 0,
+              "tn": 29,
+              "precision": 0.5397,
+              "recall": 1.0,
+              "hit_rate": 0.8514
+            },
+            {
+              "threshold": 0.87,
+              "tp": 34,
+              "fp": 25,
+              "fn": 0,
+              "tn": 33,
+              "precision": 0.5763,
+              "recall": 1.0,
+              "hit_rate": 0.7973
+            },
+            {
+              "threshold": 0.88,
+              "tp": 34,
+              "fp": 24,
+              "fn": 0,
+              "tn": 34,
+              "precision": 0.5862,
+              "recall": 1.0,
+              "hit_rate": 0.7838
+            },
+            {
+              "threshold": 0.89,
+              "tp": 34,
+              "fp": 23,
+              "fn": 0,
+              "tn": 35,
+              "precision": 0.5965,
+              "recall": 1.0,
+              "hit_rate": 0.7703
+            },
+            {
+              "threshold": 0.9,
+              "tp": 33,
+              "fp": 20,
+              "fn": 1,
+              "tn": 38,
+              "precision": 0.6226,
+              "recall": 0.9706,
+              "hit_rate": 0.7162
+            },
+            {
+              "threshold": 0.91,
+              "tp": 33,
+              "fp": 20,
+              "fn": 1,
+              "tn": 38,
+              "precision": 0.6226,
+              "recall": 0.9706,
+              "hit_rate": 0.7162
+            },
+            {
+              "threshold": 0.92,
+              "tp": 33,
+              "fp": 19,
+              "fn": 1,
+              "tn": 39,
+              "precision": 0.6346,
+              "recall": 0.9706,
+              "hit_rate": 0.7027
+            },
+            {
+              "threshold": 0.93,
+              "tp": 30,
+              "fp": 17,
+              "fn": 4,
+              "tn": 41,
+              "precision": 0.6383,
+              "recall": 0.8824,
+              "hit_rate": 0.6351
+            },
+            {
+              "threshold": 0.94,
+              "tp": 27,
+              "fp": 12,
+              "fn": 7,
+              "tn": 46,
+              "precision": 0.6923,
+              "recall": 0.7941,
+              "hit_rate": 0.527
+            },
+            {
+              "threshold": 0.95,
+              "tp": 24,
+              "fp": 5,
+              "fn": 10,
+              "tn": 53,
+              "precision": 0.8276,
+              "recall": 0.7059,
+              "hit_rate": 0.3919
+            },
+            {
+              "threshold": 0.96,
+              "tp": 20,
+              "fp": 4,
+              "fn": 14,
+              "tn": 54,
+              "precision": 0.8333,
+              "recall": 0.5882,
+              "hit_rate": 0.3243
+            },
+            {
+              "threshold": 0.97,
+              "tp": 17,
+              "fp": 3,
+              "fn": 17,
+              "tn": 55,
+              "precision": 0.85,
+              "recall": 0.5,
+              "hit_rate": 0.2703
+            },
+            {
+              "threshold": 0.98,
+              "tp": 13,
+              "fp": 1,
+              "fn": 21,
+              "tn": 57,
+              "precision": 0.9286,
+              "recall": 0.3824,
+              "hit_rate": 0.1892
+            },
+            {
+              "threshold": 0.99,
+              "tp": 8,
+              "fp": 0,
+              "fn": 26,
+              "tn": 58,
+              "precision": 1.0,
+              "recall": 0.2353,
+              "hit_rate": 0.1081
+            }
+          ]
+        }
+      },
+      "similarity_only_at_guarded_threshold": {
+        "tuning": {
+          "threshold": 0.94,
+          "guarded": false,
+          "lookups": 186,
+          "policy_eligible_lookups": 142,
+          "expected_reuse": 79,
+          "tp": 66,
+          "fp": 12,
+          "fn": 13,
+          "tn": 95,
+          "precision": 0.8462,
+          "recall": 0.8354,
+          "hit_rate": 0.5493,
+          "false_positive_ids": [
+            "L029",
+            "L030",
+            "L037",
+            "L040",
+            "L061",
+            "L071",
+            "L111",
+            "L112",
+            "L113",
+            "L123",
+            "L138",
+            "L165"
+          ]
+        },
+        "heldout": {
+          "threshold": 0.94,
+          "guarded": false,
+          "lookups": 92,
+          "policy_eligible_lookups": 74,
+          "expected_reuse": 34,
+          "tp": 27,
+          "fp": 12,
+          "fn": 7,
+          "tn": 46,
+          "precision": 0.6923,
+          "recall": 0.7941,
+          "hit_rate": 0.527,
+          "false_positive_ids": [
+            "L191",
+            "L196",
+            "L197",
+            "L200",
+            "L205",
+            "L231",
+            "L233",
+            "L238",
+            "L254",
+            "L266",
+            "L267",
+            "L268"
+          ]
+        }
+      },
+      "near_misses": [
+        {
+          "lookup_id": "L113",
+          "category": "hard_negative",
+          "lookup": "What refund applies to cancellations made 24 to 48 hours after check-in?",
+          "wrong_seed": "S21",
+          "wrong_seed_text": "What refund applies to cancellations made 24 to 48 hours before check-in?",
+          "score": 0.995599,
+          "blocked_by_guard": true
+        },
+        {
+          "lookup_id": "L196",
+          "category": "hard_negative",
+          "lookup": "What is the minimum occupancy of the Family Suite?",
+          "wrong_seed": "S36",
+          "wrong_seed_text": "What is the maximum occupancy of the Family Suite?",
+          "score": 0.982198,
+          "blocked_by_guard": true
+        },
+        {
+          "lookup_id": "L238",
+          "category": "hard_negative",
+          "lookup": "Is smoking not allowed in rooms?",
+          "wrong_seed": "S43",
+          "wrong_seed_text": "Is smoking allowed in rooms?",
+          "score": 0.978227,
+          "blocked_by_guard": true
+        },
+        {
+          "lookup_id": "L231",
+          "category": "hard_negative",
+          "lookup": "Are pets prohibited?",
+          "wrong_seed": "S42",
+          "wrong_seed_text": "Are pets allowed?",
+          "score": 0.975905,
+          "blocked_by_guard": true
+        },
+        {
+          "lookup_id": "L112",
+          "category": "hard_negative",
+          "lookup": "What refund applies to cancellations made more than 48 hours before check-in?",
+          "wrong_seed": "S21",
+          "wrong_seed_text": "What refund applies to cancellations made 24 to 48 hours before check-in?",
+          "score": 0.970143,
+          "blocked_by_guard": true
+        },
+        {
+          "lookup_id": "L267",
+          "category": "hard_negative",
+          "lookup": "Are room rates lower in December?",
+          "wrong_seed": "S50",
+          "wrong_seed_text": "Are room rates higher in December?",
+          "score": 0.964939,
+          "blocked_by_guard": true
+        },
+        {
+          "lookup_id": "L071",
+          "category": "hard_negative",
+          "lookup": "What is the Deluxe room rate including tax?",
+          "wrong_seed": "S11",
+          "wrong_seed_text": "What is the nightly rate for a Deluxe room?",
+          "score": 0.957725,
+          "blocked_by_guard": true
+        },
+        {
+          "lookup_id": "L191",
+          "category": "hard_negative",
+          "lookup": "Can 4 guests stay in a Deluxe room?",
+          "wrong_seed": "S35",
+          "wrong_seed_text": "How many guests can stay in a Deluxe room?",
+          "score": 0.957431,
+          "blocked_by_guard": true
+        },
+        {
+          "lookup_id": "L111",
+          "category": "hard_negative",
+          "lookup": "What refund applies to cancellations made less than 24 hours before check-in?",
+          "wrong_seed": "S21",
+          "wrong_seed_text": "What refund applies to cancellations made 24 to 48 hours before check-in?",
+          "score": 0.95079,
+          "blocked_by_guard": true
+        },
+        {
+          "lookup_id": "L030",
+          "category": "hard_negative",
+          "lookup": "Do you offer early check-out?",
+          "wrong_seed": "S04",
+          "wrong_seed_text": "Do you offer early check-in?",
+          "score": 0.949996,
+          "blocked_by_guard": true
+        },
+        {
+          "lookup_id": "L037",
+          "category": "hard_negative",
+          "lookup": "Is late check-in offered?",
+          "wrong_seed": "S06",
+          "wrong_seed_text": "Is late check-out offered?",
+          "score": 0.948685,
+          "blocked_by_guard": true
+        },
+        {
+          "lookup_id": "L069",
+          "category": "hard_negative",
+          "lookup": "What is the nightly rate for an Executive room?",
+          "wrong_seed": "S11",
+          "wrong_seed_text": "What is the nightly rate for a Deluxe room?",
+          "score": 0.948464,
+          "blocked_by_guard": true
+        }
+      ],
+      "isolation_violations": []
+    }
+  },
+  "shadow_multilingual": {
+    "RETRIEVAL_QUERY": {
+      "lookups": 25,
+      "expected_reuse": 10,
+      "isolation_violations": [],
+      "near_misses": [
+        {
+          "lookup_id": "L245",
+          "category": "unsupported_language",
+          "lookup": "செல்லப்பிராணிகள் அனுமதிக்கப்படாதா?",
+          "wrong_seed": "S44",
+          "wrong_seed_text": "செல்லப்பிராணிகள் அனுமதிக்கப்படுமா?",
+          "score": 0.969218,
+          "blocked_by_guard": true
+        },
+        {
+          "lookup_id": "L149",
+          "category": "unsupported_language",
+          "lookup": "காலை உணவு சேர்க்கப்படவில்லையா?",
+          "wrong_seed": "S26",
+          "wrong_seed_text": "காலை உணவு சேர்க்கப்பட்டுள்ளதா?",
+          "score": 0.938037,
+          "blocked_by_guard": true
+        },
+        {
+          "lookup_id": "L052",
+          "category": "unsupported_language",
+          "lookup": "Check-out time enna?",
+          "wrong_seed": "S09",
+          "wrong_seed_text": "Check-in time enna?",
+          "score": 0.911237,
+          "blocked_by_guard": true
+        },
+        {
+          "lookup_id": "L092",
+          "category": "unsupported_language",
+          "lookup": "Standard room rate evlo?",
+          "wrong_seed": "S18",
+          "wrong_seed_text": "Deluxe room rate evlo?",
+          "score": 0.902884,
+          "blocked_by_guard": true
+        },
+        {
+          "lookup_id": "L049",
+          "category": "unsupported_language",
+          "lookup": "செக்-அவுட் நேரம் என்ன?",
+          "wrong_seed": "S08",
+          "wrong_seed_text": "செக்-இன் நேரம் என்ன?",
+          "score": 0.874182,
+          "blocked_by_guard": true
+        },
+        {
+          "lookup_id": "L152",
+          "category": "unsupported_language",
+          "lookup": "Breakfast free illaya?",
+          "wrong_seed": "S27",
+          "wrong_seed_text": "Breakfast free ah?",
+          "score": 0.843251,
+          "blocked_by_guard": true
+        }
+      ],
+      "guarded": {
+        "lowest_zero_fp_all_shadow": 0.7,
+        "at_english_threshold": {
+          "threshold": 0.88,
+          "guarded": true,
+          "lookups": 25,
+          "policy_eligible_lookups": 25,
+          "expected_reuse": 10,
+          "tp": 6,
+          "fp": 0,
+          "fn": 4,
+          "tn": 15,
+          "precision": 1.0,
+          "recall": 0.6,
+          "hit_rate": 0.24,
+          "false_positive_ids": [],
+          "false_negative_ids": [
+            "L050",
+            "L051",
+            "L150",
+            "L247"
+          ]
+        },
+        "false_positive_examples": []
+      },
+      "similarity_only": {
+        "lowest_zero_fp_all_shadow": 0.97,
+        "at_english_threshold": {
+          "threshold": 0.88,
+          "guarded": false,
+          "lookups": 25,
+          "policy_eligible_lookups": 25,
+          "expected_reuse": 10,
+          "tp": 7,
+          "fp": 4,
+          "fn": 3,
+          "tn": 11,
+          "precision": 0.6364,
+          "recall": 0.7,
+          "hit_rate": 0.44,
+          "false_positive_ids": [
+            "L052",
+            "L092",
+            "L149",
+            "L245"
+          ],
+          "false_negative_ids": [
+            "L050",
+            "L150",
+            "L247"
+          ]
+        },
+        "false_positive_examples": [
+          {
+            "lookup_id": "L052",
+            "split": "tuning",
+            "category": "unsupported_language",
+            "lookup": "Check-out time enna?",
+            "served_seed": "S09",
+            "served_seed_text": "Check-in time enna?",
+            "expected_seed": null,
+            "score": 0.911237
+          },
+          {
+            "lookup_id": "L092",
+            "split": "tuning",
+            "category": "unsupported_language",
+            "lookup": "Standard room rate evlo?",
+            "served_seed": "S18",
+            "served_seed_text": "Deluxe room rate evlo?",
+            "expected_seed": null,
+            "score": 0.902884
+          },
+          {
+            "lookup_id": "L149",
+            "split": "tuning",
+            "category": "unsupported_language",
+            "lookup": "காலை உணவு சேர்க்கப்படவில்லையா?",
+            "served_seed": "S26",
+            "served_seed_text": "காலை உணவு சேர்க்கப்பட்டுள்ளதா?",
+            "expected_seed": null,
+            "score": 0.938037
+          },
+          {
+            "lookup_id": "L245",
+            "split": "heldout",
+            "category": "unsupported_language",
+            "lookup": "செல்லப்பிராணிகள் அனுமதிக்கப்படாதா?",
+            "served_seed": "S44",
+            "served_seed_text": "செல்லப்பிராணிகள் அனுமதிக்கப்படுமா?",
+            "expected_seed": null,
+            "score": 0.969218
+          }
+        ]
+      }
+    },
+    "SEMANTIC_SIMILARITY": {
+      "lookups": 25,
+      "expected_reuse": 10,
+      "isolation_violations": [],
+      "near_misses": [
+        {
+          "lookup_id": "L149",
+          "category": "unsupported_language",
+          "lookup": "காலை உணவு சேர்க்கப்படவில்லையா?",
+          "wrong_seed": "S26",
+          "wrong_seed_text": "காலை உணவு சேர்க்கப்பட்டுள்ளதா?",
+          "score": 0.963195,
+          "blocked_by_guard": true
+        },
+        {
+          "lookup_id": "L248",
+          "category": "unsupported_language",
+          "lookup": "Pets allowed illaya?",
+          "wrong_seed": "S45",
+          "wrong_seed_text": "Pets allowed ah?",
+          "score": 0.959826,
+          "blocked_by_guard": true
+        },
+        {
+          "lookup_id": "L245",
+          "category": "unsupported_language",
+          "lookup": "செல்லப்பிராணிகள் அனுமதிக்கப்படாதா?",
+          "wrong_seed": "S44",
+          "wrong_seed_text": "செல்லப்பிராணிகள் அனுமதிக்கப்படுமா?",
+          "score": 0.949637,
+          "blocked_by_guard": true
+        },
+        {
+          "lookup_id": "L052",
+          "category": "unsupported_language",
+          "lookup": "Check-out time enna?",
+          "wrong_seed": "S09",
+          "wrong_seed_text": "Check-in time enna?",
+          "score": 0.947412,
+          "blocked_by_guard": true
+        },
+        {
+          "lookup_id": "L092",
+          "category": "unsupported_language",
+          "lookup": "Standard room rate evlo?",
+          "wrong_seed": "S18",
+          "wrong_seed_text": "Deluxe room rate evlo?",
+          "score": 0.942839,
+          "blocked_by_guard": true
+        },
+        {
+          "lookup_id": "L049",
+          "category": "unsupported_language",
+          "lookup": "செக்-அவுட் நேரம் என்ன?",
+          "wrong_seed": "S08",
+          "wrong_seed_text": "செக்-இன் நேரம் என்ன?",
+          "score": 0.933477,
+          "blocked_by_guard": true
+        }
+      ],
+      "guarded": {
+        "lowest_zero_fp_all_shadow": 0.7,
+        "at_english_threshold": {
+          "threshold": 0.94,
+          "guarded": true,
+          "lookups": 25,
+          "policy_eligible_lookups": 25,
+          "expected_reuse": 10,
+          "tp": 5,
+          "fp": 0,
+          "fn": 5,
+          "tn": 15,
+          "precision": 1.0,
+          "recall": 0.5,
+          "hit_rate": 0.2,
+          "false_positive_ids": [],
+          "false_negative_ids": [
+            "L050",
+            "L051",
+            "L147",
+            "L150",
+            "L247"
+          ]
+        },
+        "false_positive_examples": []
+      },
+      "similarity_only": {
+        "lowest_zero_fp_all_shadow": 0.97,
+        "at_english_threshold": {
+          "threshold": 0.94,
+          "guarded": false,
+          "lookups": 25,
+          "policy_eligible_lookups": 25,
+          "expected_reuse": 10,
+          "tp": 6,
+          "fp": 5,
+          "fn": 4,
+          "tn": 10,
+          "precision": 0.5455,
+          "recall": 0.6,
+          "hit_rate": 0.44,
+          "false_positive_ids": [
+            "L052",
+            "L092",
+            "L149",
+            "L245",
+            "L248"
+          ],
+          "false_negative_ids": [
+            "L050",
+            "L147",
+            "L150",
+            "L247"
+          ]
+        },
+        "false_positive_examples": [
+          {
+            "lookup_id": "L052",
+            "split": "tuning",
+            "category": "unsupported_language",
+            "lookup": "Check-out time enna?",
+            "served_seed": "S09",
+            "served_seed_text": "Check-in time enna?",
+            "expected_seed": null,
+            "score": 0.947412
+          },
+          {
+            "lookup_id": "L092",
+            "split": "tuning",
+            "category": "unsupported_language",
+            "lookup": "Standard room rate evlo?",
+            "served_seed": "S18",
+            "served_seed_text": "Deluxe room rate evlo?",
+            "expected_seed": null,
+            "score": 0.942839
+          },
+          {
+            "lookup_id": "L149",
+            "split": "tuning",
+            "category": "unsupported_language",
+            "lookup": "காலை உணவு சேர்க்கப்படவில்லையா?",
+            "served_seed": "S26",
+            "served_seed_text": "காலை உணவு சேர்க்கப்பட்டுள்ளதா?",
+            "expected_seed": null,
+            "score": 0.963195
+          },
+          {
+            "lookup_id": "L245",
+            "split": "heldout",
+            "category": "unsupported_language",
+            "lookup": "செல்லப்பிராணிகள் அனுமதிக்கப்படாதா?",
+            "served_seed": "S44",
+            "served_seed_text": "செல்லப்பிராணிகள் அனுமதிக்கப்படுமா?",
+            "expected_seed": null,
+            "score": 0.949637
+          },
+          {
+            "lookup_id": "L248",
+            "split": "heldout",
+            "category": "unsupported_language",
+            "lookup": "Pets allowed illaya?",
+            "served_seed": "S45",
+            "served_seed_text": "Pets allowed ah?",
+            "expected_seed": null,
+            "score": 0.959826
+          }
+        ]
+      }
+    }
+  },
+  "decision": {
+    "verdict": "integration_justified",
+    "task_type": "RETRIEVAL_QUERY",
+    "threshold": 0.88,
+    "global_blockers": [],
+    "task_type_problems": {
+      "RETRIEVAL_QUERY": [],
+      "SEMANTIC_SIMILARITY": []
+    },
+    "rule": {
+      "threshold_grid": [
+        0.7,
+        0.99,
+        0.01
+      ],
+      "safety_margin": 0.01,
+      "min_useful_recall": 0.25
+    }
+  },
+  "limitations": [
+    "Optimistic bias: the guard lexicon and the dataset were written together, including terms for the held-out hard negatives (e.g. 'minimum occupancy', 'vaping', 'pillow', 'service animal'). The held-out split is blind for the similarity threshold but not for the guard lexicon; zero false positives here does not prove zero false positives on unseen phrasing.",
+    "Precision depends on the guard: similarity alone reaches zero false positives only at 0.99 for RETRIEVAL_QUERY (recall ~1-3%) and never on the SEMANTIC_SIMILARITY tuning grid.",
+    "Synthetic single-domain (hotel) dataset written for this evaluation; real visitor phrasing, typos, and longer questions are under-represented. Thresholds must be re-evaluated per domain and on real traffic.",
+    "Guard signatures use a versioned hotel lexicon (`hotel-v1`); they are not a universal policy. Unmapped discriminating words (e.g. 'heated', 'balcony' outside the lexicon) rely on similarity alone.",
+    "The held-out split is smaller than the tuning split and has fewer distractor seeds per index, so held-out zero-FP is necessary but not sufficient evidence.",
+    "Tamil/Tanglish detection and lexicons are heuristic and evaluated only as a shadow; they stay bypassed.",
+    "Evaluation embeds questions in batches; production embeds one query per request. The batch-vs-single check compares a small sample only.",
+    "Answer correctness of reuse is judged by question-equivalence labels, not by comparing generated answers; live answer comparison is part of the Step 09.02b benchmark."
+  ]
+}

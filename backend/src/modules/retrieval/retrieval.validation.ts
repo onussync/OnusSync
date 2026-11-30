@@ -98,7 +98,11 @@ export function validateRetrievalCandidatesInput(
     }
     return {
       documentId: validateUuid(candidate.documentId, 'documentId'),
-      documentVersionId: validateUuid(candidate.documentVersionId, 'documentVersionId'),
+      // null = no version claim (cached citations); the SQL join still requires the active version.
+      documentVersionId:
+        candidate.documentVersionId === null
+          ? null
+          : validateUuid(candidate.documentVersionId, 'documentVersionId'),
       chunkId: validateUuid(candidate.chunkId, 'chunkId'),
       score: candidate.score,
     };

@@ -1,4 +1,6 @@
 import { Router } from 'express';
+import { env } from '../../config/env.js';
+import { createRateLimitMiddleware } from '../../integrations/redis/rate-limiter.js';
 import { requireTenantMembership } from '../../middlewares/tenant.js';
 import {
   handleAcceptConversationHandoff,
@@ -57,9 +59,22 @@ conversationsRouter.post(
   requireTenantMembership(['owner', 'operator']),
   handlePostConversationMessage,
 );
+const aiTurnRateLimiter = createRateLimitMiddleware({
+  policyName: 'ai_turn',
+  maxRequests: env.redisRateLimitAiMax,
+  windowSeconds: env.redisRateLimitAiWindowSeconds,
+  failClosed: env.redisRateLimitFailClosed,
+  keyExtractor: (req) => {
+    const businessId = req.tenant?.businessId ?? 'unknown';
+    const userId = req.auth?.user.id ?? 'unknown';
+    return `t:${businessId}:u:${userId}`;
+  },
+});
+
 conversationsRouter.post(
   '/:conversationId/turns',
   requireTenantMembership(['owner', 'operator']),
+  aiTurnRateLimiter,
   handleCreateConversationTurn,
 );
 conversationsRouter.post(

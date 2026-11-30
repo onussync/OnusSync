@@ -14,6 +14,8 @@ from google.genai import errors, types
 logger = logging.getLogger(__name__)
 
 RETRYABLE_STATUS_CODES = frozenset({408, 429, 500, 502, 503, 504})
+# Task types callers may request explicitly for question-to-question comparison.
+QUESTION_EMBEDDING_TASK_TYPES = frozenset({"RETRIEVAL_QUERY", "SEMANTIC_SIMILARITY"})
 
 
 class GeminiEmbeddingError(RuntimeError):
@@ -70,6 +72,12 @@ class GeminiEmbeddingAdapter:
         self._max_retries = max_retries
         self._retry_base_delay_seconds = retry_base_delay_ms / 1000.0
         self._client = client if client is not None else genai.Client(api_key=api_key)
+        self._api_call_count = 0
+
+    @property
+    def api_call_count(self) -> int:
+        """Number of embed_content API requests attempted (including retries)."""
+        return self._api_call_count
 
     @property
     def model(self) -> str:
@@ -90,6 +98,7 @@ class GeminiEmbeddingAdapter:
             task_type=task_type,
             output_dimensionality=self._dimensions,
         )
+        self._api_call_count += 1
         try:
             response = await self._client.aio.models.embed_content(
                 model=self._model,
@@ -191,6 +200,22 @@ class GeminiEmbeddingAdapter:
         vectors = await self._embed_with_retries([cleaned], task_type="RETRIEVAL_QUERY")
         return vectors[0]
 
+    async def embed_questions(
+        self, texts: Sequence[str], *, task_type: str
+    ) -> list[list[float]]:
+        """Embed questions in bounded batches with an allowlisted question task type."""
+        if task_type not in QUESTION_EMBEDDING_TASK_TYPES:
+            raise ValueError(f"Unsupported question embedding task type: {task_type}.")
+        cleaned = [text.strip() for text in texts]
+        if any(not text for text in cleaned):
+            raise GeminiEmbeddingError("Question text must not be empty.", retryable=False)
+
+        all_vectors: list[list[float]] = []
+        for start in range(0, len(cleaned), self._batch_size):
+            batch = cleaned[start : start + self._batch_size]
+            all_vectors.extend(await self._embed_with_retries(batch, task_type=task_type))
+        return all_vectors
+
     async def aclose(self) -> None:
         """Close the async SDK transport cleanly."""
         aio_client = getattr(self._client, "aio", None)
@@ -250,6 +275,13 @@ class MockEmbeddingAdapter:
         if not cleaned:
             raise GeminiEmbeddingError("Query text must not be empty.", retryable=False)
         return self._vector_for_text(cleaned)
+
+    async def embed_questions(
+        self, texts: Sequence[str], *, task_type: str
+    ) -> list[list[float]]:
+        if task_type not in QUESTION_EMBEDDING_TASK_TYPES:
+            raise ValueError(f"Unsupported question embedding task type: {task_type}.")
+        return [self._vector_for_text(f"{task_type}:{text.strip()}") for text in texts]
 
     async def aclose(self) -> None:
         return None

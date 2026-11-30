@@ -82,6 +82,18 @@ export interface AiRespondRequest {
     messages: AiConversationMessageItem[];
     userMessage: string;
   };
+  cacheContext?: AiCacheContext;
+}
+
+/** Trusted Node.js cache context; the AI service only uses it for semantic caching. */
+export interface AiCacheContext {
+  knowledgeEpoch: number;
+  semanticCacheAllowed: boolean;
+}
+
+export interface AiCacheInfo {
+  layer: 'semantic';
+  similarity: number;
 }
 
 export interface AiCitation {
@@ -123,6 +135,7 @@ export interface AiRespondResponse {
   citations: AiCitation[];
   toolProposals: AiToolProposal[];
   pendingInterrupt?: AiPendingInterrupt | null;
+  cache?: AiCacheInfo;
   usage: AiUsageMetadata;
 }
 
@@ -310,7 +323,7 @@ export function validateAiDelegationClaims(value: unknown): AiDelegationClaims {
 export function validateAiRespondRequest(value: unknown): AiRespondRequest {
   const record = asStrictRecord(
     value,
-    ['contractVersion', 'requestId', 'idempotencyKey', 'deadlineAtMs', 'scope', 'assistant', 'conversation'],
+    ['contractVersion', 'requestId', 'idempotencyKey', 'deadlineAtMs', 'scope', 'assistant', 'conversation', 'cacheContext'],
     'request',
   );
 
@@ -450,6 +463,18 @@ export function validateAiRespondRequest(value: unknown): AiRespondRequest {
     scope,
     assistant,
     conversation: { messages, userMessage },
+    ...(record.cacheContext !== undefined ? { cacheContext: validateCacheContext(record.cacheContext) } : {}),
+  };
+}
+
+function validateCacheContext(value: unknown): AiCacheContext {
+  const record = asStrictRecord(value, ['knowledgeEpoch', 'semanticCacheAllowed'], 'cacheContext');
+  if (typeof record.semanticCacheAllowed !== 'boolean') {
+    throw new HttpError(400, 'AI_CONTRACT_VALIDATION_ERROR', 'cacheContext.semanticCacheAllowed must be a boolean.');
+  }
+  return {
+    knowledgeEpoch: validatePositiveInt(record.knowledgeEpoch, 'cacheContext.knowledgeEpoch', 1),
+    semanticCacheAllowed: record.semanticCacheAllowed,
   };
 }
 
@@ -488,6 +513,7 @@ export function validateAiRespondResponse(value: unknown, expectedRequestId: str
     'citations',
     'toolProposals',
     'pendingInterrupt',
+    'cache',
     'usage',
   ]);
 
@@ -629,6 +655,7 @@ export function validateAiRespondResponse(value: unknown, expectedRequestId: str
     citations,
     toolProposals,
     ...(pendingInterrupt !== undefined ? { pendingInterrupt } : {}),
+    ...(record.cache !== undefined && record.cache !== null ? { cache: parseCacheInfo(record.cache) } : {}),
     usage: {
       inputTokens: validateNonNegativeInt(usageRecord.inputTokens, 'inputTokens'),
       outputTokens: validateNonNegativeInt(usageRecord.outputTokens, 'outputTokens'),
@@ -638,3 +665,21 @@ export function validateAiRespondResponse(value: unknown, expectedRequestId: str
   };
 }
 
+
+function parseCacheInfo(value: unknown): AiCacheInfo {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    throw new Error('Invalid AI response cache.');
+  }
+  const record = value as Record<string, unknown>;
+  if (
+    Object.keys(record).some((key) => key !== 'layer' && key !== 'similarity') ||
+    record.layer !== 'semantic' ||
+    typeof record.similarity !== 'number' ||
+    !Number.isFinite(record.similarity) ||
+    record.similarity < 0 ||
+    record.similarity > 1
+  ) {
+    throw new Error('Invalid AI response cache.');
+  }
+  return { layer: 'semantic', similarity: record.similarity };
+}

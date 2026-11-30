@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import { postgresPool } from '../../integrations/database/postgres.js';
 import { HttpError } from '../../utils/http-error.js';
+import { enqueueWebhookEvent } from '../webhooks/webhooks.outbox.js';
 import type {
   ApprovalAuditEvent,
   ApprovalRequestRecord,
@@ -495,6 +496,14 @@ export async function approveBookingTransactional(params: {
        WHERE business_id = $1 AND id = $2`,
       [params.businessId, booking.id],
     );
+
+    // Transactional outbox: booking.confirmed commits atomically with the confirmation.
+    await enqueueWebhookEvent(client, {
+      businessId: params.businessId,
+      eventType: 'booking.confirmed',
+      aggregateId: booking.id,
+      payload: { bookingId: booking.id, slotId: slot.id, approvalId: approval.id },
+    });
 
     const nextResumeStatus: ApprovalResumeStatus = approval.thread_id ? 'pending' : 'not_needed';
     const updatedApp = await client.query<ApprovalRow>(

@@ -233,7 +233,10 @@ class ApplicationTests(unittest.TestCase):
 
         self.assertEqual(status_code, 200)
         self.assertEqual(headers["cache-control"], "no-store")
-        self.assertEqual(body, {"status": "ok", "subject": "service:backend"})
+        self.assertEqual(body["status"], "ok")
+        self.assertEqual(body["subject"], "service:backend")
+        self.assertIsInstance(body["runtimeFingerprint"], str)
+        self.assertEqual(len(body["runtimeFingerprint"]), 16)
 
     def test_internal_health_rejects_missing_forged_expired_and_wrong_scope_tokens(
         self,

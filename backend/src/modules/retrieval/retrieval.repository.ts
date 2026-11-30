@@ -119,7 +119,7 @@ export async function validateRetrievalCandidates(
     // Reject mismatched (document_id, document_version_id, chunk_id) tuples from vector payloads.
     if (
       row.document_id !== candidate.documentId ||
-      row.document_version_id !== candidate.documentVersionId
+      (candidate.documentVersionId !== null && row.document_version_id !== candidate.documentVersionId)
     ) {
       continue;
     }

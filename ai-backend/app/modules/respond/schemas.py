@@ -176,6 +176,20 @@ class AiConversationPayload(StrictContractModel):
     user_message: str = Field(alias="userMessage", min_length=1, max_length=4000)
 
 
+class AiCacheContext(StrictContractModel):
+    """Trusted Node.js cache context (knowledge epoch read from PostgreSQL before the call)."""
+
+    knowledge_epoch: StrictInt = Field(alias="knowledgeEpoch", ge=1)
+    semantic_cache_allowed: StrictBool = Field(alias="semanticCacheAllowed")
+
+
+class AiCacheInfo(StrictContractModel):
+    """Marks a response served from the semantic cache."""
+
+    layer: Literal["semantic"] = "semantic"
+    similarity: float = Field(ge=0.0, le=1.0)
+
+
 class AiRespondRequest(StrictContractModel):
     """Private Node.js-to-FastAPI AI respond contract (v1.0)."""
 
@@ -188,6 +202,7 @@ class AiRespondRequest(StrictContractModel):
     scope: AiScopeContext
     assistant: AiRequestAssistantConfig
     conversation: AiConversationPayload
+    cache_context: AiCacheContext | None = Field(default=None, alias="cacheContext")
 
     @model_validator(mode="after")
     def validate_cross_fields(self) -> "AiRespondRequest":
@@ -258,6 +273,7 @@ class AiRespondResponse(StrictContractModel):
     pending_interrupt: AiPendingInterrupt | None = Field(
         default=None, alias="pendingInterrupt"
     )
+    cache: AiCacheInfo | None = None
     usage: AiUsageMetadata
 
     @model_serializer(mode="wrap")
@@ -265,6 +281,8 @@ class AiRespondResponse(StrictContractModel):
         data = handler(self)
         if data.get("pendingInterrupt") is None:
             data.pop("pendingInterrupt", None)
+        if data.get("cache") is None:
+            data.pop("cache", None)
         return data
 
 

@@ -10,6 +10,16 @@ import httpx2
 RETRYABLE_QDRANT_STATUSES = frozenset({408, 429, 500, 502, 503, 504})
 COLLECTION_SANITIZE_PATTERN = re.compile(r"[^A-Za-z0-9_-]")
 
+KNOWLEDGE_PAYLOAD_INDEXES: tuple[tuple[str, dict[str, Any] | str], ...] = (
+    ("business_id", {"type": "keyword", "is_tenant": True}),
+    ("document_id", "keyword"),
+    ("document_version_id", "keyword"),
+    ("location_id", "keyword"),
+    ("visibility", "keyword"),
+    ("chunk_version", "keyword"),
+    ("embedding_model_version", "keyword"),
+)
+
 
 class QdrantError(RuntimeError):
     """Raised when Qdrant operations fail or detect incompatible collection schema."""
@@ -117,7 +127,13 @@ class QdrantVectorStore:
 
         return response.status_code, data
 
-    async def ensure_collection(self, collection_name: str, vector_size: int) -> None:
+    async def ensure_collection(
+        self,
+        collection_name: str,
+        vector_size: int,
+        *,
+        payload_indexes: Sequence[tuple[str, dict[str, Any] | str]] = KNOWLEDGE_PAYLOAD_INDEXES,
+    ) -> None:
         """Create the versioned collection if missing, or verify vector compatibility."""
         status_code, body = await self._request(
             "GET",
@@ -150,16 +166,7 @@ class QdrantVectorStore:
                 },
             )
 
-        index_specs: list[tuple[str, dict[str, Any] | str]] = [
-            ("business_id", {"type": "keyword", "is_tenant": True}),
-            ("document_id", "keyword"),
-            ("document_version_id", "keyword"),
-            ("location_id", "keyword"),
-            ("visibility", "keyword"),
-            ("chunk_version", "keyword"),
-            ("embedding_model_version", "keyword"),
-        ]
-        for field_name, field_schema in index_specs:
+        for field_name, field_schema in payload_indexes:
             await self._request(
                 "PUT",
                 f"/collections/{collection_name}/index",
@@ -168,6 +175,14 @@ class QdrantVectorStore:
                     "field_schema": field_schema,
                 },
             )
+
+    async def delete_collection(self, collection_name: str) -> None:
+        """Delete a collection idempotently; safe no-op if it does not exist."""
+        await self._request(
+            "DELETE",
+            f"/collections/{collection_name}",
+            allowed_statuses=frozenset({200, 404}),
+        )
 
     async def upsert_points(
         self,

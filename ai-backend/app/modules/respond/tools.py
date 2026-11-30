@@ -19,6 +19,7 @@ from app.integrations.gemini_embeddings import EmbeddingAdapter
 from app.integrations.langchain_gemini import MAX_ANSWER_LENGTH, LangChainGeminiAdapter
 from app.integrations.qdrant_client import QdrantVectorStore
 from app.modules.respond.langchain_rag import build_langchain_history
+from app.modules.respond.mcp_client import call_lookup_availability_via_mcp
 from app.modules.respond.rag import (
     _derive_trusted_retrieve_request,
     build_rag_context_and_citations,
@@ -179,6 +180,11 @@ async def execute_lookup_availability(
     backend_transport: httpx2.AsyncBaseTransport | None = None,
 ) -> dict[str, Any]:
     """Execute read-only availability lookup using trusted tenant/location scope."""
+    if settings.tool_transport == "mcp":
+        return await call_lookup_availability_via_mcp(
+            args, request_data, settings, http_transport=backend_transport
+        )
+
     token = sign_worker_service_token(settings, scope="appointments:read")
     url = f"{settings.backend_service_url}/api/v1/internal/appointments/availability"
     headers = {

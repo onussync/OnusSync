@@ -63,7 +63,7 @@ test('readiness uses a read-only query and returns a non-cacheable success', asy
   const response = await fetch(`${backendUrl}/api/v1/health/ready`);
   assert.equal(response.status, 200);
   assert.equal(response.headers.get('cache-control'), 'no-store');
-  assert.deepEqual(await response.json(), { status: 'ok', database: 'ready' });
+  assert.deepEqual(await response.json(), { status: 'ok', database: 'ready', redis: 'disabled' });
   assert.deepEqual(query.mock.calls[0].arguments, ['SELECT 1']);
 });
 

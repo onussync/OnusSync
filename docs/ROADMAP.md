@@ -101,10 +101,10 @@ Long-term cross-session preferences and multi-agent teams remain optional in Pha
 
 | Step | Deliverable | Dependency | Verification / exit condition |
 | --- | --- | --- | --- |
-| 09.01 | Shared Redis rate limits and scoped exact caching | 08.03 | Tenant isolation, TTL, invalidation, concurrency, outage behavior, and duplicate-work protection tested |
-| 09.02 | Evaluate and add semantic caching for safe informational answers only | 09.01 | Qdrant candidates plus Redis values; threshold dataset, version/deletion invalidation, and personalized/tool-query bypass verified |
-| 09.03 | One allowlisted MCP server and client adapter around existing Node.js operations (`FR-11`) | 09.02 | Permission parity with direct tools, scoped delegation, malformed tool output, and server outage tests |
-| 09.04 | Versioned REST integration contract and durable outbound webhook delivery to a local mock receiver | 09.03 | Signed payload, delivery ID, retry/backoff, replay/duplicate handling, and failed-delivery status verified |
+| 09.01 | Shared Redis rate limits and scoped exact caching | 08.03 | **Verified** in [PROGRESS.md](PROGRESS.md) (tenant isolation, TTL, epoch invalidation, concurrent rate limits, singleflight, outage policy, and live benchmark tested) |
+| 09.02 | Evaluate and add semantic caching for safe informational answers only | 09.01 | **Verified** in [PROGRESS.md](PROGRESS.md) (09.02a threshold evaluation; 09.02b off/shadow/active runtime with Qdrant candidates plus Redis values, guard signatures, epoch/citation invalidation, personalized/tool/multi-turn bypass, live benchmark) |
+| 09.03 | One allowlisted MCP server and client adapter around existing Node.js operations (`FR-11`) | 09.02 | **Verified** in [PROGRESS.md](PROGRESS.md) (Node.js MCP server exposing only `lookup_availability`, Python MCP client adapter behind `AI_TOOL_TRANSPORT=direct` default; permission parity, `mcp:tools` scoped delegation with PostgreSQL re-authorization, malformed output, and server outage tested; live cross-SDK and LangChain/LangGraph end-to-end runs) |
+| 09.04 | Versioned REST integration contract and durable outbound webhook delivery to a local mock receiver | 09.03 | **Verified** in [PROGRESS.md](PROGRESS.md) (migrations `0028`–`0030`; transactional outbox for `lead.created`/`booking.confirmed`, HMAC-signed `v1` envelope with stable `webhook-id`, leased worker with backoff/fencing, SSRF-pinned transport, rotation, redelivery, and failed-delivery status tested live) |
 
 Use existing PostgreSQL job state for asynchronous work until measured needs justify a queue dependency. A local mock demonstrates SaaS integration patterns; real CRM/ERP OAuth credentials and external writes are future commercial scope.
 

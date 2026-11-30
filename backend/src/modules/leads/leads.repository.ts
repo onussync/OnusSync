@@ -1,5 +1,6 @@
 import { postgresPool } from '../../integrations/database/postgres.js';
 import { HttpError } from '../../utils/http-error.js';
+import { enqueueWebhookEvent } from '../webhooks/webhooks.outbox.js';
 import type {
   CreateLeadInput,
   LeadRecord,
@@ -142,8 +143,23 @@ export async function createLead(
       ],
     );
 
+    const lead = mapLead(inserted.rows[0]!);
+    // Transactional outbox: the event commits or rolls back with the lead itself.
+    await enqueueWebhookEvent(client, {
+      businessId,
+      eventType: 'lead.created',
+      aggregateId: lead.id,
+      payload: {
+        leadId: lead.id,
+        locationId: lead.locationId,
+        conversationId: lead.conversationId,
+        source: lead.source,
+        status: lead.status,
+      },
+    });
+
     await client.query('COMMIT');
-    return { lead: mapLead(inserted.rows[0]!), replayed: false };
+    return { lead, replayed: false };
   } catch (error) {
     await client.query('ROLLBACK').catch(() => undefined);
     if ((error as { code?: string }).code === '23505') {

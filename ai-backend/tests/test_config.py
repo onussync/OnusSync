@@ -168,3 +168,42 @@ class SettingsTests(unittest.TestCase):
         self.assertGreaterEqual(
             len(settings.internal_auth_secret.get_secret_value()), 32
         )
+
+    def test_redis_settings_validation(self) -> None:
+        with self.assertRaises(ValidationError):
+            Settings(
+                _env_file=None,
+                internal_auth_secret=TEST_INTERNAL_SECRET,
+                gemini_api_key=TEST_GEMINI_KEY,
+                redis_enabled=True,
+                redis_url=None,
+            )
+
+        with self.assertRaises(ValidationError) as raised:
+            Settings(
+                _env_file=None,
+                internal_auth_secret=TEST_INTERNAL_SECRET,
+                gemini_api_key=TEST_GEMINI_KEY,
+                redis_enabled=True,
+                redis_url="http://secret-user:secret-pass@127.0.0.1:6379/0",
+            )
+        self.assertNotIn("secret-pass", str(raised.exception))
+
+        with self.assertRaises(ValidationError):
+            Settings(
+                _env_file=None,
+                internal_auth_secret=TEST_INTERNAL_SECRET,
+                gemini_api_key=TEST_GEMINI_KEY,
+                redis_key_prefix="bad:prefix*",
+            )
+
+        valid = Settings(
+            _env_file=None,
+            internal_auth_secret=TEST_INTERNAL_SECRET,
+            gemini_api_key=TEST_GEMINI_KEY,
+            redis_enabled=True,
+            redis_url="redis://127.0.0.1:6379/0",
+            redis_key_prefix="onussync_test",
+        )
+        self.assertTrue(valid.redis_enabled)
+        self.assertEqual(valid.redis_key_prefix, "onussync_test")

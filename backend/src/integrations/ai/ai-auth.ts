@@ -120,6 +120,8 @@ export interface VerifiedWorkerTokenContext {
   scopes: ReadonlySet<string>;
   issuedAt: number;
   expiresAt: number;
+  /** Raw, unvalidated `delegation` claim; consumers must validate it strictly before use. */
+  delegation: unknown;
 }
 
 function decodeCanonicalBase64Url(segment: string): Buffer {
@@ -232,5 +234,6 @@ export function verifyInternalWorkerToken(
     scopes,
     issuedAt: iat,
     expiresAt: exp,
+    delegation: payload.delegation,
   };
 }

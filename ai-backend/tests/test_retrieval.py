@@ -430,5 +430,5 @@ class LiveQdrantRetrievalTests(unittest.IsolatedAsyncioTestCase):
                 texts2, {"Alpha Loc1 Public Check-in", "Alpha Loc1 Staff Secret"}
             )
         finally:
-            async with httpx2.AsyncClient(timeout=2.0) as cleanup:
+            async with httpx2.AsyncClient(timeout=20.0) as cleanup:
                 await cleanup.delete(f"{qdrant_url}/collections/{collection}")

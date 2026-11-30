@@ -24,6 +24,13 @@ const validateEnv = (values) =>
     ...values,
   });
 
+const webhookDefaults = {
+  webhookWorkerEnabled: false, webhookSecretEncryptionKey: null, webhookSecretEncryptionKeyVersion: 1,
+  webhookDeliveryTimeoutMs: 5000, webhookMaxAttempts: 6, webhookRetryBaseSeconds: 30,
+  webhookRetryMaxSeconds: 3600, webhookLeaseSeconds: 60, webhookWorkerPollIntervalMs: 5000,
+  webhookWorkerBatchSize: 10, webhookAllowLoopbackTargets: false, webhookSecretRotationGraceSeconds: 86_400,
+};
+
 test('unspecified optional settings receive safe development defaults', () => {
   assert.deepEqual(validateEnv({}), {
     port: 3000, nodeEnv: 'development', corsOrigins: ['http://localhost:5173'],
@@ -34,6 +41,15 @@ test('unspecified optional settings receive safe development defaults', () => {
     databaseQueryTimeoutMs: 5000, authSessionTtlMs: 28_800_000,
     authLoginMaxAttempts: 5, authLoginWindowMs: 900_000, authLoginLockoutMs: 900_000,
     conversationRetentionDays: 90, documentMaxBytes: 262_144,
+    redisEnabled: false, redisUrl: null, redisConnectTimeoutMs: 5000,
+    redisCommandTimeoutMs: 2000, redisKeyPrefix: 'onussync',
+    redisExactCacheEnabled: true, redisExactCacheTtlSeconds: 300,
+    redisSingleflightWaitMs: 1500, redisSingleflightLockTtlSeconds: 15,
+    redisRateLimitEnabled: true, redisRateLimitFailClosed: true,
+    redisRateLimitLoginMax: 20, redisRateLimitLoginWindowSeconds: 60,
+    redisRateLimitAiMax: 30, redisRateLimitAiWindowSeconds: 60,
+    mcpServerEnabled: false,
+    ...webhookDefaults,
   });
 });
 
@@ -61,6 +77,15 @@ test('valid environment values and multiple origins are parsed', () => {
     databaseQueryTimeoutMs: 5000, authSessionTtlMs: 60_000,
     authLoginMaxAttempts: 8, authLoginWindowMs: 120_000, authLoginLockoutMs: 300_000,
     conversationRetentionDays: 180, documentMaxBytes: 524_288,
+    redisEnabled: false, redisUrl: null, redisConnectTimeoutMs: 5000,
+    redisCommandTimeoutMs: 2000, redisKeyPrefix: 'onussync',
+    redisExactCacheEnabled: true, redisExactCacheTtlSeconds: 300,
+    redisSingleflightWaitMs: 1500, redisSingleflightLockTtlSeconds: 15,
+    redisRateLimitEnabled: true, redisRateLimitFailClosed: true,
+    redisRateLimitLoginMax: 20, redisRateLimitLoginWindowSeconds: 60,
+    redisRateLimitAiMax: 30, redisRateLimitAiWindowSeconds: 60,
+    mcpServerEnabled: false,
+    ...webhookDefaults,
   });
 });
 
@@ -88,7 +113,18 @@ test('the trackable example contains valid non-secret configuration', () => {
     'AI_INTERNAL_AUTH_TOKEN_TTL_SECONDS', 'AI_SERVICE_TIMEOUT_MS', 'AI_SERVICE_URL',
     'AUTH_LOGIN_LOCKOUT_MS', 'AUTH_LOGIN_MAX_ATTEMPTS', 'AUTH_LOGIN_WINDOW_MS', 'AUTH_SESSION_TTL_MS',
     'CONVERSATION_RETENTION_DAYS', 'CORS_ORIGIN', 'DATABASE_CONNECTION_TIMEOUT_MS', 'DATABASE_IDLE_TIMEOUT_MS',
-    'DATABASE_QUERY_TIMEOUT_MS', 'DATABASE_URL', 'DOCUMENT_MAX_BYTES', 'NODE_ENV', 'PORT',
+    'DATABASE_QUERY_TIMEOUT_MS', 'DATABASE_URL', 'DOCUMENT_MAX_BYTES', 'MCP_SERVER_ENABLED', 'NODE_ENV', 'PORT',
+    'REDIS_COMMAND_TIMEOUT_MS', 'REDIS_CONNECT_TIMEOUT_MS', 'REDIS_ENABLED',
+    'REDIS_EXACT_CACHE_ENABLED', 'REDIS_EXACT_CACHE_TTL_SECONDS', 'REDIS_KEY_PREFIX',
+    'REDIS_RATE_LIMIT_AI_MAX', 'REDIS_RATE_LIMIT_AI_WINDOW_SECONDS',
+    'REDIS_RATE_LIMIT_ENABLED', 'REDIS_RATE_LIMIT_FAIL_CLOSED',
+    'REDIS_RATE_LIMIT_LOGIN_MAX', 'REDIS_RATE_LIMIT_LOGIN_WINDOW_SECONDS',
+    'REDIS_SINGLEFLIGHT_LOCK_TTL_SECONDS', 'REDIS_SINGLEFLIGHT_WAIT_MS', 'REDIS_URL',
+    'WEBHOOK_ALLOW_LOOPBACK_TARGETS', 'WEBHOOK_DELIVERY_TIMEOUT_MS', 'WEBHOOK_LEASE_SECONDS',
+    'WEBHOOK_MAX_ATTEMPTS', 'WEBHOOK_RETRY_BASE_SECONDS', 'WEBHOOK_RETRY_MAX_SECONDS',
+    'WEBHOOK_SECRET_ENCRYPTION_KEY', 'WEBHOOK_SECRET_ENCRYPTION_KEY_VERSION',
+    'WEBHOOK_SECRET_ROTATION_GRACE_SECONDS', 'WEBHOOK_WORKER_BATCH_SIZE',
+    'WEBHOOK_WORKER_ENABLED', 'WEBHOOK_WORKER_POLL_INTERVAL_MS',
   ]);
   assert.equal(validateEnvironment(example).port, 3000);
 });
@@ -221,4 +257,67 @@ test('internal AI auth secret, issuer, and audience are validated without echoin
       });
     }
   }
+});
+
+test('Redis settings validate URL, booleans, prefix, and bounds without leaking secrets', () => {
+  assert.throws(
+    () => validateEnv({ REDIS_ENABLED: 'true' }),
+    /REDIS_URL must be a valid redis:\/\/ or rediss:\/\/ URL/,
+  );
+
+  assert.throws(
+    () => validateEnv({ REDIS_ENABLED: 'maybe' }),
+    /REDIS_ENABLED must be true or false/,
+  );
+
+  assert.throws(
+    () => validateEnv({ REDIS_URL: 'http://secret:pass@localhost:6379' }),
+    (error) => {
+      assert.match(error.message, /REDIS_URL must be a valid redis:\/\/ or rediss:\/\/ URL/);
+      assert.ok(!error.message.includes('secret'));
+      assert.ok(!error.message.includes('pass'));
+      return true;
+    },
+  );
+
+  assert.throws(
+    () => validateEnv({ REDIS_KEY_PREFIX: 'bad:prefix*' }),
+    /REDIS_KEY_PREFIX must be 1 to 32/,
+  );
+
+  const valid = validateEnv({
+    REDIS_ENABLED: 'true',
+    REDIS_URL: 'redis://127.0.0.1:6379/0',
+    REDIS_KEY_PREFIX: 'onussync_test',
+  });
+  assert.equal(valid.redisEnabled, true);
+  assert.equal(valid.redisUrl, 'redis://127.0.0.1:6379/0');
+  assert.equal(valid.redisKeyPrefix, 'onussync_test');
+});
+
+test('MCP server flag defaults off and accepts only booleans', () => {
+  const base = { AI_INTERNAL_AUTH_SECRET: aiInternalAuthSecret, DATABASE_URL: databaseUrl };
+  assert.equal(validateEnvironment(base).mcpServerEnabled, false);
+  assert.equal(validateEnvironment({ ...base, MCP_SERVER_ENABLED: 'true' }).mcpServerEnabled, true);
+  assert.throws(() => validateEnvironment({ ...base, MCP_SERVER_ENABLED: 'yes-please' }));
+});
+
+test('webhook settings: worker off by default, key required to enable, unsafe combinations rejected', () => {
+  const base = { AI_INTERNAL_AUTH_SECRET: aiInternalAuthSecret, DATABASE_URL: databaseUrl };
+  const key = Buffer.alloc(32, 7).toString('base64');
+  assert.equal(validateEnvironment(base).webhookWorkerEnabled, false);
+  assert.throws(() => validateEnvironment({ ...base, WEBHOOK_WORKER_ENABLED: 'true' }), /WEBHOOK_SECRET_ENCRYPTION_KEY is required/);
+  const enabled = validateEnvironment({ ...base, WEBHOOK_WORKER_ENABLED: 'true', WEBHOOK_SECRET_ENCRYPTION_KEY: key });
+  assert.equal(enabled.webhookWorkerEnabled, true);
+  assert.equal(enabled.webhookSecretEncryptionKey.length, 32);
+  for (const bad of ['short', Buffer.alloc(16).toString('base64'), 'not base64 !!']) {
+    assert.throws(
+      () => validateEnvironment({ ...base, WEBHOOK_SECRET_ENCRYPTION_KEY: bad }),
+      (error) => /32-byte key/.test(error.message) && !error.message.includes(bad),
+    );
+  }
+  assert.throws(() => validateEnvironment({ ...base, NODE_ENV: 'production', WEBHOOK_ALLOW_LOOPBACK_TARGETS: 'true' }), /must be false in production/);
+  assert.throws(() => validateEnvironment({ ...base, WEBHOOK_RETRY_BASE_SECONDS: '60', WEBHOOK_RETRY_MAX_SECONDS: '30' }));
+  assert.throws(() => validateEnvironment({ ...base, WEBHOOK_LEASE_SECONDS: '10', WEBHOOK_DELIVERY_TIMEOUT_MS: '6000' }));
+  assert.throws(() => validateEnvironment({ ...base, WEBHOOK_MAX_ATTEMPTS: '0' }));
 });

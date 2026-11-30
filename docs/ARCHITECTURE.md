@@ -86,7 +86,7 @@ The MCP path is an adapter to the same Node.js business operations, not an indep
 
 ### AI to business tools
 
-The AI service receives only approved tool schemas. Gemini may propose a tool name and arguments; the server validates them. Node.js checks scoped service identity, tenant, caller authority, resource ownership, approval, business constraints, and idempotency before executing a side effect. Tool descriptions and model output do not grant privileges. MCP will later expose this same controlled interface through a standard protocol.
+The AI service receives only approved tool schemas. Gemini may propose a tool name and arguments; the server validates them. Node.js checks scoped service identity, tenant, caller authority, resource ownership, approval, business constraints, and idempotency before executing a side effect. Tool descriptions and model output do not grant privileges. Since Step 09.03, MCP can expose the read-only `lookup_availability` operation through this same controlled interface (opt-in; the direct path stays the default).
 
 ## Data ownership and persistence
 
@@ -196,12 +196,26 @@ Human handoff is also distinct from a tool approval: it changes conversation own
 - Add exact caching before semantic caching. Redis is a disposable key/value cache and shared counter store; see its [data types](https://redis.io/docs/latest/develop/data-types/). Use TTLs, bounded entry sizes, invalidation, and concurrency-safe rate-limit updates.
 - Exact keys include tenant, assistant, audience/permission scope, location, configuration/knowledge/model/prompt versions, and relevant conversation state. Never share private answers between tenants or visitor sessions.
 - For semantic caching, reuse Qdrant for a separate scoped cache-vector collection and store answer values/expiry in Redis. This is an OnusSync design proposal, not a requirement for Redis vector features or another vector database.
+- Implemented in `09.02b`: the AI service owns the semantic layer (`off`/`shadow`/`active`, default `off`) behind the Node.js exact cache. Hits require similarity ≥ the evaluated threshold, an exact guard-signature match from a versioned domain policy (only `hospitality.hotel`, English), matching epoch/scope/runtime identity, and PostgreSQL re-authorization of citations. Semantic hits are never copied into the exact cache.
 - Cache only public, non-personalized informational answers after evaluation. Require compatible scope/version filters, a measured similarity threshold, live Redis TTL, and current source authorization. Dynamic availability, leads, bookings, approvals, and tool results bypass semantic caching.
 - Deletion/version changes invalidate entries and their semantic candidates. Redis misses/outages trigger safe recomputation; sensitive public endpoints fail closed if enforceable shared rate limiting is unavailable. Do not silently permit unlimited model or write calls.
 
 ## MCP, monitoring, and external boundaries
 
-The AI backend will be the [MCP host/client](https://modelcontextprotocol.io/docs/learn/architecture) for one allowlisted demonstration tool server. Introduce a thin adapter around the existing Node.js tool contract. Server identity, allowed tools, argument validation, tenant delegation, network egress restrictions, timeouts, and approvals remain application responsibilities. Do not accept arbitrary tenant-supplied server URLs or forward credentials across services without explicit scoping.
+The AI backend is the [MCP host/client](https://modelcontextprotocol.io/docs/learn/architecture) for one allowlisted demonstration tool server. It uses a thin adapter around the existing Node.js tool contract. Server identity, allowed tools, argument validation, tenant delegation, network egress restrictions, timeouts, and approvals remain application responsibilities. Do not accept arbitrary tenant-supplied server URLs or forward credentials across services without explicit scoping.
+
+Implemented in Step 09.03:
+
+- **Server (Node.js):** `POST /api/v1/internal/mcp` (Streamable HTTP, stateless, JSON responses; GET/DELETE return `405`), mounted only when `MCP_SERVER_ENABLED=true`. A fresh server is built per request and registers only tools in *server allowlist ∩ delegated `allowedTools`*. Today that is at most `lookup_availability`, which is read-only.
+- **Authorization:** the caller needs an AI-worker HS256 token with the dedicated `mcp:tools` scope. `appointments:read` is not accepted. The token must also carry a strictly validated `delegation` claim (`businessId`, `locationId`, `assistantId`, `assistantVersionId`, `conversationId`, `allowedTools`). Business and location come only from this claim; the tool input schema is strict and has no tenant fields. Each call re-checks in PostgreSQL that the assistant version belongs to the business and assistant and that its stored `allowed_tools` includes the tool. The existing availability validator and repository then run unchanged.
+- **Client (FastAPI):** `app/modules/respond/mcp_client.py` is used only when `AI_TOOL_TRANSPORT=mcp`. It builds the delegation from the request scope, which `/internal/respond` already bound to Node's signed delegation. It runs `initialize → tools/list → tools/call` within the tool deadline. Results are validated twice: by the SDK against the server's `outputSchema`, then by a strict Pydantic model plus tenant, location, limit, and time checks. Unknown server error text is replaced with a generic message. Any transport, protocol, or HTTP failure returns the same safe `{"ok": false}` result as the direct path. There is no silent fallback to direct.
+
+
+Implemented in Step 09.04 (outbound webhooks, migrations `0028`–`0030`):
+
+- **Outbox:** `lead.created` and `booking.confirmed` events and per-endpoint delivery rows are written in the same PostgreSQL transaction as the lead insert or booking approval, so no event is lost or emitted for a rolled-back change. Payloads carry identifiers only (no contact PII).
+- **Delivery:** an opt-in worker (`WEBHOOK_WORKER_ENABLED=false` by default) claims rows with `FOR UPDATE SKIP LOCKED` leases, fences completion by lease token, recovers expired leases, and retries `408/425/429/5xx`/network/timeout failures with capped jittered backoff; other `4xx` and redirects fail permanently. Delivery is at least once; receivers deduplicate on `webhook-id`.
+- **Security:** owner-only endpoint/secret management; AES-256-GCM encrypted signing secrets bound to tenant/endpoint by AAD; HMAC-SHA256 signatures over `id.timestamp.body` with dual signing during rotation; HTTPS-only destinations with private/metadata ranges blocked at registration and per attempt, DNS pinning against rebinding, no redirects, and hard timeouts.
 
 [LangSmith tracing](https://docs.langchain.com/langsmith/observability) will correlate model, retrieval, graph, and tool spans; [evaluation](https://docs.langchain.com/langsmith/evaluation) will compare versioned datasets and experiments. Redact prompts, personal data, documents, and secrets before external export. Disable or buffer bounded telemetry safely during an outage; observability failure must not stop a correct business transaction. Trace access is not equivalent to tenant UI access.
 

@@ -2,6 +2,9 @@
 
 import logging
 import uuid
+from collections.abc import Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from typing import Any
 
 import httpx2
@@ -24,6 +27,36 @@ from app.modules.retrieval.schemas import (
 )
 
 logger = logging.getLogger(__name__)
+
+# (query text, embedding model version, vector or embedding error) computed once per turn
+# by the semantic cache. Reusing the error prevents a second embedding request (e.g. after 429).
+_PRECOMPUTED_QUERY_VECTOR: ContextVar[
+    tuple[str, str, list[float] | GeminiEmbeddingError] | None
+] = ContextVar("precomputed_query_vector", default=None)
+
+
+@contextmanager
+def precomputed_query_vector(
+    query: str, model_version: str, vector: list[float] | GeminiEmbeddingError
+) -> Iterator[None]:
+    """Let scoped retrieval reuse this turn's query embedding result (vector or failure)."""
+    token = _PRECOMPUTED_QUERY_VECTOR.set((query.strip(), model_version, vector))
+    try:
+        yield
+    finally:
+        _PRECOMPUTED_QUERY_VECTOR.reset(token)
+
+
+def _reusable_query_vector(query: str, model_version: str) -> list[float] | None:
+    precomputed = _PRECOMPUTED_QUERY_VECTOR.get()
+    if precomputed is None:
+        return None
+    text, version, vector = precomputed
+    if text != query.strip() or version != model_version:
+        return None
+    if isinstance(vector, GeminiEmbeddingError):
+        raise vector
+    return vector
 
 
 def build_qdrant_search_filter(
@@ -96,6 +129,19 @@ async def _validate_candidates_with_backend(
                 }
             )
 
+    return await validate_candidates_with_backend(
+        settings, payload, candidates, backend_transport=backend_transport
+    )
+
+
+async def validate_candidates_with_backend(
+    settings: Settings,
+    payload: AiRetrieveRequest,
+    candidates: list[dict[str, object]],
+    *,
+    backend_transport: httpx2.AsyncBaseTransport | None = None,
+) -> list[ValidatedRetrievalResult]:
+    """POST candidate chunk references to Node.js for PostgreSQL authorization and version checks."""
     if not candidates:
         return []
 
@@ -200,7 +246,12 @@ async def perform_scoped_retrieval(
     )
 
     try:
-        query_vector = await active_adapter.embed_query(payload.query)
+        reused_vector = _reusable_query_vector(payload.query, active_adapter.model_version)
+        query_vector = (
+            reused_vector
+            if reused_vector is not None
+            else await active_adapter.embed_query(payload.query)
+        )
     except GeminiEmbeddingError as exc:
         if not exc.retryable:
             raise HTTPException(status_code=422, detail=str(exc)) from exc

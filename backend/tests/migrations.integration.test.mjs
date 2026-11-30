@@ -169,7 +169,7 @@ test('live migrations and core tenant schema', { skip: !databaseUrl, timeout: 45
         assert.equal(signal, null);
       }
       const combined = first.output() + second.output();
-      assert.equal(combined.match(/Applied migration:/g)?.length, 27);
+      assert.equal(combined.match(/Applied migration:/g)?.length, 30);
       assert.match(combined, /Database migrations are up to date/);
       assert.ok(!combined.includes(scopedUrl.href));
       if (scopedUrl.password) assert.ok(!combined.includes(scopedUrl.password));
@@ -178,7 +178,7 @@ test('live migrations and core tenant schema', { skip: !databaseUrl, timeout: 45
       lock.release();
     }
     const versions = await postgresPool.query('SELECT version FROM schema_migrations ORDER BY version');
-    assert.deepEqual(versions.rows.map((row) => row.version), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27]);
+    assert.deepEqual(versions.rows.map((row) => row.version), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30]);
   });
 
   await t.test('repeated execution preserves history and reports no pending migrations', async () => {
@@ -299,6 +299,26 @@ test('live migrations and core tenant schema', { skip: !databaseUrl, timeout: 45
       { tablename: 'vector_cleanup_jobs', indexname: 'vector_cleanup_jobs_expired_lease_idx' },
       { tablename: 'vector_cleanup_jobs', indexname: 'vector_cleanup_jobs_pkey' },
       { tablename: 'vector_cleanup_jobs', indexname: 'vector_cleanup_jobs_poll_idx' },
+      { tablename: 'webhook_deliveries', indexname: 'webhook_deliveries_business_id_unique' },
+      { tablename: 'webhook_deliveries', indexname: 'webhook_deliveries_business_idx' },
+      { tablename: 'webhook_deliveries', indexname: 'webhook_deliveries_endpoint_idx' },
+      { tablename: 'webhook_deliveries', indexname: 'webhook_deliveries_event_endpoint_unique' },
+      { tablename: 'webhook_deliveries', indexname: 'webhook_deliveries_expired_lease_idx' },
+      { tablename: 'webhook_deliveries', indexname: 'webhook_deliveries_pkey' },
+      { tablename: 'webhook_deliveries', indexname: 'webhook_deliveries_poll_idx' },
+      { tablename: 'webhook_delivery_attempts', indexname: 'webhook_delivery_attempts_delivery_idx' },
+      { tablename: 'webhook_delivery_attempts', indexname: 'webhook_delivery_attempts_number_unique' },
+      { tablename: 'webhook_delivery_attempts', indexname: 'webhook_delivery_attempts_pkey' },
+      { tablename: 'webhook_endpoint_secrets', indexname: 'webhook_endpoint_secrets_endpoint_idx' },
+      { tablename: 'webhook_endpoint_secrets', indexname: 'webhook_endpoint_secrets_one_active' },
+      { tablename: 'webhook_endpoint_secrets', indexname: 'webhook_endpoint_secrets_pkey' },
+      { tablename: 'webhook_endpoints', indexname: 'webhook_endpoints_business_id_unique' },
+      { tablename: 'webhook_endpoints', indexname: 'webhook_endpoints_business_idx' },
+      { tablename: 'webhook_endpoints', indexname: 'webhook_endpoints_pkey' },
+      { tablename: 'webhook_events', indexname: 'webhook_events_business_created_idx' },
+      { tablename: 'webhook_events', indexname: 'webhook_events_business_id_unique' },
+      { tablename: 'webhook_events', indexname: 'webhook_events_fact_unique' },
+      { tablename: 'webhook_events', indexname: 'webhook_events_pkey' },
     ]);
 
     await inTransaction(async (client) => {
@@ -431,8 +451,8 @@ test('live migrations and core tenant schema', { skip: !databaseUrl, timeout: 45
 
   await t.test('verifyMigrations detects checksum drift and validates isolated migration chains', async (subtest) => {
     const clean = await verifyMigrations({ verifyIsolated: true });
-    assert.equal(clean.appliedCount, 27);
-    assert.equal(clean.totalFiles, 27);
+    assert.equal(clean.appliedCount, 30);
+    assert.equal(clean.totalFiles, 30);
     assert.deepEqual(clean.pendingFiles, []);
     assert.deepEqual(clean.mismatches, []);
     assert.equal(clean.isolatedVerified, true);
@@ -458,7 +478,7 @@ test('live migrations and core tenant schema', { skip: !databaseUrl, timeout: 45
       }
       await assert.rejects(runMigrations(directory), /Migration history differs from local files/);
       const history = await postgresPool.query('SELECT count(*)::integer AS count FROM schema_migrations');
-      assert.equal(history.rows[0].count, 27);
+      assert.equal(history.rows[0].count, 30);
     }
   });
 
@@ -484,7 +504,7 @@ test('live migrations and core tenant schema', { skip: !databaseUrl, timeout: 45
     const rolledBack = await postgresPool.query("SELECT to_regclass('pending_probe') AS pending, to_regclass('partial_probe') AS partial");
     assert.deepEqual(rolledBack.rows, [{ pending: null, partial: null }]);
     const history = await postgresPool.query('SELECT version FROM schema_migrations ORDER BY version');
-    assert.deepEqual(history.rows.map((row) => row.version), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27]);
+    assert.deepEqual(history.rows.map((row) => row.version), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30]);
 
     await writeFile(failingFile, 'CREATE TABLE corrected_probe (id integer);');
     assert.deepEqual(await runMigrations(directory), ['0098_pending.sql', '0099_failure.sql']);

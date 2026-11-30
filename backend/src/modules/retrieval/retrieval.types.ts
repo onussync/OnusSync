@@ -6,7 +6,8 @@ import type {
 
 export interface RetrievalCandidateInput {
   documentId: string;
-  documentVersionId: string;
+  /** null when the caller has no version claim (cached citations); active version is still enforced. */
+  documentVersionId: string | null;
   chunkId: string;
   score: number;
 }

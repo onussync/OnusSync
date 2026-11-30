@@ -18,9 +18,11 @@ from app.core.logging import configure_logging
 from app.integrations.gemini_client import GeminiAdapter
 from app.integrations.gemini_embeddings import EmbeddingAdapter
 from app.integrations.langgraph_checkpointer import LangGraphCheckpointerManager
+from app.integrations.redis_client import RedisCacheStore, RedisClientManager
 from app.middleware.body_limit import MaxBodySizeMiddleware
 from app.middleware.request_id import RequestIdMiddleware
-from app.modules.ingestion.indexer import build_embedding_adapter
+from app.modules.ingestion.indexer import build_embedding_adapter, build_qdrant_store
+from app.modules.semantic_cache.service import SemanticCacheService
 
 logger = logging.getLogger(__name__)
 
@@ -46,9 +48,31 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
         )
         await checkpointer_manager.initialize()
         application.state.checkpointer_manager = checkpointer_manager
+    redis_manager: RedisClientManager | None = None
+    if app_settings.redis_enabled and app_settings.redis_url is not None:
+        redis_manager = RedisClientManager(
+            redis_url=app_settings.redis_url.get_secret_value(),
+            connect_timeout_ms=app_settings.redis_connect_timeout_ms,
+            socket_timeout_ms=app_settings.redis_socket_timeout_ms,
+        )
+        try:
+            await redis_manager.initialize()
+            application.state.redis_manager = redis_manager
+        except Exception as exc:
+            logger.warning(
+                "Redis initialization failed (%s); cache will degrade gracefully.",
+                type(exc).__name__,
+            )
+            application.state.redis_manager = redis_manager
     try:
         yield
     finally:
+        if redis_manager is not None:
+            try:
+                await redis_manager.aclose()
+            except Exception as exc:
+                logger.warning("Failed to close Redis client: %s", type(exc).__name__)
+        application.state.redis_manager = None
         if checkpointer_manager is not None:
             try:
                 await checkpointer_manager.close()
@@ -97,6 +121,24 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     application.state.embedding_adapter = build_embedding_adapter(application_settings)
     application.state.checkpointer_manager = None
+    application.state.redis_manager = None
+    application.state.redis_cache = RedisCacheStore(
+        client_provider=lambda: (
+            application.state.redis_manager.client
+            if application.state.redis_manager is not None
+            else None
+        ),
+        key_prefix=application_settings.redis_key_prefix,
+    )
+    application.state.semantic_cache = (
+        SemanticCacheService(
+            settings=application_settings,
+            redis_cache=application.state.redis_cache,
+            qdrant_store=build_qdrant_store(application_settings),
+        )
+        if application_settings.semantic_cache_mode != "off"
+        else None
+    )
     application.add_exception_handler(
         RequestValidationError, validation_exception_handler
     )

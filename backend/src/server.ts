@@ -3,6 +3,8 @@ import { app } from './app.js';
 import { branding } from './config/branding.js';
 import { env } from './config/env.js';
 import { closeDatabasePool } from './integrations/database/postgres.js';
+import { closeRedisClient } from './integrations/redis/redis.js';
+import { startWebhookWorker, stopWebhookWorker } from './modules/webhooks/webhooks.worker.js';
 
 // Keep this unauthenticated foundation local until public access is approved.
 const host = '127.0.0.1';
@@ -16,10 +18,18 @@ server.on('error', (error: NodeJS.ErrnoException) => {
   void closeDatabasePool().catch(() => {
     console.error('PostgreSQL pool shutdown failed.');
   });
+  void closeRedisClient().catch(() => {
+    console.error('Redis client shutdown failed.');
+  });
 });
 
 server.listen(env.port, host, () => {
   console.info(`${branding.productName} business API listening at http://${host}:${env.port}`);
+  // Opt-in (WEBHOOK_WORKER_ENABLED=false by default): delivers queued outbox rows.
+  if (env.webhookWorkerEnabled) {
+    startWebhookWorker();
+    console.info('Webhook delivery worker started.');
+  }
 });
 
 let shuttingDown = false;
@@ -49,11 +59,27 @@ function shutdown(signal: NodeJS.Signals): void {
     }
 
     try {
+      // Let an in-flight delivery batch record its outcome before the pool closes.
+      await stopWebhookWorker();
+    } catch {
+      console.error('Webhook worker shutdown failed.');
+      process.exitCode = 1;
+    }
+
+    try {
       // HTTP requests have drained, so no request can acquire another client.
       await closeDatabasePool();
       console.info('PostgreSQL pool closed.');
     } catch {
       console.error('PostgreSQL pool shutdown failed.');
+      process.exitCode = 1;
+    }
+
+    try {
+      await closeRedisClient();
+      console.info('Redis client closed.');
+    } catch {
+      console.error('Redis client shutdown failed.');
       process.exitCode = 1;
     } finally {
       clearTimeout(timeout);

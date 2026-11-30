@@ -46,9 +46,9 @@ Phase/step references below point to [ROADMAP.md](ROADMAP.md). A product artifac
 | PostgreSQL | Planned practical implementation | Phase 04 and 08.03: migrations, joins, constraints, tenant isolation, transactions, and booking race tests |
 | MySQL | Conceptual interview preparation | Compare relational modeling, SQL, isolation, indexing, and operational tradeoffs; no duplicate business database |
 | MongoDB | Conceptual interview preparation | Compare document modeling, consistency, indexing, and joins against business relational requirements |
-| Redis | Planned practical implementation | 09.01–09.02: TTL, shared rate limiting, exact cache, invalidation, and failure policy |
-| REST APIs | Planned practical implementation | Phases 01–04 and 09.04: resources, status codes, pagination, validation, auth, and idempotency |
-| Webhooks | Planned practical implementation | 09.04: signed outbound delivery to a local mock, retry, replay, and duplicate handling |
+| Redis | Practical implementation (`09.01`–`09.02` verified locally) | 09.01–09.02: TTL, shared rate limiting, exact cache, epoch invalidation, singleflight, and failure policy |
+| REST APIs | Practical implementation (Phases 01–04 and `09.04` verified locally) | Phases 01–04 and 09.04: resources, status codes, pagination, validation, auth, and idempotency |
+| Webhooks | Implemented and verified (09.04) | Transactional outbox; HMAC-SHA256 signed `v1` envelope (`webhook-id`/`webhook-timestamp`/`webhook-signature`); leased at-least-once worker with jittered backoff, lease fencing, manual redelivery, secret rotation, and SSRF-safe DNS-pinned transport; verified against a local mock receiver |
 | OAuth 2.0 | Conceptual interview preparation | Explain delegated authorization, scopes, authorization code with PKCE where appropriate, refresh/revocation, and OAuth versus authentication; real integration deferred to 15.03 |
 | AWS | Conceptual interview preparation | Map services to compute, database, secrets, networking, and monitoring needs; compare one-target deployment choices in 13.04 |
 | Azure | Conceptual interview preparation | Compare the same hosting, identity, network, and managed-data responsibilities without deploying a second cloud |
@@ -61,7 +61,7 @@ Phase/step references below point to [ROADMAP.md](ROADMAP.md). A product artifac
 | Agent Tracing | Planned practical implementation | 10.01: correlate graph, retrieval, model, tool, approval, and resume spans without exposing sensitive content |
 | AI Evaluation | Planned practical implementation | 06.02 baseline and 10.02: relevance, groundedness, citations, abstention, action accuracy, and judge limitations |
 | Cursor | Conceptual interview preparation | Discuss AI-assisted development, context management, reviewing generated changes, protecting secrets, and verifying claims; no required editor switch |
-| MCP | Planned practical implementation | 09.03: one allowlisted client/server tool adapter with existing authorization policy |
+| MCP | Implemented and verified (09.03) | Node.js Streamable HTTP MCP server (`@modelcontextprotocol/sdk@1.32.2`) exposing only `lookup_availability`; Python `mcp==2.3.0` client adapter behind opt-in `AI_TOOL_TRANSPORT=mcp`; tenant delegation in an `mcp:tools` token, re-checked against PostgreSQL |
 | Tool Calling | Planned practical implementation | 07.03–07.04 and 09.03: schema validation, allowlists, scoped execution, limits, and tool-result handling |
 | Multi-agent orchestration | Optional future implementation | 15.01: bounded two-role LangGraph experiment measured against one-agent quality, latency, cost, and failure rate |
 | Agent memory — short-term | Planned practical implementation | 08.02: bounded conversation context and tenant-owned checkpoints with restart/deletion checks |
@@ -75,7 +75,7 @@ Phase/step references below point to [ROADMAP.md](ROADMAP.md). A product artifac
 | AI security | Planned practical implementation | Signed delegation, scoped tools, injection cases, egress restrictions, quotas, and adversarial tests through 13.01 |
 | Privacy | Planned practical implementation | Synthetic demos, consent, redacted traces, retention/deletion across stores, and provider processing review before release |
 | Access control | Planned practical implementation | 04.02 onward: staff roles, visitor scope, tenant/resource ownership, and platform-admin separation |
-| Event-driven workflows | Planned practical implementation | 05.02 and 09.04: durable job/delivery state transitions, at-least-once handling, retries, and idempotency without an extra broker |
+| Event-driven workflows | Practical implementation (`05.02` jobs and `09.04` outbox/delivery verified locally) | 05.02 and 09.04: durable job/delivery state transitions, at-least-once handling, retries, and idempotency without an extra broker |
 | Asynchronous workflows | Planned practical implementation | 05.02 and 08.02–08.03: leased ingestion jobs, restart recovery, durable approval pause/resume, and cancellation boundaries |
 | CRM integrations | Optional future implementation | 15.03: one scoped connector only after local mock webhook pattern is verified |
 | ERP integrations | Optional future implementation | 14.04 or 15.03: define a narrow business operation, data contract, authorization, and reconciliation before implementation |
@@ -85,7 +85,7 @@ Phase/step references below point to [ROADMAP.md](ROADMAP.md). A product artifac
 | Performance optimization | Planned practical implementation | 06.02, 09.01–09.02, 10.03: profile before optimizing; bounded context/concurrency and cache comparison |
 | Latency optimization | Planned practical implementation | 03.04 and 10.03: median/p95 measurements by stage, deadlines, cache hit/miss impact, and optional streaming tradeoffs |
 | Cost optimization | Planned practical implementation | 03.04 and 10.03: record available token usage, model/context/retrieval choices, quotas, and estimated cost with dated pricing inputs |
-| Semantic caching | Planned practical implementation | 09.02: Qdrant candidate similarity plus Redis TTL values, scope/version checks, threshold evaluation, and dynamic-query bypass |
+| Semantic caching | Practical implementation (`09.02a` evaluation and `09.02b` runtime verified locally) | 09.02: Qdrant candidate similarity plus Redis TTL values, scope/version checks, threshold evaluation, guard signatures, and dynamic-query bypass |
 | Data structures and algorithms | Conceptual interview preparation | Practice arrays/maps/sets, queues, heaps, trees/graphs, traversal, sorting/search, and Big-O; relate graph routing and retrieval to real code without replacing production libraries |
 | System design | Planned practical implementation | 00.03 proposal and subsequent measured revisions: boundaries, tenancy, consistency, async recovery, capacity, security, and failure handling |
 

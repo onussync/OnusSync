@@ -131,13 +131,142 @@ export function validateEnv(values: NodeJS.ProcessEnv) {
   const conversationRetentionDays = boundedInt(values, 'CONVERSATION_RETENTION_DAYS', 90, 1, 3650);
   const documentMaxBytes = boundedInt(values, 'DOCUMENT_MAX_BYTES', 262_144, 1024, 1_048_576);
 
+  const redisEnabled = booleanFlag(values, 'REDIS_ENABLED', false);
+  const rawRedisUrl = values.REDIS_URL;
+  let redisUrl: string | null = null;
+  if (rawRedisUrl !== undefined && rawRedisUrl !== '') {
+    redisUrl = validateRedisUrl(rawRedisUrl);
+  }
+  if (redisEnabled && redisUrl === null) {
+    throw new Error('REDIS_URL must be a valid redis:// or rediss:// URL when REDIS_ENABLED is true.');
+  }
+
+  const redisConnectTimeoutMs = boundedInt(values, 'REDIS_CONNECT_TIMEOUT_MS', 5000, 1, 60_000);
+  const redisCommandTimeoutMs = boundedInt(values, 'REDIS_COMMAND_TIMEOUT_MS', 2000, 1, 60_000);
+  const redisKeyPrefix = safePrefixString(values, 'REDIS_KEY_PREFIX', 'onussync', 32);
+  const redisExactCacheEnabled = booleanFlag(values, 'REDIS_EXACT_CACHE_ENABLED', true);
+  const redisExactCacheTtlSeconds = boundedInt(values, 'REDIS_EXACT_CACHE_TTL_SECONDS', 300, 10, 86_400);
+  const redisSingleflightWaitMs = boundedInt(values, 'REDIS_SINGLEFLIGHT_WAIT_MS', 1500, 0, 10_000);
+  const redisSingleflightLockTtlSeconds = boundedInt(values, 'REDIS_SINGLEFLIGHT_LOCK_TTL_SECONDS', 15, 2, 60);
+  const redisRateLimitEnabled = booleanFlag(values, 'REDIS_RATE_LIMIT_ENABLED', true);
+  const redisRateLimitFailClosed = booleanFlag(values, 'REDIS_RATE_LIMIT_FAIL_CLOSED', true);
+  const redisRateLimitLoginMax = boundedInt(values, 'REDIS_RATE_LIMIT_LOGIN_MAX', 20, 1, 1000);
+  const redisRateLimitLoginWindowSeconds = boundedInt(values, 'REDIS_RATE_LIMIT_LOGIN_WINDOW_SECONDS', 60, 1, 3600);
+  const redisRateLimitAiMax = boundedInt(values, 'REDIS_RATE_LIMIT_AI_MAX', 30, 1, 1000);
+  const redisRateLimitAiWindowSeconds = boundedInt(values, 'REDIS_RATE_LIMIT_AI_WINDOW_SECONDS', 60, 1, 3600);
+  // Step 09.03: internal MCP server for the AI worker (opt-in; direct tool transport stays default).
+  const mcpServerEnabled = booleanFlag(values, 'MCP_SERVER_ENABLED', false);
+
+  // Step 09.04: outbound webhooks. The delivery worker is opt-in.
+  const webhookWorkerEnabled = booleanFlag(values, 'WEBHOOK_WORKER_ENABLED', false);
+  const webhookSecretEncryptionKey = optionalAes256Key(values, 'WEBHOOK_SECRET_ENCRYPTION_KEY');
+  const webhookSecretEncryptionKeyVersion = boundedInt(values, 'WEBHOOK_SECRET_ENCRYPTION_KEY_VERSION', 1, 1, 1000);
+  const webhookDeliveryTimeoutMs = boundedInt(values, 'WEBHOOK_DELIVERY_TIMEOUT_MS', 5000, 100, 15_000);
+  const webhookMaxAttempts = boundedInt(values, 'WEBHOOK_MAX_ATTEMPTS', 6, 1, 20);
+  const webhookRetryBaseSeconds = boundedInt(values, 'WEBHOOK_RETRY_BASE_SECONDS', 30, 1, 3600);
+  const webhookRetryMaxSeconds = boundedInt(values, 'WEBHOOK_RETRY_MAX_SECONDS', 3600, 1, 86_400);
+  const webhookLeaseSeconds = boundedInt(values, 'WEBHOOK_LEASE_SECONDS', 60, 10, 600);
+  const webhookWorkerPollIntervalMs = boundedInt(values, 'WEBHOOK_WORKER_POLL_INTERVAL_MS', 5000, 250, 60_000);
+  const webhookWorkerBatchSize = boundedInt(values, 'WEBHOOK_WORKER_BATCH_SIZE', 10, 1, 50);
+  const webhookAllowLoopbackTargets = booleanFlag(values, 'WEBHOOK_ALLOW_LOOPBACK_TARGETS', false);
+  const webhookSecretRotationGraceSeconds = boundedInt(
+    values, 'WEBHOOK_SECRET_ROTATION_GRACE_SECONDS', 86_400, 0, 604_800,
+  );
+  if (webhookWorkerEnabled && webhookSecretEncryptionKey === null) {
+    throw new Error('WEBHOOK_SECRET_ENCRYPTION_KEY is required when WEBHOOK_WORKER_ENABLED is true.');
+  }
+  if (webhookAllowLoopbackTargets && nodeEnv === 'production') {
+    throw new Error('WEBHOOK_ALLOW_LOOPBACK_TARGETS must be false in production.');
+  }
+  if (webhookRetryMaxSeconds < webhookRetryBaseSeconds) {
+    throw new Error('WEBHOOK_RETRY_MAX_SECONDS must be greater than or equal to WEBHOOK_RETRY_BASE_SECONDS.');
+  }
+  if (webhookLeaseSeconds * 1000 < webhookDeliveryTimeoutMs + 5000) {
+    throw new Error('WEBHOOK_LEASE_SECONDS must exceed WEBHOOK_DELIVERY_TIMEOUT_MS by at least 5 seconds.');
+  }
+
   return {
     port, nodeEnv, corsOrigins, aiServiceUrl, aiServiceTimeoutMs,
     aiInternalAuthSecret, aiInternalAuthTokenTtlSeconds, aiInternalAuthIssuer, aiInternalAuthAudience,
     databaseUrl, databaseConnectionTimeoutMs, databaseIdleTimeoutMs, databaseQueryTimeoutMs,
     authSessionTtlMs, authLoginMaxAttempts, authLoginWindowMs, authLoginLockoutMs,
     conversationRetentionDays, documentMaxBytes,
+    redisEnabled, redisUrl, redisConnectTimeoutMs, redisCommandTimeoutMs, redisKeyPrefix,
+    redisExactCacheEnabled, redisExactCacheTtlSeconds, redisSingleflightWaitMs, redisSingleflightLockTtlSeconds,
+    redisRateLimitEnabled, redisRateLimitFailClosed,
+    redisRateLimitLoginMax, redisRateLimitLoginWindowSeconds,
+    redisRateLimitAiMax, redisRateLimitAiWindowSeconds,
+    mcpServerEnabled,
+    webhookWorkerEnabled, webhookSecretEncryptionKey, webhookSecretEncryptionKeyVersion,
+    webhookDeliveryTimeoutMs, webhookMaxAttempts, webhookRetryBaseSeconds, webhookRetryMaxSeconds,
+    webhookLeaseSeconds, webhookWorkerPollIntervalMs, webhookWorkerBatchSize,
+    webhookAllowLoopbackTargets, webhookSecretRotationGraceSeconds,
   } as const;
+}
+
+function booleanFlag(
+  values: NodeJS.ProcessEnv,
+  name: string,
+  defaultValue: boolean,
+): boolean {
+  const value = values[name];
+  if (value === undefined) {
+    return defaultValue;
+  }
+  if (value === 'true') {
+    return true;
+  }
+  if (value === 'false') {
+    return false;
+  }
+  throw new Error(`${name} must be true or false.`);
+}
+
+function optionalAes256Key(values: NodeJS.ProcessEnv, name: string): Buffer | null {
+  const value = values[name];
+  if (value === undefined || value === '') {
+    return null;
+  }
+  const key = /^[A-Za-z0-9+/]+={0,2}$/.test(value) ? Buffer.from(value, 'base64') : Buffer.alloc(0);
+  if (key.length !== 32) {
+    throw new Error(`${name} must be a base64-encoded 32-byte key.`);
+  }
+  return key;
+}
+
+function safePrefixString(
+  values: NodeJS.ProcessEnv,
+  name: string,
+  defaultValue: string,
+  maxLength: number,
+): string {
+  const value = values[name] ?? defaultValue;
+  if (!/^[A-Za-z0-9_-]+$/.test(value) || value.length > maxLength) {
+    throw new Error(`${name} must be 1 to ${maxLength} alphanumeric, underscore, or hyphen characters.`);
+  }
+  return value;
+}
+
+function validateRedisUrl(rawUrl: string): string {
+  try {
+    const url = new URL(rawUrl);
+    if (
+      (url.protocol !== 'redis:' && url.protocol !== 'rediss:') ||
+      !url.hostname ||
+      url.search ||
+      url.hash ||
+      url.port === '0' ||
+      rawUrl !== rawUrl.trim()
+    ) {
+      throw new Error('Invalid Redis URL.');
+    }
+    decodeURIComponent(url.username);
+    decodeURIComponent(url.password);
+    decodeURIComponent(url.pathname);
+    return rawUrl;
+  } catch {
+    throw new Error('REDIS_URL must be a valid redis:// or rediss:// URL with a host.');
+  }
 }
 
 function nonEmptyBoundedString(

@@ -206,6 +206,85 @@ test('live PostgreSQL candidate validation: excludes deleted, failed, superseded
   assert.equal(valBody.results[0].chunkId, validPub.chunkId);
   assert.equal(valBody.results[0].citation.sourceFilename, 'pub.txt');
 
+  // Cached citations (exact/semantic cache) carry no version claim: documentVersionId null.
+  // Authorization must remain strict: active version, ready/indexed, tenant, visibility, location.
+  async function validateWithoutVersionClaim(cands, allowedVisibilities = ['public', 'staff_only'], allowedLocationIds = null) {
+    const res = await fetch(`${baseUrl}/api/v1/internal/retrieval/validate`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${mintToken()}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        businessId: bizA,
+        allowedVisibilities,
+        allowedLocationIds,
+        includeBusinessWide: true,
+        candidates: cands.map((c) => ({ ...c, documentVersionId: null })),
+      }),
+    });
+    assert.equal(res.status, 200);
+    return (await res.json()).results.map((row) => row.chunkId);
+  }
+  assert.deepEqual(
+    await validateWithoutVersionClaim(candidates),
+    [validPub.chunkId, validStaff.chunkId, validLoc2.chunkId],
+    'deleted, failed, processing, and cross-tenant chunks stay excluded without a version claim',
+  );
+  assert.deepEqual(await validateWithoutVersionClaim(candidates, ['public'], [loc1]), [validPub.chunkId]);
+  assert.deepEqual(
+    await validateWithoutVersionClaim([{ documentId: validStaff.docId, chunkId: validPub.chunkId, score: 1 }]),
+    [],
+    'chunk/document mismatch rejected',
+  );
+
+  // Supersede validLoc2: a new active version makes the old chunk unauthorized.
+  const newVerId = randomUUID();
+  const newChunkId = randomUUID();
+  const newText = 'Public loc2 guide v2';
+  const newSha = createHash('sha256').update(newText, 'utf8').digest('hex');
+  await postgresPool.query(
+    `UPDATE document_versions SET status = 'superseded' WHERE business_id = $1 AND id = $2`,
+    [bizA, validLoc2.verId],
+  );
+  await postgresPool.query(
+    `INSERT INTO document_versions (
+       id, document_id, business_id, version_number, status, source_filename, mime_type, source_type,
+       encoding, byte_size, char_count, content_sha256, content_text, chunk_version, chunk_count,
+       normalized_char_count, normalized_sha256, indexed_at, embedding_model, embedding_model_version,
+       embedding_dimensions, qdrant_collection
+     ) VALUES ($1, $2, $3, 2, 'ready', 'loc2.txt', 'text/plain', 'txt', 'utf-8', $4, $5, $6, $7, 'chunk-v1', 1, $5, $6, NOW(), 'gemini-embedding-001', 'embed-v1', 768, 'onussync_chunks__embed-v1__d768')`,
+    [newVerId, validLoc2.docId, bizA, Buffer.byteLength(newText, 'utf8'), newText.length, newSha, newText],
+  );
+  await postgresPool.query(
+    `INSERT INTO document_chunks (
+       id, business_id, document_id, document_version_id, location_id, visibility,
+       chunk_version, chunk_index, heading_path, char_start, char_end, char_count, content_sha256, chunk_text
+     ) VALUES ($1, $2, $3, $4, $5, 'public', 'chunk-v1', 0, '{}'::text[], 0, $6, $6, $7, $8)`,
+    [newChunkId, bizA, validLoc2.docId, newVerId, loc2, newText.length, newSha, newText],
+  );
+  await postgresPool.query(
+    `UPDATE documents SET active_version_id = $1, current_version_number = 2 WHERE business_id = $2 AND id = $3`,
+    [newVerId, bizA, validLoc2.docId],
+  );
+  assert.deepEqual(
+    await validateWithoutVersionClaim([
+      { documentId: validLoc2.docId, chunkId: validLoc2.chunkId, score: 1 },
+      { documentId: validLoc2.docId, chunkId: newChunkId, score: 1 },
+    ]),
+    [newChunkId],
+    'superseded-version chunk rejected; active-version chunk accepted',
+  );
+  const staleClaimRes = await fetch(`${baseUrl}/api/v1/internal/retrieval/validate`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${mintToken()}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      businessId: bizA,
+      allowedVisibilities: ['public'],
+      allowedLocationIds: null,
+      includeBusinessWide: true,
+      candidates: [{ documentId: validLoc2.docId, documentVersionId: validLoc2.verId, chunkId: newChunkId, score: 1 }],
+    }),
+  });
+  assert.deepEqual((await staleClaimRes.json()).results, [], 'explicit mismatched version claims stay rejected');
+
   // Cross-tenant staff search rejected with 403
   const crossTenantRes = await fetch(`${baseUrl}/api/v1/businesses/${bizB}/knowledge/search`, {
     method: 'POST',

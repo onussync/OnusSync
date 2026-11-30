@@ -1,12 +1,18 @@
 import { randomUUID } from 'node:crypto';
 import { env } from '../../config/env.js';
+import type { AiCacheContext, AiCitation } from '../../integrations/ai/ai-contract.js';
 import {
   deleteAiConversationCheckpoints,
+  getAiRuntimeFingerprint,
   requestAiResponse,
 } from '../../integrations/ai/ai-client.js';
+import { isRedisEnabled } from '../../integrations/redis/redis.js';
 import type { AuthContext, TenantContext } from '../../types/express.js';
 import { HttpError } from '../../utils/http-error.js';
 import { findAssistantVersionForTenant } from '../assistants/assistants.repository.js';
+import { validateRetrievalCandidates } from '../retrieval/retrieval.repository.js';
+import { getBusinessKnowledgeEpoch } from '../vector-cleanup/vector-cleanup.repository.js';
+import { executeWithExactCache } from './exact-cache.js';
 import {
   executeToolProposals,
   type ToolProposalExecutionResult,
@@ -245,40 +251,103 @@ export async function executeStaffConversationTurn(
       assistantVersion.modelSettings.maxContextMessages,
     );
 
-    const aiResponse = await requestAiResponse({
-      requestId: effectiveRequestId,
-      idempotencyKey: input.idempotencyKey,
-      scope: {
+    const assistantConfig = {
+      displayName: assistantVersion.displayName,
+      systemInstructions: assistantVersion.systemInstructions,
+      fallbackMessage: assistantVersion.fallbackMessage,
+      language: assistantVersion.language,
+      tone: assistantVersion.tone,
+      modelSettings: assistantVersion.modelSettings,
+      allowedTools: assistantVersion.allowedTools,
+      allowedKnowledgeScopes: assistantVersion.allowedKnowledgeScopes,
+      knowledgeLocationScope: assistantVersion.knowledgeLocationScope,
+      knowledgeLocationIds: assistantVersion.knowledgeLocationIds,
+    };
+
+    const aiRuntimeFingerprint =
+      isRedisEnabled() && env.redisExactCacheEnabled && contextMessages.length === 0
+        ? await getAiRuntimeFingerprint(effectiveRequestId)
+        : null;
+
+    const allowedLocationIds =
+      assistantVersion.knowledgeLocationScope === 'business_wide'
+        ? null
+        : assistantVersion.knowledgeLocationScope === 'assigned_location'
+          ? conversation.locationId
+            ? [conversation.locationId]
+            : []
+          : assistantVersion.knowledgeLocationIds;
+
+    const verifyCachedCitations = async (citations: AiCitation[]): Promise<boolean> => {
+      const validated = await validateRetrievalCandidates({
         businessId: tenant.businessId,
-        locationId: conversation.locationId,
-        assistantId: conversation.assistantId,
-        assistantVersionId: conversation.assistantVersionId,
-        conversationId: conversation.id,
-        channel: conversation.channel,
-        actorType: 'staff',
-        actorId: auth.user.id,
-      },
-      assistant: {
-        displayName: assistantVersion.displayName,
-        systemInstructions: assistantVersion.systemInstructions,
-        fallbackMessage: assistantVersion.fallbackMessage,
-        language: assistantVersion.language,
-        tone: assistantVersion.tone,
-        modelSettings: assistantVersion.modelSettings,
-        allowedTools: assistantVersion.allowedTools,
-        allowedKnowledgeScopes: assistantVersion.allowedKnowledgeScopes,
-        knowledgeLocationScope: assistantVersion.knowledgeLocationScope,
-        knowledgeLocationIds: assistantVersion.knowledgeLocationIds,
-      },
-      conversation: {
-        messages: contextMessages.map((msg) => ({
-          role: msg.role,
-          content: msg.content,
-          sequenceNumber: msg.sequenceNumber,
+        allowedVisibilities: assistantVersion.allowedKnowledgeScopes,
+        allowedLocationIds,
+        includeBusinessWide: assistantVersion.knowledgeLocationScope === 'business_wide',
+        candidates: citations.map((cite) => ({
+          chunkId: cite.chunkId,
+          documentId: cite.sourceId,
+          documentVersionId: null,
+          score: 1,
         })),
-        userMessage: input.content,
+      });
+      const byChunkId = new Map(validated.map((row) => [row.chunkId, row.documentId]));
+      return citations.every((cite) => byChunkId.get(cite.chunkId) === cite.sourceId);
+    };
+
+    const cachedTurnResult = await executeWithExactCache({
+      requestId: effectiveRequestId,
+      businessId: tenant.businessId,
+      locationId: conversation.locationId,
+      assistantId: conversation.assistantId,
+      assistantVersionId: conversation.assistantVersionId,
+      aiRuntimeFingerprint,
+      channel: conversation.channel,
+      assistant: assistantConfig,
+      userMessage: input.content,
+      priorMessagesCount: contextMessages.length,
+      consentGranted: input.consent?.granted === true,
+      getKnowledgeEpoch: async () => (await getBusinessKnowledgeEpoch(tenant.businessId)).knowledgeEpoch,
+      verifyCachedCitations,
+      executeAi: async (cacheContext) => {
+        const callAi = (context: AiCacheContext | null) =>
+          requestAiResponse({
+            requestId: effectiveRequestId,
+            idempotencyKey: input.idempotencyKey,
+            scope: {
+              businessId: tenant.businessId,
+              locationId: conversation.locationId,
+              assistantId: conversation.assistantId,
+              assistantVersionId: conversation.assistantVersionId,
+              conversationId: conversation.id,
+              channel: conversation.channel,
+              actorType: 'staff',
+              actorId: auth.user.id,
+            },
+            assistant: assistantConfig,
+            conversation: {
+              messages: contextMessages.map((msg) => ({
+                role: msg.role,
+                content: msg.content,
+                sequenceNumber: msg.sequenceNumber,
+              })),
+              userMessage: input.content,
+            },
+            ...(context !== null ? { cacheContext: context } : {}),
+          });
+        const response = await callAi(cacheContext);
+        if (response.cache?.layer !== 'semantic') {
+          return response;
+        }
+        // Defense in depth: Node.js re-authorizes semantic-hit citations before serving them.
+        const authorized = await verifyCachedCitations(response.citations).catch(() => false);
+        if (authorized && cacheContext !== null) {
+          return response;
+        }
+        return callAi(cacheContext === null ? null : { ...cacheContext, semanticCacheAllowed: false });
       },
     });
+    const aiResponse = cachedTurnResult.response;
 
     const stillActive = await findActiveConversationForTenant(tenant.businessId, conversation.id);
     if (!stillActive || stillActive.status !== 'active') {
@@ -342,6 +411,15 @@ export async function executeStaffConversationTurn(
       outputTokens: aiResponse.usage.outputTokens,
       totalTokens: aiResponse.usage.totalTokens,
       latencyMs: aiResponse.usage.latencyMs,
+      cacheHit: cachedTurnResult.cacheHit || aiResponse.cache?.layer === 'semantic',
+      cacheLayer: cachedTurnResult.cacheHit
+        ? 'exact'
+        : aiResponse.cache?.layer === 'semantic'
+          ? 'semantic'
+          : null,
+      ...(aiResponse.cache?.layer === 'semantic'
+        ? { semanticSimilarity: aiResponse.cache.similarity }
+        : {}),
       citationsJson: aiResponse.citations.length > 0 ? JSON.stringify(aiResponse.citations) : null,
       toolExecutionsJson: toolExecutions.length > 0 ? JSON.stringify(toolExecutions) : null,
     };

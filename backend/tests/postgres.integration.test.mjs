@@ -31,7 +31,7 @@ test('live PostgreSQL: queries, reuse, timeouts, idle eviction, and recovery', {
 
   const response = await fetch(readinessUrl);
   assert.equal(response.status, 200);
-  assert.deepEqual(await response.json(), { status: 'ok', database: 'ready' });
+  assert.deepEqual(await response.json(), { status: 'ok', database: 'ready', redis: 'disabled' });
 
   const first = await postgresPool.query('SELECT pg_backend_pid() AS pid, $1::integer AS value', [42]);
   const second = await postgresPool.query('SELECT pg_backend_pid() AS pid');
