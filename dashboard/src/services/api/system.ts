@@ -4,10 +4,20 @@ import type {
   DatabaseReadinessStatus,
   PublicBranding,
 } from '../../types/api';
-import { apiRequest } from './client';
+import { parsePublicBranding } from '../../config/branding.ts';
+import { ApiClientError, apiRequest } from './client.ts';
 
-export function getBranding(signal?: AbortSignal): Promise<PublicBranding> {
-  return apiRequest<PublicBranding>('/branding', { signal });
+/** Fetches server branding; a malformed body is rejected so callers keep bundled branding. */
+export async function getBranding(signal?: AbortSignal): Promise<PublicBranding> {
+  const branding = parsePublicBranding(await apiRequest<unknown>('/branding', { signal }));
+  if (!branding) {
+    throw new ApiClientError({
+      status: 502,
+      code: 'INVALID_BRANDING_RESPONSE',
+      message: 'The server returned invalid branding data.',
+    });
+  }
+  return branding;
 }
 
 export function getApiHealth(signal?: AbortSignal): Promise<ApiHealthStatus> {

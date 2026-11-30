@@ -1,6 +1,6 @@
 # OnusSync Incremental Implementation Roadmap
 
-Status: reorganized backend-first, AI-first plan (27 November 2026). This plan preserves all existing requirements (`FR-01`–`FR-16`), verified foundations, architecture boundaries, technology stack, and pending features. Completed status is recorded only where verified in [PROGRESS.md](PROGRESS.md); incomplete work remains explicitly marked as pending. A separate `dashboard/` scaffold that appeared earlier remains unverified and is deferred to Phase 11 for inspection and reconciliation.
+Status: reorganized backend-first, AI-first plan (27 November 2026). This plan preserves all existing requirements (`FR-01`–`FR-16`), verified foundations, architecture boundaries, technology stack, and pending features. Completed status is recorded only where verified in [PROGRESS.md](PROGRESS.md); incomplete work remains explicitly marked as pending. The separately appearing `dashboard/` scaffold was inspected and reconciled with `packages/branding/` in Step `11.01` (verified in [PROGRESS.md](PROGRESS.md)).
 
 ## Execution rules
 
@@ -123,7 +123,7 @@ Input limits, permission checks, groundedness checks, and approvals start in ear
 
 | Step | Deliverable | Dependency | Verification / exit condition |
 | --- | --- | --- | --- |
-| 11.01 | Inspect and reconcile existing `dashboard/` scaffold with shared `packages/branding/`, accessible shell, and approved build tooling | 10.04 | Build/type check and keyboard/navigation checks |
+| 11.01 | Inspect and reconcile existing `dashboard/` scaffold with shared `packages/branding/`, accessible shell, and approved build tooling | 10.04 | **Verified** in [PROGRESS.md](PROGRESS.md) (single layout route and route-config titles; branding type/runtime/`index.html` from the shared package with validated `/branding` fallback; skip link, route-change focus, hidden/inert-aware mobile drawer; build/type check, lint, 62 unit and 36 mocked Chromium tests). No new dependencies |
 | 11.02 | Sign-in, business/location/assistant forms, and document upload/processing-status management connected to Node.js | 11.01 | Authorized CRUD, validation, session expiry, upload status, loading, and failure states checked |
 | 11.03 | Grounded staff-only playground (`FR-06`), operator approval/handoff UI, and tenant analytics summary UI | 11.02 | Citations, trace references, pending/denied/confirmed states, AI pause during human handoff, and no unauthorized source text in browser |
 

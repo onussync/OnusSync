@@ -1,6 +1,6 @@
 # OnusSync System Architecture
 
-Status: proposed target architecture, not a deployed system. Phase 00 — Step 03, 27 November 2026. Foundation files and this documentation are the verified scope. A dashboard scaffold appeared during this step outside the documentation changes; it is preserved but not reviewed, run, or counted as completion of the planned application phases.
+Status: proposed target architecture, not a deployed system. Phase 00 — Step 03, 27 November 2026. Foundation files and this documentation are the verified scope. A dashboard scaffold appeared during this step outside the documentation changes; it was inspected and reconciled in Step 11.01 (see [Dashboard application shell](#dashboard-application-shell-step-1101)).
 
 ## Design approach
 
@@ -259,6 +259,15 @@ Analytics are a read-only Node.js business concern (`backend/src/modules/analyti
 | `failures.toolActions` | Tool executions with status `rejected` or `failed` on assistant messages in scope |
 | `failures.webhookDeliveries` / `documentIngestion` | Tenant-wide (not channel-filtered): deliveries that reached `failed` in the window (`failed_at`), and ingestion jobs currently `failed` whose last update is in the window |
 | `failures.aiRequests` | Unavailable: a timed-out or failed AI turn returns an error without persisting a row |
+
+## Dashboard application shell (Step 11.01)
+
+The staff dashboard (`dashboard/`, React + TypeScript + Vite, `react-router-dom`) renders every authenticated page inside one `AppShell` layout route: `ProtectedRoute` → `AppShell` → page via `<Outlet />`. The shell stays mounted across navigation; only the page changes.
+
+- **Route configuration is the single source** for navigation, the visible `<h1>`, and `document.title` (`config/routes.ts`: `DASHBOARD_NAV_ITEMS`, `getRouteTitle`). Role-based nav filtering (`getVisibleNavItems`) is presentation only; Node.js still authorizes every request.
+- **Branding** comes from `packages/branding/` in three ways: the TypeScript `PublicBranding` type is re-exported from `packages/branding/index.d.ts`; bundled defaults are parsed from `branding.json`; and `index.html`'s `<title>` is filled at build time by a small Vite `transformIndexHtml` hook using the package's `publicBranding` export. The `/api/v1/branding` response is treated as untrusted input and validated (`parsePublicBranding`); a malformed body falls back to bundled branding.
+- **Keyboard and screen-reader behavior:** skip link to the labelled `<main>` (`aria-labelledby` = page heading); after client-side navigation focus moves to `<main>` (not on first load or query-only changes). Below 961px the sidebar becomes a drawer: hidden with `visibility` when closed (removed from tab order and accessibility tree), focus moves to its close button when opened and back to the menu button on Escape/close, and the rest of the shell is `inert` while it is open. The drawer closes itself if the viewport widens to desktop.
+- **Theme:** `useTheme` stores `light`/`dark`/`system` in `localStorage` and sets `data-theme` on `<html>`; design tokens in `styles/tokens.css` switch on that attribute.
 
 ## Failure handling and security checks
 

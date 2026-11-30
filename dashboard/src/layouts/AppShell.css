@@ -267,6 +267,12 @@
   padding: var(--space-6);
 }
 
+/* main receives programmatic focus on navigation; it is a landmark, not a control. */
+.app-shell__main:focus,
+.app-shell__main:focus-visible {
+  box-shadow: none;
+}
+
 .app-shell__content {
   width: 100%;
   max-width: var(--content-max-width);
@@ -288,12 +294,18 @@
     left: 0;
     z-index: 40;
     transform: translateX(-100%);
-    transition: transform var(--transition-fast);
+    /* visibility removes closed-drawer links from the tab order; hide after the slide-out. */
+    visibility: hidden;
+    transition:
+      transform var(--transition-fast),
+      visibility 0s linear 150ms; /* = --transition-fast duration */
     box-shadow: var(--shadow-md);
   }
 
   .app-shell__sidebar--open {
     transform: translateX(0);
+    visibility: visible;
+    transition: transform var(--transition-fast);
   }
 
   .app-shell__backdrop {

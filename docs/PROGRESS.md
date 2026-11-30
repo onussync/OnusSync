@@ -723,12 +723,12 @@ Phase `03` (`03.01`–`03.04`) is verified complete. Await user review and appro
 | 04 | PostgreSQL, authentication/tenancy, business/location/assistant settings, branding, and conversations | Steps `04.01`–`04.05` (migrations `0001`–`0015`) verified; automated retention purge job, cross-store cleanup, RLS (`13.01`), and visitor sessions (`12.01`) remain deferred |
 | 03 | Internal service auth, AI contracts, and Google Gemini | **Verified complete** (`03.01`–`03.04` verified, including live `gemini-3.5-flash-lite` baseline; answers labeled `grounded: false` until Phase `06`) |
 | 05 | Documents, ingestion, and chunking (Backend + AI Worker) | **Verified complete** (`05.01`–`05.03`, migrations `0016`–`0019`) |
-| 06 | Embeddings, Qdrant, semantic search, and grounded RAG | Not started; steps `06.01`–`06.04` |
-| 07 | LangChain, deterministic business operations, and tool calling | Not started; steps `07.01`–`07.04` |
-| 08 | LangGraph, memory, and human-in-the-loop approvals (Backend) | Not started; steps `08.01`–`08.03` |
+| 06 | Embeddings, Qdrant, semantic search, and grounded RAG | **Verified** (`06.01`–`06.04`) |
+| 07 | LangChain, deterministic business operations, and tool calling | **Verified** (`07.01`–`07.04`) |
+| 08 | LangGraph, memory, and human-in-the-loop approvals (Backend) | **Verified** (`08.01`–`08.03`) |
 | 09 | Redis, semantic caching, MCP, and asynchronous webhooks | **Verified complete** (`09.01`–`09.04`, migrations `0028`–`0030`; final regression 30 November 2026) |
-| 10 | LangSmith, evaluation, guardrails, and backend analytics | In progress: `10.01`–`10.03` verified offline (live LangSmith export and live Gemini evaluation pending); `10.04` not started |
-| 11 | React dashboard and staff interfaces (Frontend) | Not verified; separately appearing `dashboard/` scaffold must be inspected at `11.01`; steps `11.01`–`11.03` |
+| 10 | LangSmith, evaluation, guardrails, and backend analytics | `10.01`–`10.03` verified offline (live LangSmith export and live Gemini evaluation pending); `10.04` verified |
+| 11 | React dashboard and staff interfaces (Frontend) | `11.01` verified (scaffold inspected and reconciled); `11.02`–`11.03` not started |
 | 12 | Chat widget and synthetic demo website (Frontend) | Not started; steps `12.01`–`12.03` |
 | 13 | Consolidated testing/security, Docker, GitHub Actions, deployment readiness, and MVP review | Not started; steps `13.01`–`13.05` |
 | 14 | Optional public website, super-admin, and commercial capabilities | Deferred; separate approval required |
@@ -2151,3 +2151,56 @@ Fixture (two tenants): six business-A conversations (three in-window visitor con
 - Not verified: live data volume and query plans (`EXPLAIN`) on a large tenant; the analytics UI (Phase `11.03`).
 
 **Step 10.04 status: implemented and verified locally.** Next proposed step: `11.01` (awaiting user approval).
+
+## Phase 11 — Step 11.01: Inspect and reconcile the dashboard scaffold (30 November 2026)
+
+Scope: inspect the existing `dashboard/`, reconcile it with `packages/branding/`, and make the application shell consistent and keyboard-accessible using the existing Vite/React/TypeScript tooling. No new dependency, backend, AI-backend, migration, or shared-package change. Not in scope: `11.02` forms/upload UI, `11.03` playground/approval/analytics UI, Phase `12` visitor chat. No commit or push. `dashboard/src/pages/ConversationsPage.css` (pre-existing one-line change) is byte-identical before and after (SHA-256 `bf5c7059…cf64f2`).
+
+### Inspection findings
+
+- Git: `main` is 3 commits ahead of `origin/main` (`7829579`, `1bbad8a`, `3c8c469` are local only).
+- The "scaffold" is a working app from earlier phases: cookie auth + CSRF, tenant switcher, ten staff pages, design tokens with light/dark/system theme, 58 native tests, and optional Chromium suites. Baseline: `npm run build`, `npm run lint` clean; `npm test` 58/58.
+- Gaps found (and confirmed by a failing browser test before any change):
+  1. `App.tsx` wrapped every page in its own `<AppShell>` with four repeated props and a hardcoded heading that disagreed with the nav label and `document.title` (e.g. heading "Conversations" vs nav/title "Playground & Inbox"; "AI Assistants" vs "Assistants").
+  2. Closed mobile drawer was only moved off-screen with `transform`, so its links stayed in the tab order; opening/closing did not move focus; the page behind stayed interactive; route changes left focus on the old link.
+  3. `PublicBranding` was redeclared instead of reusing `packages/branding/index.d.ts`; the `/branding` API response was used unvalidated (a malformed body would crash on `shortName.slice`); `index.html` hardcoded the product name; brand-initials logic was duplicated.
+
+### Implemented
+
+| File | Change |
+| --- | --- |
+| `dashboard/src/App.tsx` | One pathless layout route renders `AppShell`; pages are child routes rendered through `<Outlet />`. Title computed once with `getRouteTitle`. |
+| `dashboard/src/config/routes.ts` | `getRouteTitle(pathname)`: nav label for known routes, `Sign in` for login, `Overview` otherwise (unknown paths redirect there). |
+| `dashboard/src/layouts/AppShell.tsx` | Renders `<Outlet />`; `main` labelled by the `<h1>` and focused after pathname changes; menu button `aria-controls`; focus to drawer close button on open and back to menu button on close; `inert` on the main column and skip link while the drawer is open; drawer auto-closes at desktop width. |
+| `dashboard/src/layouts/AppShell.css` | Closed drawer uses `visibility: hidden` (delayed 150 ms so the slide-out still animates); no focus ring on the programmatically focused `main` landmark. |
+| `dashboard/src/config/branding.ts` | `parsePublicBranding` (four non-empty trimmed strings ≤ 200 chars, else `null`), `defaultBranding` parsed from `branding.json` (JSON import attribute so Node tests can load it), `getBrandInitials`. |
+| `dashboard/src/types/api.ts` | `PublicBranding` re-exported from `packages/branding/index.js` types. |
+| `dashboard/src/services/api/system.ts` | `getBranding` validates the response; malformed → `ApiClientError` `INVALID_BRANDING_RESPONSE`, and `useSystemStatus` keeps bundled branding. |
+| `dashboard/src/layouts/AuthLayout.tsx` | Uses `getBrandInitials`. |
+| `dashboard/vite.config.ts`, `dashboard/index.html` | `<title>%BRAND_PRODUCT_NAME% Dashboard</title>` filled by a 10-line `transformIndexHtml` plugin from `publicBranding` (HTML-escaped). |
+| `dashboard/tests/shell.test.mts` (new) | 4 tests: route titles for every nav item/login/unknown, bundled branding equals shared JSON, `parsePublicBranding` accept/reject cases, malformed `/branding` body rejected. |
+| `dashboard/tests/browser/shell.browser.mjs` (new) | 6 mocked Chromium tests: skip link, heading/title/`aria-current` consistency, focus after keyboard navigation without reload, mobile drawer tab order/focus/inert/Escape, drawer auto-close on resize, branded `index.html`. |
+
+### Test results
+
+| Check | Result |
+| --- | --- |
+| `tests/browser/shell.browser.mjs` on the **unchanged** code | 3 failed / 3 passed (heading mismatch, no route-change focus, hidden drawer links focusable) — confirms the gaps |
+| `npm run build` (`tsc -b && vite build`) | Clean; `dist/index.html` title `OnusSync Dashboard` from the shared package. Existing >500 kB chunk warning unchanged |
+| `npm run lint` | Clean |
+| `npm test` | **62 passed, 0 failed** (58 existing + 4 new) |
+| `tests/browser/shell.browser.mjs` (after) | **6/6 passed** |
+| Existing mocked browser suites `staff`, `assistants`, `conversations`, `dashboard-ux` | **13/13, 5/5, 5/5, 7/7 passed** |
+| Screenshots (1280 px light, 390 px dark with drawer open) | Inspected; layout unchanged apart from the drawer behavior |
+
+Browser suites used the existing Playwright Core in the npm cache and Chromium in `~/.cache/ms-playwright` via `PLAYWRIGHT_MODULE_PATH`/`CHROMIUM_EXECUTABLE_PATH`, against the already-running Vite server; nothing was installed.
+
+### Limitations and pending
+
+- Live browser suites (`*.live.mjs`, need `TEST_DATABASE_URL`) were not run; this step changed no API usage. Chromium only; no screen-reader or full WCAG audit.
+- No focus trap inside the open drawer: the rest of the shell is `inert`, but Tab can still leave the page to browser chrome (standard for `inert`-based drawers).
+- Pre-existing, not fixed (belongs to `11.02` session handling): in `ProtectedRoute`, the "Unable to verify session" view renders `<Navigate>` next to its Retry button, so it redirects to sign-in immediately and Retry is never usable.
+- Bundle is one ~520 kB chunk; route-level code splitting was not added (not required by `11.01`).
+- `ModulePlaceholderPage` and the `implemented` nav flag are currently unused (every nav item is implemented); kept, because deleting files needs explicit approval.
+
+**Step 11.01 status: implemented and verified locally.** Next proposed step: `11.02` (awaiting user approval).

@@ -110,6 +110,17 @@ export const DASHBOARD_NAV_ITEMS: readonly NavItemConfig[] = [
   },
 ] as const;
 
+/**
+ * Single source for the visible page heading and document title.
+ * Unknown paths are redirected to Overview by the router, so they share its title.
+ */
+export function getRouteTitle(pathname: string): string {
+  if (pathname === ROUTES.login) {
+    return 'Sign in';
+  }
+  return DASHBOARD_NAV_ITEMS.find((item) => item.path === pathname)?.label ?? 'Overview';
+}
+
 export function getVisibleNavItems(role: BusinessRole | null | undefined): readonly NavItemConfig[] {
   return DASHBOARD_NAV_ITEMS.filter((item) => item.path !== ROUTES.staff || canViewStaff(role));
 }

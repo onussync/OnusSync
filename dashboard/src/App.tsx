@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { createBrowserRouter, RouterProvider, Navigate, Route, Routes, useLocation } from 'react-router-dom';
-import { DASHBOARD_NAV_ITEMS, ROUTES } from './config/routes';
+import { DASHBOARD_NAV_ITEMS, getRouteTitle, ROUTES } from './config/routes';
 import { AuthProvider } from './features/auth/AuthProvider';
 import { ProtectedRoute } from './features/auth/components/ProtectedRoute';
 import { TenantProvider } from './features/businesses/TenantProvider';
@@ -24,14 +24,7 @@ function DashboardRoutes() {
   const { pathname } = useLocation();
   const { preference, setPreference } = useTheme();
   const system = useSystemStatus();
-
-  const currentNav = DASHBOARD_NAV_ITEMS.find((item) => item.path === pathname);
-  const pageTitle =
-    pathname === ROUTES.login
-      ? 'Sign in'
-      : currentNav
-        ? currentNav.label
-        : 'Overview';
+  const pageTitle = getRouteTitle(pathname);
 
   useEffect(() => {
     document.title = `${pageTitle} · ${system.branding.productName}`;
@@ -51,102 +44,35 @@ function DashboardRoutes() {
       />
 
       <Route element={<ProtectedRoute />}>
+        {/* One shell instance for every staff page; pages render into its <Outlet />. */}
         <Route
-          path={ROUTES.overview}
           element={
             <AppShell
               branding={system.branding}
               themePreference={preference}
               onSelectTheme={setPreference}
               pageTitle={pageTitle}
-            >
-              <DashboardHomePage />
-            </AppShell>
+            />
           }
-        />
-
-        <Route
-          path={ROUTES.businesses}
-          element={
-            <AppShell
-              branding={system.branding}
-              themePreference={preference}
-              onSelectTheme={setPreference}
-              pageTitle="Business Profile"
-            >
-              <BusinessProfilePage />
-            </AppShell>
-          }
-        />
-
-        <Route
-          path={ROUTES.locations}
-          element={
-            <AppShell
-              branding={system.branding}
-              themePreference={preference}
-              onSelectTheme={setPreference}
-              pageTitle="Locations"
-            >
-              <LocationsPage />
-            </AppShell>
-          }
-        />
-
-        <Route path={ROUTES.conversations} element={<AppShell branding={system.branding} themePreference={preference} onSelectTheme={setPreference} pageTitle="Conversations"><ConversationsPage /></AppShell>} />
-
-        <Route path={ROUTES.assistants} element={<AppShell branding={system.branding} themePreference={preference} onSelectTheme={setPreference} pageTitle="AI Assistants"><AssistantsPage /></AppShell>} />
-
-        <Route path={ROUTES.knowledge} element={<AppShell branding={system.branding} themePreference={preference} onSelectTheme={setPreference} pageTitle="Knowledge Base"><KnowledgePage /></AppShell>} />
-
-        <Route path={ROUTES.operations} element={<AppShell branding={system.branding} themePreference={preference} onSelectTheme={setPreference} pageTitle="Leads & Bookings"><OperationsPage /></AppShell>} />
-
-        <Route path={ROUTES.approvals} element={<AppShell branding={system.branding} themePreference={preference} onSelectTheme={setPreference} pageTitle="Approvals"><ApprovalsPage /></AppShell>} />
-
-        <Route
-          path={ROUTES.staff}
-          element={
-            <AppShell
-              branding={system.branding}
-              themePreference={preference}
-              onSelectTheme={setPreference}
-              pageTitle="Staff & Access"
-            >
-              <StaffPage />
-            </AppShell>
-          }
-        />
-
-        <Route
-          path={ROUTES.diagnostics}
-          element={
-            <AppShell
-              branding={system.branding}
-              themePreference={preference}
-              onSelectTheme={setPreference}
-              pageTitle="System Diagnostics"
-            >
-              <DiagnosticsPage system={system} onRefreshStatus={system.refresh} />
-            </AppShell>
-          }
-        />
-
-        {DASHBOARD_NAV_ITEMS.filter((item) => !item.implemented).map((item) => (
+        >
+          <Route path={ROUTES.overview} element={<DashboardHomePage />} />
+          <Route path={ROUTES.businesses} element={<BusinessProfilePage />} />
+          <Route path={ROUTES.locations} element={<LocationsPage />} />
+          <Route path={ROUTES.staff} element={<StaffPage />} />
+          <Route path={ROUTES.assistants} element={<AssistantsPage />} />
+          <Route path={ROUTES.knowledge} element={<KnowledgePage />} />
+          <Route path={ROUTES.operations} element={<OperationsPage />} />
+          <Route path={ROUTES.approvals} element={<ApprovalsPage />} />
+          <Route path={ROUTES.conversations} element={<ConversationsPage />} />
           <Route
-            key={item.path}
-            path={item.path}
-            element={
-              <AppShell
-                branding={system.branding}
-                themePreference={preference}
-                onSelectTheme={setPreference}
-                pageTitle={item.label}
-              >
-                <ModulePlaceholderPage module={item} />
-              </AppShell>
-            }
+            path={ROUTES.diagnostics}
+            element={<DiagnosticsPage system={system} onRefreshStatus={system.refresh} />}
           />
-        ))}
+
+          {DASHBOARD_NAV_ITEMS.filter((item) => !item.implemented).map((item) => (
+            <Route key={item.path} path={item.path} element={<ModulePlaceholderPage module={item} />} />
+          ))}
+        </Route>
       </Route>
 
       <Route path="*" element={<Navigate to={ROUTES.overview} replace />} />
@@ -156,13 +82,11 @@ function DashboardRoutes() {
 
 function DashboardProviders() {
   return (
-    <>
-      <AuthProvider>
-        <TenantProvider>
-          <DashboardRoutes />
-        </TenantProvider>
-      </AuthProvider>
-    </>
+    <AuthProvider>
+      <TenantProvider>
+        <DashboardRoutes />
+      </TenantProvider>
+    </AuthProvider>
   );
 }
 

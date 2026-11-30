@@ -5,12 +5,8 @@ export interface ApiErrorBody {
   };
 }
 
-export interface PublicBranding {
-  productName: string;
-  shortName: string;
-  tagline: string;
-  attributionText: string;
-}
+// Single source of truth for the branding shape is the shared package.
+export type { PublicBranding } from '../../../packages/branding/index.js';
 
 export interface ApiHealthStatus {
   status: string;

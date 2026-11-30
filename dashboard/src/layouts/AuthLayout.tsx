@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { Card, CardBody, CardHeader } from '../components/ui/Card';
 import { Icon } from '../components/ui/Icons';
 import { ThemeToggle } from '../components/ui/ThemeToggle';
+import { getBrandInitials } from '../config/branding';
 import type { ThemePreference } from '../hooks/useTheme';
 import type { PublicBranding } from '../types/api';
 import './AuthLayout.css';
@@ -23,7 +24,7 @@ export function AuthLayout({
   subtitle,
   children,
 }: AuthLayoutProps) {
-  const brandInitials = branding.shortName.slice(0, 2).toUpperCase();
+  const brandInitials = getBrandInitials(branding);
 
   return (
     <div className="auth-layout">

@@ -1,11 +1,12 @@
 import { requestGuardedAction } from '../hooks/useUnsavedChanges';
-import { useEffect, useState, type ReactNode } from 'react';
-import { Link, NavLink, useNavigate } from 'react-router-dom';
+import { useEffect, useRef, useState } from 'react';
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { Alert } from '../components/ui/Alert';
 import { Badge } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
 import { Icon } from '../components/ui/Icons';
 import { ThemeToggle } from '../components/ui/ThemeToggle';
+import { getBrandInitials } from '../config/branding';
 import { getVisibleNavItems, ROUTES } from '../config/routes';
 import { useAuth } from '../features/auth/useAuth';
 import { WorkspaceSwitcher } from '../features/businesses/components/WorkspaceSwitcher';
@@ -21,8 +22,12 @@ interface AppShellProps {
   themePreference: ThemePreference;
   onSelectTheme: (next: ThemePreference) => void;
   pageTitle: string;
-  children: ReactNode;
 }
+
+/** Must match the drawer breakpoint in AppShell.css. */
+const DESKTOP_MEDIA_QUERY = '(min-width: 961px)';
+const SIDEBAR_ID = 'app-shell-sidebar';
+const PAGE_TITLE_ID = 'app-shell-page-title';
 
 function getInitials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
@@ -40,12 +45,17 @@ export function AppShell({
   themePreference,
   onSelectTheme,
   pageTitle,
-  children,
 }: AppShellProps) {
   const { user, logout } = useAuth();
   const { activeMembership } = useTenant();
   const navigate = useNavigate();
+  const { pathname } = useLocation();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
+  const drawerCloseRef = useRef<HTMLButtonElement>(null);
+  const mainRef = useRef<HTMLElement>(null);
+  const wasMenuOpen = useRef(false);
+  const previousPathname = useRef(pathname);
   const [isSigningOut, setIsSigningOut] = useState(false);
   const [logoutError, setLogoutError] = useState<string | null>(null);
 
@@ -64,8 +74,44 @@ export function AppShell({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [mobileMenuOpen]);
 
+  // The drawer only exists below the desktop breakpoint; never leave the page inert after a resize.
+  useEffect(() => {
+    if (!mobileMenuOpen || typeof window.matchMedia !== 'function') {
+      return undefined;
+    }
+    const desktop = window.matchMedia(DESKTOP_MEDIA_QUERY);
+    const closeOnDesktop = () => {
+      if (desktop.matches) {
+        setMobileMenuOpen(false);
+      }
+    };
+    closeOnDesktop();
+    desktop.addEventListener('change', closeOnDesktop);
+    return () => desktop.removeEventListener('change', closeOnDesktop);
+  }, [mobileMenuOpen]);
+
+  // Move focus into the drawer when it opens and back to its trigger when it closes.
+  useEffect(() => {
+    if (mobileMenuOpen) {
+      drawerCloseRef.current?.focus();
+    } else if (wasMenuOpen.current && !window.matchMedia?.(DESKTOP_MEDIA_QUERY).matches) {
+      menuButtonRef.current?.focus();
+    }
+    wasMenuOpen.current = mobileMenuOpen;
+  }, [mobileMenuOpen]);
+
+  // After client-side navigation, focus the labelled main region so keyboard and
+  // screen-reader users start on the new page. Skipped on first render and query-only changes.
+  useEffect(() => {
+    if (previousPathname.current === pathname) {
+      return;
+    }
+    previousPathname.current = pathname;
+    mainRef.current?.focus({ preventScroll: true });
+  }, [pathname]);
+
   const closeMobileMenu = () => setMobileMenuOpen(false);
-  const brandInitials = branding.shortName.slice(0, 2).toUpperCase();
+  const brandInitials = getBrandInitials(branding);
 
   const visibleNavItems = getVisibleNavItems(activeMembership?.role);
   const workspaceNavItems = visibleNavItems.filter((item) => item.section === 'workspace');
@@ -91,7 +137,7 @@ export function AppShell({
 
   return (
     <div className="app-shell">
-      <a href="#main-content" className="app-shell__skip-link">
+      <a href="#main-content" className="app-shell__skip-link" inert={mobileMenuOpen}>
         Skip to content
       </a>
 
@@ -104,6 +150,7 @@ export function AppShell({
       )}
 
       <aside
+        id={SIDEBAR_ID}
         aria-label="Primary sidebar"
         className={cn(
           'app-shell__sidebar',
@@ -126,6 +173,7 @@ export function AppShell({
           </Link>
 
           <Button
+            ref={drawerCloseRef}
             variant="ghost"
             size="sm"
             className="app-shell__drawer-close"
@@ -194,20 +242,22 @@ export function AppShell({
         </footer>
       </aside>
 
-      <div className="app-shell__main-column">
+      <div className="app-shell__main-column" inert={mobileMenuOpen}>
         <header className="app-shell__topbar">
           <div className="app-shell__topbar-left">
             <Button
+              ref={menuButtonRef}
               variant="secondary"
               size="sm"
               className="app-shell__menu-btn"
               aria-label="Open navigation menu"
+              aria-controls={SIDEBAR_ID}
               aria-expanded={mobileMenuOpen}
               onClick={() => setMobileMenuOpen((open) => !open)}
             >
               <Icon name="menu" size={16} />
             </Button>
-            <h1 className="app-shell__page-title">{pageTitle}</h1>
+            <h1 id={PAGE_TITLE_ID} className="app-shell__page-title">{pageTitle}</h1>
             {activeMembership && (
               <Badge tone="neutral" className="app-shell__workspace-pill">
                 {activeMembership.businessName}
@@ -230,14 +280,20 @@ export function AppShell({
           </div>
         </header>
 
-        <main id="main-content" className="app-shell__main" tabIndex={-1}>
+        <main
+          ref={mainRef}
+          id="main-content"
+          className="app-shell__main"
+          tabIndex={-1}
+          aria-labelledby={PAGE_TITLE_ID}
+        >
           <div className="app-shell__content">
             {logoutError && (
               <Alert tone="danger" title="Sign-out failed">
                 {logoutError}
               </Alert>
             )}
-            {children}
+            <Outlet />
           </div>
         </main>
       </div>
