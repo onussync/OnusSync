@@ -12,9 +12,12 @@ from app.integrations.langchain_gemini import LangChainGeminiAdapter
 from app.modules.respond.graph import resume_langgraph_turn, run_langgraph_turn
 from app.modules.respond.langchain_rag import generate_langchain_rag_response
 from app.modules.respond.prompts import (
+    GREETING_PROMPT_VERSION,
     PROMPT_VERSION,
+    build_greeting_system_instruction,
     build_gemini_contents,
     build_system_instruction,
+    is_simple_greeting,
 )
 from app.modules.respond.rag import generate_rag_response
 from app.modules.respond.tools import run_bounded_tool_turn
@@ -39,6 +42,54 @@ def _format_mock_answer(display_name: str, user_message: str) -> str:
     )
 
 
+async def _generate_greeting_response(
+    request_data: AiRespondRequest,
+    settings: Settings,
+    gemini_adapter: GeminiAdapter | None,
+) -> AiRespondResponse:
+    """Generate salutations with Gemini without invoking retrieval, cache, or tools."""
+    started_ns = time.monotonic_ns()
+    if gemini_adapter is None:
+        if settings.gemini_api_key is None:
+            raise ValueError("AI_GEMINI_API_KEY is required in gemini mode.")
+        gemini_adapter = GeminiAdapter(
+            api_key=settings.gemini_api_key.get_secret_value(),
+            default_model=settings.gemini_model,
+        )
+
+    result = await gemini_adapter.generate(
+        system_instruction=build_greeting_system_instruction(
+            request_data.assistant, request_data.scope.channel
+        ),
+        contents=build_gemini_contents(
+            request_data.conversation.messages,
+            request_data.conversation.user_message,
+        ),
+        temperature=float(request_data.assistant.model_settings.temperature),
+        max_output_tokens=request_data.assistant.model_settings.max_output_tokens,
+        fallback_message=request_data.assistant.fallback_message,
+    )
+    elapsed_ms = max(0, (time.monotonic_ns() - started_ns) // 1_000_000)
+    return AiRespondResponse(
+        contract_version="1.0",
+        request_id=request_data.request_id,
+        mode="gemini",
+        model=result.model,
+        prompt_version=GREETING_PROMPT_VERSION,
+        grounded=False,
+        status=result.status,
+        answer=result.text,
+        citations=[],
+        tool_proposals=[],
+        usage=AiUsageMetadata(
+            input_tokens=result.input_tokens,
+            output_tokens=result.output_tokens,
+            total_tokens=result.total_tokens,
+            latency_ms=elapsed_ms,
+        ),
+    )
+
+
 async def generate_ai_response(
     request_data: AiRespondRequest,
     settings: Settings,
@@ -48,6 +99,14 @@ async def generate_ai_response(
     semantic_cache: SemanticCacheService | None = None,
 ) -> AiRespondResponse:
     """Run the semantic cache (when enabled) around RAG/direct generation."""
+    if (
+        settings.generation_mode == "gemini"
+        and is_simple_greeting(request_data.conversation.user_message)
+    ):
+        return await _generate_greeting_response(
+            request_data, settings, gemini_adapter
+        )
+
     plan = (
         semantic_cache.plan(request_data)
         if semantic_cache is not None

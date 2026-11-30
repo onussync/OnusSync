@@ -16,9 +16,12 @@ from app.core.async_boundary import run_with_deadline
 from app.core.config import Settings
 from app.integrations.gemini_client import GeminiAdapter
 from app.modules.respond.prompts import (
+    GREETING_PROMPT_VERSION,
     PROMPT_VERSION,
+    build_greeting_system_instruction,
     build_gemini_contents,
     build_system_instruction,
+    is_simple_greeting,
 )
 from app.modules.respond.schemas import AiRespondRequest
 from app.modules.respond.service import generate_ai_response
@@ -52,6 +55,13 @@ class FakeGenAiClient:
 
     async def _aclose(self) -> None:
         self.closed = True
+
+
+class FailIfEmbedded:
+    model_version = "embed-v1"
+
+    async def embed_query(self, _query: str) -> list[float]:
+        raise AssertionError("simple greetings must bypass embeddings")
 
 
 def build_request(**overrides) -> AiRespondRequest:
@@ -133,6 +143,97 @@ class PromptAndGeminiAdapterTests(unittest.IsolatedAsyncioTestCase):
 
         await adapter.aclose()
         self.assertTrue(fake_client.closed)
+
+    async def test_simple_greetings_use_gemini_without_rag_or_tools(self) -> None:
+        greetings = (
+            "Hi",
+            "hi!!!",
+            "Hello",
+            "Hey there.",
+            "Good morning",
+            "Good afternoon!",
+            "Good evening",
+        )
+
+        for greeting in greetings:
+            with self.subTest(greeting=greeting):
+                req = build_request(
+                    conversation={"messages": [], "userMessage": greeting}
+                )
+
+                async def succeed(**_kwargs):
+                    return SimpleNamespace(
+                        text="Hello! How can I help you today?",
+                        prompt_feedback=None,
+                        candidates=[
+                            SimpleNamespace(
+                                finish_reason=types.FinishReason.STOP,
+                                content=None,
+                            )
+                        ],
+                        usage_metadata=SimpleNamespace(
+                            prompt_token_count=12,
+                            candidates_token_count=9,
+                            total_token_count=21,
+                        ),
+                    )
+
+                fake_client = FakeGenAiClient(succeed)
+                adapter = GeminiAdapter(
+                    api_key=TEST_GEMINI_KEY,
+                    default_model="gemini-2.5-flash-lite",
+                    client=fake_client,
+                )
+                response = await generate_ai_response(
+                    req,
+                    self.make_settings("gemini"),
+                    adapter,
+                    embedding_adapter=FailIfEmbedded(),  # type: ignore[arg-type]
+                )
+
+                self.assertTrue(is_simple_greeting(greeting))
+                self.assertEqual(response.status, "completed")
+                self.assertEqual(response.prompt_version, GREETING_PROMPT_VERSION)
+                self.assertFalse(response.grounded)
+                self.assertEqual(response.answer, "Hello! How can I help you today?")
+                self.assertEqual(response.tool_proposals, [])
+                self.assertEqual(len(fake_client.models.calls), 1)
+                call = fake_client.models.calls[0]
+                config = call["config"]
+                self.assertIsNone(config.response_mime_type)
+                self.assertIn("This user message is a simple greeting", config.system_instruction)
+                self.assertIn("Answer using verified business policies only.", config.system_instruction)
+                self.assertEqual(call["contents"][-1].parts[0].text, greeting)
+
+    async def test_greeting_provider_failure_propagates_instead_of_fallback(self) -> None:
+        req = build_request(conversation={"messages": [], "userMessage": "hello"})
+
+        async def fail(**_kwargs):
+            raise errors.APIError(503, {"error": {"message": "unavailable"}}, None)
+
+        adapter = GeminiAdapter(
+            api_key=TEST_GEMINI_KEY,
+            default_model="gemini-2.5-flash-lite",
+            client=FakeGenAiClient(fail),
+        )
+        with self.assertRaises(HTTPException) as raised:
+            await generate_ai_response(
+                req,
+                self.make_settings("gemini"),
+                adapter,
+                embedding_adapter=FailIfEmbedded(),  # type: ignore[arg-type]
+            )
+        self.assertEqual(raised.exception.status_code, 502)
+
+    def test_greeting_classifier_requires_a_standalone_salutation(self) -> None:
+        self.assertFalse(is_simple_greeting("Hi, what rooms are available?"))
+        self.assertFalse(is_simple_greeting("Hello, I need a room for two people."))
+        self.assertFalse(is_simple_greeting("Hey, can you check availability?"))
+
+        req = build_request(conversation={"messages": [], "userMessage": "hi"})
+        prompt = build_greeting_system_instruction(req.assistant, req.scope.channel)
+        self.assertIn("does not require knowledge-base retrieval", prompt)
+        self.assertNotIn("configured fallback guidance", prompt)
 
     async def test_safety_blocks_abstain_with_fallback_message(self) -> None:
         req = build_request()

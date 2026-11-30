@@ -179,6 +179,7 @@ class FakeLangChainAdapter(LangChainGeminiAdapter):
 class LangGraphConfigTests(unittest.TestCase):
     def test_default_mode_remains_direct_and_langgraph_bounds_validated(self) -> None:
         default_settings = Settings(
+            _env_file=None,
             internal_auth_secret="test-internal-auth-secret-32-chars-minimum",
             generation_mode="mock",
         )
@@ -733,7 +734,7 @@ class LangGraphWorkflowTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(res.status, "abstained")
 
     async def test_service_routing_preserves_direct_and_langchain_modes(self) -> None:
-        req = _make_request(user_message="Hello", allowed_tools=[])
+        req = _make_request(user_message="What are the check-in times?", allowed_tools=[])
         emb = MockEmbeddingAdapter(dimensions=768)
 
         direct_settings = _make_settings(orchestration_mode="direct")

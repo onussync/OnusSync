@@ -113,6 +113,34 @@ def make_chunk(doc_id: str, ver_id: str, chunk_id: str, text: str, score: float 
 
 
 class RagUnitTests(unittest.IsolatedAsyncioTestCase):
+    def test_hotel_identity_answer_requires_and_accepts_a_tenant_knowledge_citation(self) -> None:
+        chunk = make_chunk(
+            str(uuid.uuid4()),
+            str(uuid.uuid4()),
+            str(uuid.uuid4()),
+            "The hotel name is GrandStay Hotel.",
+        )
+        _context, citation_map = build_rag_context_and_citations(
+            [chunk], max_chunks=2, max_chars=500
+        )
+
+        status, grounded, answer, citations = validate_rag_model_output(
+            json.dumps(
+                {
+                    "status": "completed",
+                    "answer": "The hotel name is GrandStay Hotel.",
+                    "citedIds": ["C1"],
+                }
+            ),
+            citation_map,
+            "Fallback",
+        )
+
+        self.assertEqual(status, "completed")
+        self.assertTrue(grounded)
+        self.assertEqual(answer, "The hotel name is GrandStay Hotel.")
+        self.assertEqual(citations[0].chunk_id, chunk.chunk_id)
+
     def test_context_budget_and_citation_validation(self) -> None:
         doc_id = str(uuid.uuid4())
         ver_id = str(uuid.uuid4())

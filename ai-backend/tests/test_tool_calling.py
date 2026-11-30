@@ -199,6 +199,142 @@ class ToolCallingTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(res.tool_proposals[0].tool_name, "request_appointment_booking")
         self.assertEqual(res.usage.total_tokens, 112)
 
+    async def test_incomplete_room_request_asks_for_dates_without_calling_availability(self) -> None:
+        req = make_tool_request(
+            "I need a room for two people.",
+            allowed_tools=["lookup_availability", "request_appointment_booking"],
+        )
+        req.assistant.system_instructions = (
+            "For room searches, ask for check-in date, check-out date, number of guests, "
+            "and preferred room type. Check availability only after the required dates are known."
+        )
+        received_messages = []
+
+        async def _ask_for_dates(messages):
+            received_messages.extend(messages)
+            return AIMessage(
+                content=(
+                    "Hello! I'd be happy to help you check for available rooms at GrandStay Hotel.\n\n"
+                    "To get started, could you please let me know:\n"
+                    "1. Your check-in date\n"
+                    "2. Your check-out date\n"
+                    "3. The number of guests\n"
+                    "4. Your preferred room type\n\n"
+                    "Once I have this information, I'll be happy to check availability for you!"
+                )
+            )
+
+        res = await run_bounded_tool_turn(
+            req,
+            make_settings(),
+            LangChainGeminiAdapter(
+                api_key=TEST_GEMINI_KEY,
+                default_model="gemini-2.5-flash-lite",
+                chat_model=FakeToolChatModel(handler=_ask_for_dates),
+            ),
+        )
+
+        self.assertEqual(res.status, "completed")
+        self.assertIn("check-in date", received_messages[0].content)
+        self.assertEqual(res.tool_proposals, [])
+        self.assertIn("check-in date", res.answer)
+        self.assertIn("check-out date", res.answer)
+
+    async def test_room_availability_question_requests_search_details_first(self) -> None:
+        req = make_tool_request(
+            "What rooms are available?",
+            allowed_tools=["lookup_availability"],
+        )
+        req.assistant.system_instructions = (
+            "For room searches, ask for check-in date, check-out date, number of guests, "
+            "and preferred room type. Check availability only after the required dates are known."
+        )
+        async def _ask_for_dates(messages):
+            self.assertIn("collect every required search detail", messages[0].content)
+            return AIMessage(
+                content="What are your check-in and check-out dates, and how many guests will stay?"
+            )
+
+        res = await run_bounded_tool_turn(
+            req,
+            make_settings(),
+            LangChainGeminiAdapter(
+                api_key=TEST_GEMINI_KEY,
+                default_model="gemini-2.5-flash-lite",
+                chat_model=FakeToolChatModel(handler=_ask_for_dates),
+            ),
+            backend_transport=httpx2.MockTransport(
+                lambda _request: self.fail("availability must not be queried before required details")
+            ),
+        )
+
+        self.assertEqual(res.status, "completed")
+        self.assertIn("check-in and check-out dates", res.answer)
+        self.assertEqual(res.tool_proposals, [])
+
+    async def test_configured_fallback_is_reported_as_abstained(self) -> None:
+        req = make_tool_request("What is your cancellation policy?")
+
+        async def _return_fallback(_messages):
+            return AIMessage(content=req.assistant.fallback_message)
+
+        res = await run_bounded_tool_turn(
+            req,
+            make_settings(),
+            LangChainGeminiAdapter(
+                api_key=TEST_GEMINI_KEY,
+                default_model="gemini-2.5-flash-lite",
+                chat_model=FakeToolChatModel(handler=_return_fallback),
+            ),
+        )
+
+        self.assertEqual(res.status, "abstained")
+        self.assertFalse(res.grounded)
+        self.assertEqual(res.answer, req.assistant.fallback_message)
+
+    async def test_unsupported_business_policy_claim_abstains(self) -> None:
+        req = make_tool_request("What is your cancellation policy?")
+
+        async def _invent_policy(_messages):
+            return AIMessage(
+                content="Our cancellation policy requires guests to cancel at least 48 hours before arrival."
+            )
+
+        res = await run_bounded_tool_turn(
+            req,
+            make_settings(),
+            LangChainGeminiAdapter(
+                api_key=TEST_GEMINI_KEY,
+                default_model="gemini-2.5-flash-lite",
+                chat_model=FakeToolChatModel(handler=_invent_policy),
+            ),
+        )
+
+        self.assertEqual(res.status, "abstained")
+        self.assertEqual(res.answer, req.assistant.fallback_message)
+        self.assertFalse(res.grounded)
+
+    async def test_business_fact_explicitly_in_assistant_instructions_is_answerable(self) -> None:
+        req = make_tool_request("What is your hotel name?")
+        req.assistant.system_instructions = "You are GrandStay Hotel."
+
+        async def _answer_hotel_name(_messages):
+            return AIMessage(content="Our hotel name is GrandStay Hotel.")
+
+        res = await run_bounded_tool_turn(
+            req,
+            make_settings(),
+            LangChainGeminiAdapter(
+                api_key=TEST_GEMINI_KEY,
+                default_model="gemini-2.5-flash-lite",
+                chat_model=FakeToolChatModel(handler=_answer_hotel_name),
+            ),
+        )
+
+        self.assertEqual(res.status, "completed")
+        self.assertEqual(res.answer, "Our hotel name is GrandStay Hotel.")
+        self.assertFalse(res.grounded)
+
     async def test_unknown_tool_malformed_args_foreign_resource_and_loop_limit(self) -> None:
         req = make_tool_request("Run tools", allowed_tools=["lookup_availability"])
         backend_calls = 0
