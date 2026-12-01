@@ -73,6 +73,9 @@ async function fixture(t, { role = 'owner', memberHandler, ignoreMemberAbort = f
     if (path.endsWith('/assistants/tools')) return send({tools:[]});
     if (path.endsWith('/locations')) return send({businessId:path.split('/')[2],locations:[]});
     if (path.endsWith('/assistants')) return send({businessId:path.split('/')[2],assistants:[]});
+    // Overview activity cards: empty lists unless a test overrides them via `api`.
+    if (/^\/businesses\/[^/]+\/approvals$/.test(path)) return send({approvals:[],total:0});
+    if (/^\/businesses\/[^/]+\/conversations$/.test(path)) return send({businessId:path.split('/')[2],conversations:[],pagination:{limit:20,offset:0,total:0,hasMore:false}});
     const match = path.match(/^\/businesses\/([^/]+)\/members$/);
     if (match) {
       requests.push({ businessId: match[1], method: route.request().method() });

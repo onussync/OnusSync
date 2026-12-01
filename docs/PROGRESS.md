@@ -2853,3 +2853,31 @@ Visual refresh of `dashboard/`: design tokens, app shell, Overview page, and sha
 - Pending-approvals and recent-activity cards on Overview were not added (need new API calls; separate step).
 - Collapsible sidebar not implemented.
 - Individual page layouts not restructured; they change only through shared tokens/components.
+
+## Overview activity cards (1 December 2026)
+
+### Approved scope
+
+Add read-only "Pending approvals" and "Recent conversations" cards to the dashboard Overview using the existing `ApprovalsApi.listApprovals` and `ConversationApi.list` clients. No backend or API changes, no new dependencies.
+
+### Implemented
+
+- `features/overview/components/OverviewActivity.tsx`: two cards, each loading independently with loading, empty, and error + Retry states. Keyed by workspace, so a switch aborts in-flight requests and never shows another workspace's data.
+- Pending approvals: `status=pending&limit=5`, total badge, rows link to `/approvals?approval=<id>`.
+- Recent conversations: first 5 of the existing list (newest activity first), status badges, rows link to `/conversations?workspace=<id>&conversation=<id>`.
+- `features/overview/activity.ts`: status labels, deep links, timestamp formatting.
+- Browser fixture: default empty approvals/conversations list mocks so other suites do not hit unmocked endpoints.
+
+### Verification results
+
+| Check | Result |
+| --- | --- |
+| `cd dashboard && npm run build` / `npm run lint` | **Passed**. |
+| `cd dashboard && npm test` | **92/92 passed** (4 new in `overview-activity.test.mts`). |
+| `tests/browser/overview.browser.mjs` | **5/5 passed** (lists + links, empty states, error + retry, workspace switch, phone width both themes). |
+| All mocked Chromium suites | **73/74 passed**; only the pre-existing `proactive expiry…` timing flake fails (also fails on baseline). |
+
+### Limitations
+
+- After the final phone-layout CSS tweak, only the overview and shell suites (11/11) were re-run, not the full browser suite.
+- Cards show the first page only; no live polling.
