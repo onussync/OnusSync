@@ -5,7 +5,6 @@ import { Header } from './components/Header'
 import { Hero } from './components/Hero'
 import { HowItWorks } from './components/HowItWorks'
 import { IndustrySolutions } from './components/IndustrySolutions'
-import { OnusSyncChat } from './components/OnusSyncChat'
 import { ProductPreview } from './components/ProductPreview'
 
 export function App() {
@@ -21,7 +20,6 @@ export function App() {
         <FinalCta />
       </main>
       <Footer />
-      <OnusSyncChat />
     </div>
   )
 }
