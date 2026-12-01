@@ -11,6 +11,7 @@ import { getVisibleNavItems, ROUTES } from '../config/routes';
 import { useAuth } from '../features/auth/useAuth';
 import { WorkspaceSwitcher } from '../features/businesses/components/WorkspaceSwitcher';
 import { useTenant } from '../features/businesses/useTenant';
+import { useSidebarCollapsed } from '../hooks/useSidebarCollapsed';
 import type { ThemePreference } from '../hooks/useTheme';
 import { ApiClientError } from '../services/api/client';
 import type { PublicBranding } from '../types/api';
@@ -58,6 +59,7 @@ export function AppShell({
   const previousPathname = useRef(pathname);
   const [isSigningOut, setIsSigningOut] = useState(false);
   const [logoutError, setLogoutError] = useState<string | null>(null);
+  const { collapsed: sidebarCollapsed, toggle: toggleSidebar } = useSidebarCollapsed();
 
   useEffect(() => {
     if (!mobileMenuOpen) {
@@ -136,7 +138,7 @@ export function AppShell({
   };
 
   return (
-    <div className="app-shell">
+    <div className={cn('app-shell', sidebarCollapsed && 'app-shell--collapsed')}>
       <a href="#main-content" className="app-shell__skip-link" inert={mobileMenuOpen}>
         Skip to content
       </a>
@@ -194,11 +196,12 @@ export function AppShell({
               to={item.path}
               end={item.path === ROUTES.overview}
               className="app-shell__nav-link"
+              title={sidebarCollapsed ? item.label : undefined}
               onClick={closeMobileMenu}
             >
               <span className="app-shell__nav-link-main">
                 <Icon name={item.icon} size={17} className="app-shell__nav-icon" />
-                <span>{item.label}</span>
+                <span className="app-shell__nav-label">{item.label}</span>
               </span>
               {!item.implemented && (
                 <span className="app-shell__nav-soon">Soon</span>
@@ -214,11 +217,12 @@ export function AppShell({
               key={item.path}
               to={item.path}
               className="app-shell__nav-link"
+              title={sidebarCollapsed ? item.label : undefined}
               onClick={closeMobileMenu}
             >
               <span className="app-shell__nav-link-main">
                 <Icon name={item.icon} size={17} className="app-shell__nav-icon" />
-                <span>{item.label}</span>
+                <span className="app-shell__nav-label">{item.label}</span>
               </span>
             </NavLink>
           ))}
@@ -226,7 +230,7 @@ export function AppShell({
 
         <footer className="app-shell__sidebar-footer">
           {user && (
-            <div className="app-shell__user-card">
+            <div className="app-shell__user-card" title={sidebarCollapsed ? user.displayName : undefined}>
               <span className="app-shell__user-avatar" aria-hidden="true">
                 {getInitials(user.displayName)}
               </span>
@@ -254,6 +258,17 @@ export function AppShell({
               aria-controls={SIDEBAR_ID}
               aria-expanded={mobileMenuOpen}
               onClick={() => setMobileMenuOpen((open) => !open)}
+            >
+              <Icon name="menu" size={16} />
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="app-shell__collapse-btn"
+              aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+              aria-controls={SIDEBAR_ID}
+              aria-expanded={!sidebarCollapsed}
+              onClick={toggleSidebar}
             >
               <Icon name="menu" size={16} />
             </Button>

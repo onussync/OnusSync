@@ -2881,3 +2881,28 @@ Add read-only "Pending approvals" and "Recent conversations" cards to the dashbo
 
 - After the final phone-layout CSS tweak, only the overview and shell suites (11/11) were re-run, not the full browser suite.
 - Cards show the first page only; no live polling.
+
+## Collapsible desktop sidebar (1 December 2026)
+
+### Approved scope
+
+Desktop-only "icons only" sidebar toggle for `dashboard/`. No backend changes, no new dependencies.
+
+### Implemented
+
+- `hooks/useSidebarCollapsed.ts`: preference stored in `localStorage` (`onussync_dashboard_sidebar_collapsed`); read/write wrapped in try/catch, defaults to expanded.
+- `AppShell`: top-bar "Collapse sidebar"/"Expand sidebar" button (`aria-controls`, `aria-expanded`), hidden below 961px. Collapsed (76px): brand text, workspace switcher, section labels, "Soon" badges, user meta and attribution hidden; nav labels visually hidden but kept as accessible names, with `title` tooltips.
+- Mobile drawer unchanged; a saved collapse does not affect it.
+
+### Verification results
+
+| Check | Result |
+| --- | --- |
+| `cd dashboard && npm run build` / `npm run lint` | **Passed**. |
+| `cd dashboard && npm test` | **94/94 passed** (2 new in `sidebar-collapsed.test.mts`). |
+| `tests/browser/sidebar-collapse.browser.mjs` | **2/2 passed** (collapse/expand, link names + tooltips, navigation, reload persistence, phone width unaffected). |
+| All mocked Chromium suites | **75/76 passed**; only the pre-existing `proactive expiry…` timing flake fails. |
+
+### Limitations
+
+- The workspace switcher is hidden while collapsed; expand the sidebar to switch workspace.

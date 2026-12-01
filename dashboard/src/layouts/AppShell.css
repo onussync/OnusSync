@@ -381,3 +381,30 @@
 .app-shell__content { max-width: none; min-height: 100%; gap: var(--space-4); }
 .app-shell__content:has(.assistants-page),.app-shell__content:has(.conversations-page) { height: 100%; }
 @media(max-width:640px) { .app-shell__main { padding: var(--space-3); } .app-shell__topbar { gap: var(--space-2); } }
+
+/* Desktop "icons only" sidebar. The drawer below 961px is unaffected. */
+.app-shell__collapse-btn { display: inline-flex; }
+@media (max-width: 960px) {
+  .app-shell__collapse-btn { display: none; }
+}
+@media (min-width: 961px) {
+  .app-shell__sidebar { transition: width var(--transition-fast); }
+  .app-shell--collapsed .app-shell__sidebar { width: 76px; overflow-x: hidden; }
+  .app-shell--collapsed .app-shell__brand { justify-content: center; padding: 0; }
+  .app-shell--collapsed .app-shell__brand-text,
+  .app-shell--collapsed .workspace-switcher,
+  .app-shell--collapsed .app-shell__nav-section,
+  .app-shell--collapsed .app-shell__nav-soon,
+  .app-shell--collapsed .app-shell__user-meta,
+  .app-shell--collapsed .app-shell__attribution { display: none; }
+  /* Labels stay in the accessibility tree so links keep their names. */
+  .app-shell--collapsed .app-shell__nav-label {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap;
+  }
+  .app-shell--collapsed .app-shell__nav { padding-inline: var(--space-3); }
+  .app-shell--collapsed .app-shell__nav-link { justify-content: center; padding-inline: 0; }
+  .app-shell--collapsed .app-shell__nav-link-main { gap: 0; }
+  .app-shell--collapsed .app-shell__nav-link[aria-current='page']::before { left: calc(-1 * var(--space-3)); }
+  .app-shell--collapsed .app-shell__sidebar-footer { padding: var(--space-3); align-items: center; }
+  .app-shell--collapsed .app-shell__user-card { padding: var(--space-1); border: none; background: none; justify-content: center; }
+}
