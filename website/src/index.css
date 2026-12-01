@@ -1,14 +1,66 @@
 @import "tailwindcss";
 
+/*
+ * Design tokens. Tailwind v4 turns each variable into utilities:
+ * --color-navy-850 -> bg-navy-850 / border-navy-850, --shadow-glow -> shadow-glow,
+ * --animate-caret -> animate-caret.
+ */
 @theme {
+  /* Typography */
   --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, sans-serif;
   --font-display: "Plus Jakarta Sans", "Inter", ui-sans-serif, system-ui, sans-serif;
+
+  /* Surfaces (darkest to lightest) */
   --color-navy-950: #040712;
   --color-navy-900: #060a17;
+  --color-navy-850: #080e1e;
   --color-navy-800: #0b1224;
   --color-navy-700: #131c36;
+
+  /* Accent */
   --color-electric-400: #38bdf8;
   --color-electric-500: #0ea5e9;
+
+  /* Accent glows */
+  --shadow-glow-dot: 0 0 8px var(--color-electric-400);
+  --shadow-glow-sm: 0 0 24px -6px rgb(56 189 248 / 0.55);
+  --shadow-glow: 0 0 48px -16px rgb(56 189 248 / 0.5);
+
+  /* Motion */
+  --animate-pulse-glow: pulse-glow 4s ease-in-out infinite;
+  --animate-caret: caret-blink 1s step-end infinite;
+  --animate-fade-up: fade-up 0.35s ease-out both;
+
+  @keyframes pulse-glow {
+    0%,
+    100% {
+      opacity: 0.45;
+    }
+    50% {
+      opacity: 0.85;
+    }
+  }
+
+  @keyframes caret-blink {
+    0%,
+    100% {
+      opacity: 1;
+    }
+    50% {
+      opacity: 0;
+    }
+  }
+
+  @keyframes fade-up {
+    from {
+      opacity: 0;
+      transform: translateY(6px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
 }
 
 @layer base {
@@ -25,32 +77,21 @@
   }
 }
 
-@keyframes floatSlow {
-  0%,
-  100% {
-    transform: translateY(0px);
-  }
-  50% {
-    transform: translateY(-6px);
-  }
+/*
+ * Scroll reveal (see hooks/useScrollReveal.ts). Elements start hidden only after the
+ * hook adds .reveal-ready to <html>, so content stays visible if JavaScript never runs.
+ * The transition is only on the revealed state: hiding is instant (no fade-out flash),
+ * revealing fades in.
+ */
+.reveal-ready [data-reveal]:not([data-revealed]) {
+  opacity: 0;
+  transform: translateY(24px);
 }
 
-@keyframes pulseGlow {
-  0%,
-  100% {
-    opacity: 0.45;
-  }
-  50% {
-    opacity: 0.85;
-  }
-}
-
-.animate-float-slow {
-  animation: floatSlow 6s ease-in-out infinite;
-}
-
-.animate-pulse-glow {
-  animation: pulseGlow 4s ease-in-out infinite;
+.reveal-ready [data-reveal][data-revealed] {
+  transition:
+    opacity 0.7s ease-out,
+    transform 0.7s ease-out;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -58,8 +99,9 @@
     scroll-behavior: auto;
   }
 
-  .animate-float-slow,
-  .animate-pulse-glow {
+  .animate-pulse-glow,
+  .animate-caret,
+  .animate-fade-up {
     animation: none;
   }
 }

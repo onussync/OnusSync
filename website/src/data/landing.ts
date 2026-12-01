@@ -25,7 +25,12 @@ export interface IndustrySolution {
   industry: string
   summary: string
   useCases: string[]
+  /** Sample customer question, shown as a chat bubble (no surrounding quotes). */
   examplePrompt: string
+  /** Sample grounded assistant reply to examplePrompt. Illustrative only. */
+  exampleReply: string
+  /** Knowledge source the sample reply cites. */
+  exampleSource: string
 }
 
 export const NAV_ITEMS: NavItem[] = [
@@ -128,7 +133,10 @@ export const INDUSTRY_SOLUTIONS: IndustrySolution[] = [
       'Pre-arrival concierge & policy assistance',
       'Structured special-request intake for front desk teams',
     ],
-    examplePrompt: '“What time is late check-out available, and do you offer airport shuttle pickup?”',
+    examplePrompt: 'What time is late check-out available, and do you offer airport shuttle pickup?',
+    exampleReply:
+      'Late check-out until 1:00 PM is free on request, subject to availability. Our airport shuttle runs hourly from 6:00 AM to 10:00 PM, and I can add a pickup to your booking.',
+    exampleSource: 'Guest Services Guide · Check-out & Transport',
   },
   {
     id: 'healthcare',
@@ -140,7 +148,10 @@ export const INDUSTRY_SOLUTIONS: IndustrySolution[] = [
       'Department & specialist routing workflows',
       'Strict policy boundaries with human escalation',
     ],
-    examplePrompt: '“Which documents should I bring for my first physical therapy visit?”',
+    examplePrompt: 'Which documents should I bring for my first physical therapy visit?',
+    exampleReply:
+      'Please bring a photo ID, your insurance card, and any referral from your doctor. Arriving 15 minutes early gives you time to complete the intake forms.',
+    exampleSource: 'New Patient Checklist · Physical Therapy',
   },
   {
     id: 'retail',
@@ -152,7 +163,10 @@ export const INDUSTRY_SOLUTIONS: IndustrySolution[] = [
       'Return, warranty, and shipping policy clarity',
       'Guided escalation for order modifications',
     ],
-    examplePrompt: '“Do you have waterproof trail shoes in stock, and what is your 30-day return policy?”',
+    examplePrompt: 'Do you have waterproof trail shoes in stock, and what is your 30-day return policy?',
+    exampleReply:
+      'Yes, our waterproof trail shoes are in stock in sizes 7 to 12. Unworn items can be returned within 30 days of delivery for a full refund.',
+    exampleSource: 'Product Catalog · Returns Policy §2',
   },
   {
     id: 'education',
@@ -164,7 +178,10 @@ export const INDUSTRY_SOLUTIONS: IndustrySolution[] = [
       'Course syllabus & prerequisite lookup',
       'Student services & advising triage',
     ],
-    examplePrompt: '“What are the prerequisites for the Data Engineering certificate program?”',
+    examplePrompt: 'What are the prerequisites for the Data Engineering certificate program?',
+    exampleReply:
+      'You need Intro to Python and SQL Fundamentals, or equivalent experience approved by a program advisor. I can connect you with an advisor if you are unsure.',
+    exampleSource: 'Program Catalog · Data Engineering',
   },
   {
     id: 'other',
@@ -176,7 +193,37 @@ export const INDUSTRY_SOLUTIONS: IndustrySolution[] = [
       'Service tier & scope qualification',
       'Internal team knowledge search',
     ],
-    examplePrompt: '“How does your onboarding timeline work for multi-location teams?”',
+    examplePrompt: 'How does your onboarding timeline work for multi-location teams?',
+    exampleReply:
+      'Multi-location onboarding usually takes two to three weeks: a kickoff call, one setup session per location, and a shared review before launch.',
+    exampleSource: 'Client Onboarding SOP · Timeline',
   },
 ]
 
+
+export interface HeroChatDemo {
+  customerMessage: string
+  retrieval: { label: string; source: string }
+  toolCall: { name: string; args: string; result: string }
+  reply: string
+  citation: string
+  quickReplies: string[]
+}
+
+/** Scripted sample conversation animated in the hero. Illustrative only, not live data. */
+export const HERO_CHAT_DEMO: HeroChatDemo = {
+  customerMessage: 'Can I move my booking to Friday morning? Is there a fee?',
+  retrieval: {
+    label: 'Searched knowledge base',
+    source: 'Booking & Cancellation Policy.pdf',
+  },
+  toolCall: {
+    name: 'check_availability',
+    args: "day: 'Friday'",
+    result: '10:00 AM and 11:30 AM open',
+  },
+  reply:
+    'Yes! Friday has 10:00 AM and 11:30 AM open. Rescheduling is free when you change at least 24 hours before your slot, so there is no fee.',
+  citation: 'Booking & Cancellation Policy · §2.1',
+  quickReplies: ['Book 10:00 AM', 'Talk to staff'],
+}

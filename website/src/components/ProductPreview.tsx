@@ -19,7 +19,7 @@ export function ProductPreview() {
       id="preview"
       className="border-y border-indigo-400/15 bg-navy-950 py-20 sm:py-24"
     >
-      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+      <div data-reveal className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <div className="mx-auto max-w-2xl text-center">
           <p className="text-xs font-semibold uppercase tracking-widest text-electric-400">
             Product Preview
@@ -33,7 +33,7 @@ export function ProductPreview() {
           </p>
         </div>
 
-        <div className="mt-12 overflow-hidden rounded-2xl border border-indigo-400/25 bg-[#080E1E] shadow-2xl shadow-navy-950/90">
+        <div className="mt-12 overflow-hidden rounded-2xl border border-indigo-400/25 bg-navy-850 shadow-2xl shadow-navy-950/90">
           {/* Window chrome */}
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-indigo-400/15 bg-navy-950 px-4 py-3 text-white sm:px-6">
             <div className="flex items-center gap-2">
@@ -41,17 +41,14 @@ export function ProductPreview() {
               <span className="h-2.5 w-2.5 rounded-full bg-slate-600" />
               <span className="h-2.5 w-2.5 rounded-full bg-slate-600" />
               <span className="ml-2 text-xs font-medium text-slate-300">
-                {BRANDING.name} Workspace — Illustrative Preview
+                {BRANDING.name} Workspace
               </span>
             </div>
-            <span className="rounded-full border border-sky-400/30 bg-sky-500/10 px-2.5 py-0.5 text-[11px] font-medium text-sky-300">
-              Preview Concept
-            </span>
           </div>
 
           <div className="grid lg:grid-cols-12">
             {/* Sidebar */}
-            <aside className="border-b border-indigo-400/15 bg-[#060B18] p-4 lg:col-span-3 lg:border-b-0 lg:border-r">
+            <aside className="border-b border-indigo-400/15 bg-navy-900 p-4 lg:col-span-3 lg:border-b-0 lg:border-r">
               <p className="px-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
                 Tenant Modules
               </p>
@@ -87,9 +84,6 @@ export function ProductPreview() {
                         Multi-Tenant Control Plane
                       </h3>
                     </div>
-                    <span className="text-xs font-medium text-slate-400">
-                      Illustrative layout
-                    </span>
                   </div>
                   <p className="mt-2 text-sm text-slate-300">
                     Centralized view for managing isolated tenant workspaces, knowledge indexing
@@ -151,8 +145,8 @@ export function ProductPreview() {
                         className="flex items-center justify-between rounded-xl border border-slate-700/80 bg-navy-900/90 px-4 py-3"
                       >
                         <span className="text-sm font-medium text-slate-200">{doc}</span>
-                        <span className="rounded-full border border-sky-400/25 bg-sky-500/10 px-2.5 py-0.5 text-xs font-semibold text-sky-300">
-                          Source Example
+                        <span className="shrink-0 rounded-full border border-sky-400/25 bg-sky-500/10 px-2.5 py-0.5 text-xs font-semibold text-sky-300">
+                          Indexed
                         </span>
                       </div>
                     ))}

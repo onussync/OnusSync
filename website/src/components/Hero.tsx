@@ -1,12 +1,6 @@
-import {
-  ArrowRight,
-  Bot,
-  Database,
-  MessageSquare,
-  ShieldCheck,
-  Wrench,
-} from 'lucide-react'
+import { ArrowRight } from 'lucide-react'
 import { BRANDING } from '../config/branding'
+import { HeroChatDemo } from './HeroChatDemo'
 
 export function Hero() {
   return (
@@ -33,7 +27,7 @@ export function Hero() {
           {/* Left column: headline and CTAs */}
           <div className="lg:col-span-6">
             <div className="inline-flex items-center gap-2 rounded-full border border-slate-700/80 bg-navy-800/90 px-3.5 py-1.5 text-xs font-semibold tracking-wide text-slate-200">
-              <span className="h-2 w-2 rounded-full bg-electric-400 shadow-[0_0_8px_#38BDF8]" />
+              <span className="h-2 w-2 rounded-full bg-electric-400 shadow-glow-dot" />
               <span>{BRANDING.tagline}</span>
             </div>
 
@@ -72,92 +66,9 @@ export function Hero() {
             </p>
           </div>
 
-          {/* Right column: AI Platform Visualization */}
+          {/* Right column: animated sample conversation */}
           <div className="lg:col-span-6">
-            <div className="relative rounded-2xl border border-indigo-400/25 bg-[#080E1E]/95 p-5 shadow-2xl shadow-navy-950/95 backdrop-blur-sm sm:p-6 animate-float-slow">
-              <div className="flex items-center justify-between border-b border-indigo-400/15 pb-4">
-                <div className="flex items-center gap-2.5">
-                  <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-sky-500/15 text-electric-400">
-                    <Bot className="h-4 w-4" />
-                  </span>
-                  <div>
-                    <p className="text-sm font-semibold text-white">
-                      {BRANDING.name} Orchestration Flow
-                    </p>
-                    <p className="text-xs text-slate-400">
-                      Illustrative platform architecture
-                    </p>
-                  </div>
-                </div>
-                <span className="rounded-full border border-sky-400/30 bg-sky-500/10 px-2.5 py-0.5 text-[11px] font-medium text-sky-300">
-                  Tenant Isolated
-                </span>
-              </div>
-
-              <div className="mt-5 space-y-3.5">
-                {/* Layer 1: Customer Inquiry */}
-                <div className="flex items-start gap-3 rounded-xl border border-indigo-400/20 bg-navy-950/90 p-3.5">
-                  <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-indigo-500/15 text-electric-400">
-                    <MessageSquare className="h-4 w-4" />
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-semibold uppercase tracking-wider text-electric-400">
-                        1. Customer Channel
-                      </span>
-                      <span className="text-[11px] text-slate-400">Web Widget / Portal</span>
-                    </div>
-                    <p className="mt-1 text-sm text-slate-200">
-                      “Can I reschedule my booking for Friday morning and confirm the policy?”
-                    </p>
-                  </div>
-                </div>
-
-                {/* Layer 2: RAG + Guardrails */}
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <div className="rounded-xl border border-indigo-400/25 bg-indigo-950/45 p-3.5">
-                    <div className="flex items-center gap-2 text-xs font-semibold text-indigo-200">
-                      <Database className="h-4 w-4 text-electric-400" />
-                      <span>2. RAG Knowledge</span>
-                    </div>
-                    <p className="mt-1.5 text-xs leading-relaxed text-slate-300">
-                      Retrieves verified tenant policies &amp; service rules from vector storage.
-                    </p>
-                  </div>
-
-                  <div className="rounded-xl border border-indigo-400/20 bg-navy-950/90 p-3.5">
-                    <div className="flex items-center gap-2 text-xs font-semibold text-slate-200">
-                      <ShieldCheck className="h-4 w-4 text-indigo-400" />
-                      <span>3. Guardrails &amp; Validation</span>
-                    </div>
-                    <p className="mt-1.5 text-xs leading-relaxed text-slate-300">
-                      Validates intent, tenant scope, and permissions before acting.
-                    </p>
-                  </div>
-                </div>
-
-                {/* Layer 3: Tool & Agent Execution */}
-                <div className="flex items-start gap-3 rounded-xl border border-sky-400/30 bg-gradient-to-r from-indigo-600/20 via-sky-500/10 to-navy-900 p-3.5">
-                  <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-indigo-600 text-white">
-                    <Wrench className="h-4 w-4" />
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-semibold uppercase tracking-wider text-sky-300">
-                        4. Tool Execution &amp; Response
-                      </span>
-                      <span className="rounded bg-sky-500/20 px-1.5 py-0.5 text-[10px] font-medium text-sky-200">
-                        MCP Ready
-                      </span>
-                    </div>
-                    <p className="mt-1 text-xs leading-relaxed text-slate-200">
-                      Checks calendar availability via scoped tool adapter and replies with
-                      source-backed confirmation.
-                    </p>
-                  </div>
-                </div>
-              </div>
-            </div>
+            <HeroChatDemo />
           </div>
         </div>
       </div>

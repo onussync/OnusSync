@@ -6,8 +6,11 @@ import { Hero } from './components/Hero'
 import { HowItWorks } from './components/HowItWorks'
 import { IndustrySolutions } from './components/IndustrySolutions'
 import { ProductPreview } from './components/ProductPreview'
+import { useScrollReveal } from './hooks/useScrollReveal'
 
 export function App() {
+  useScrollReveal()
+
   return (
     <div className="flex min-h-screen flex-col bg-navy-900 text-slate-100">
       <Header />

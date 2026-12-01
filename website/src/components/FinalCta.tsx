@@ -4,7 +4,7 @@ import { BRANDING } from '../config/branding'
 export function FinalCta() {
   return (
     <section id="pricing" className="bg-navy-900 py-20 sm:py-24">
-      <div id="get-started" className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+      <div id="get-started" data-reveal className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <div className="relative overflow-hidden rounded-3xl border border-indigo-400/25 bg-navy-800/80 px-6 py-14 text-white shadow-2xl sm:px-12 sm:py-16 lg:px-16">
           <div
             aria-hidden="true"
