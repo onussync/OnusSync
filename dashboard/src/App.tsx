@@ -19,6 +19,7 @@ import { ConversationsPage } from './pages/ConversationsPage';
 import { KnowledgePage } from './pages/KnowledgePage';
 import { OperationsPage } from './pages/OperationsPage';
 import { StaffPage } from './pages/StaffPage';
+import { WidgetPage } from './pages/WidgetPage';
 
 function DashboardRoutes() {
   const { pathname } = useLocation();
@@ -64,6 +65,7 @@ function DashboardRoutes() {
           <Route path={ROUTES.operations} element={<OperationsPage />} />
           <Route path={ROUTES.approvals} element={<ApprovalsPage />} />
           <Route path={ROUTES.conversations} element={<ConversationsPage />} />
+          <Route path={ROUTES.widget} element={<WidgetPage />} />
           <Route
             path={ROUTES.diagnostics}
             element={<DiagnosticsPage system={system} onRefreshStatus={system.refresh} />}

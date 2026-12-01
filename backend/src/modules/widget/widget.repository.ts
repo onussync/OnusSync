@@ -17,6 +17,7 @@ import type {
   WidgetBusinessHours,
   WidgetInstallation,
   WidgetInstallationStatus,
+  WidgetTemplate,
 } from './widget.types.js';
 
 interface WidgetInstallationRow {
@@ -25,6 +26,7 @@ interface WidgetInstallationRow {
   assistant_id: string;
   name: string;
   allowed_origins: string[];
+  template: WidgetTemplate;
   status: WidgetInstallationStatus;
   created_by_user_id: string | null;
   created_at: Date;
@@ -32,7 +34,8 @@ interface WidgetInstallationRow {
 }
 
 const INSTALLATION_COLUMNS = `
-  id, business_id, assistant_id, name, allowed_origins, status,
+  id, business_id, assistant_id, name, allowed_origins,
+  COALESCE(to_jsonb(widget_installations)->>'template', 'system') AS template, status,
   created_by_user_id, created_at, updated_at
 `;
 
@@ -43,6 +46,7 @@ function mapInstallationRow(row: WidgetInstallationRow): WidgetInstallation {
     assistantId: row.assistant_id,
     name: row.name,
     allowedOrigins: row.allowed_origins,
+    template: row.template,
     status: row.status,
     createdByUserId: row.created_by_user_id,
     createdAt: row.created_at,
@@ -134,7 +138,7 @@ export async function createWidgetInstallationForTenant(
   }
 
   const result = await postgresPool.query<WidgetInstallationRow>(
-    `INSERT INTO widget_installations (business_id, assistant_id, name, allowed_origins, created_by_user_id)
+      `INSERT INTO widget_installations (business_id, assistant_id, name, allowed_origins, created_by_user_id)
      VALUES ($1, $2, $3, $4::text[], $5)
      RETURNING ${INSTALLATION_COLUMNS}`,
     [businessId, input.assistantId, input.name, input.allowedOrigins, userId],
@@ -159,6 +163,19 @@ export async function updateWidgetInstallationForTenant(
   input: UpdateWidgetInstallationInput,
 ): Promise<WidgetInstallation | null> {
   return runInTransaction(async (client) => {
+    if (input.template !== undefined) {
+      const schema = await client.query<{ available: boolean }>(
+        `SELECT EXISTS (
+           SELECT 1 FROM information_schema.columns
+           WHERE table_schema = current_schema()
+             AND table_name = 'widget_installations' AND column_name = 'template'
+         ) AS available`,
+      );
+      if (!schema.rows[0]?.available) {
+        throw new HttpError(503, 'WIDGET_TEMPLATE_MIGRATION_REQUIRED', 'Widget template settings are not available until the database migration is applied.');
+      }
+    }
+
     const current = await client.query<{ status: WidgetInstallationStatus }>(
       `SELECT status FROM widget_installations WHERE business_id = $1 AND id = $2 FOR UPDATE`,
       [businessId, installationId],
@@ -168,20 +185,24 @@ export async function updateWidgetInstallationForTenant(
       return null;
     }
 
+    const templateSet = input.template === undefined ? '' : ', template = $6';
+    const values: unknown[] = [
+      businessId,
+      installationId,
+      input.name ?? null,
+      input.allowedOrigins ?? null,
+      input.status ?? null,
+    ];
+    if (input.template !== undefined) values.push(input.template);
+
     const result = await client.query<WidgetInstallationRow>(
       `UPDATE widget_installations
        SET name = COALESCE($3, name),
            allowed_origins = COALESCE($4::text[], allowed_origins),
-           status = COALESCE($5, status)
+           status = COALESCE($5, status)${templateSet}
        WHERE business_id = $1 AND id = $2
        RETURNING ${INSTALLATION_COLUMNS}`,
-      [
-        businessId,
-        installationId,
-        input.name ?? null,
-        input.allowedOrigins ?? null,
-        input.status ?? null,
-      ],
+      values,
     );
 
     if (input.status === 'disabled' && current.rows[0].status !== 'disabled') {
@@ -219,16 +240,19 @@ export async function createVisitorSession(params: {
   expiresAt: Date;
   assistant: WidgetAssistantProfile;
   businessHours: WidgetBusinessHours;
+  template: WidgetTemplate;
 }> {
   return runInTransaction(async (client) => {
     const installationResult = await client.query<{
       business_id: string;
       assistant_id: string;
       allowed_origins: string[];
+      template: WidgetTemplate;
       timezone: string | null;
       opening_hours: WeeklyOpeningHours | null;
     }>(
       `SELECT wi.business_id, wi.assistant_id, wi.allowed_origins,
+              COALESCE(to_jsonb(wi)->>'template', 'system') AS template,
               b.timezone, b.opening_hours
        FROM widget_installations wi
        JOIN businesses b ON b.id = wi.business_id
@@ -313,6 +337,7 @@ export async function createVisitorSession(params: {
         timezone: installation.timezone,
         openingHours: installation.opening_hours,
       },
+      template: installation.template,
     };
   });
 }

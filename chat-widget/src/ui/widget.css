@@ -37,6 +37,18 @@
   color: var(--osw-text);
 }
 
+.osw-template--professional-light,
+.osw-template--minimal {
+  --osw-surface: #ffffff;
+  --osw-surface-muted: #f1f5f9;
+  --osw-text: #172033;
+  --osw-text-muted: #64748b;
+  --osw-border: rgba(15, 23, 42, 0.14);
+  --osw-danger: #b91c1c;
+  --osw-focus: #0284c7;
+  color-scheme: light;
+}
+
 *, *::before, *::after { box-sizing: border-box; }
 
 .osw-launcher {
@@ -140,3 +152,37 @@
   .osw-panel { animation: osw-in 140ms ease-out; }
   @keyframes osw-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 }
+
+.osw-template--professional-light .osw-panel,
+.osw-template--minimal .osw-panel {
+  background: #ffffff;
+  box-shadow: 0 20px 60px rgba(15, 23, 42, 0.2);
+}
+.osw-template--professional-light .osw-header,
+.osw-template--minimal .osw-header {
+  background: #f8fafc;
+  border-bottom-color: var(--osw-border);
+  color: var(--osw-text);
+}
+.osw-template--professional-light .osw-close,
+.osw-template--minimal .osw-close { color: #475569; }
+.osw-template--professional-light .osw-status,
+.osw-template--minimal .osw-status { background: #f1f5f9; color: #475569; }
+.osw-template--professional-light .osw-message,
+.osw-template--minimal .osw-message { background: #f1f5f9; border-color: #e2e8f0; }
+.osw-template--professional-light .osw-message--operator,
+.osw-template--minimal .osw-message--operator { background: #eff6ff; }
+.osw-template--professional-light .osw-sources,
+.osw-template--minimal .osw-sources { color: #475569; }
+.osw-template--professional-light .osw-composer,
+.osw-template--minimal .osw-composer { background: #ffffff; }
+.osw-template--professional-light .osw-composer textarea,
+.osw-template--minimal .osw-composer textarea { background: #ffffff; }
+.osw-template--professional-light .osw-button--secondary,
+.osw-template--minimal .osw-button--secondary { background: #f1f5f9; color: #0f4c81; border-color: #cbd5e1; }
+
+.osw-template--minimal .osw-panel { border-radius: 12px; box-shadow: 0 12px 36px rgba(15, 23, 42, 0.16); }
+.osw-template--minimal .osw-header { min-height: 58px; }
+.osw-template--minimal .osw-message { border-radius: 12px; background: #f8fafc; }
+.osw-template--minimal .osw-message--user { background: #0ea5e9; border-color: #0ea5e9; }
+.osw-template--minimal .osw-launcher { border-radius: 14px; box-shadow: 0 5px 18px rgba(14, 165, 233, 0.22); }

@@ -110,6 +110,7 @@ export async function bootstrapVisitorSession(
     installationId,
     assistant: session.assistant,
     businessHours: session.businessHours,
+    template: session.template,
     limits: {
       maxConversations: env.widgetSessionMaxConversations,
       maxTurns: env.widgetSessionMaxTurns,

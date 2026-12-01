@@ -61,6 +61,7 @@ function serializeInstallation(installation: WidgetInstallation) {
     assistantId: installation.assistantId,
     name: installation.name,
     allowedOrigins: installation.allowedOrigins,
+    template: installation.template,
     status: installation.status,
     createdByUserId: installation.createdByUserId,
     createdAt: installation.createdAt.toISOString(),
@@ -131,6 +132,7 @@ export async function handleCreateVisitorSession(req: Request, res: Response): P
     installationId: session.installationId,
     assistant: session.assistant,
     businessHours: session.businessHours,
+    template: session.template,
     limits: session.limits,
   });
 }

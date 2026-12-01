@@ -13,6 +13,7 @@ export const ROUTES = {
   operations: '/operations',
   approvals: '/approvals',
   conversations: '/conversations',
+  widget: '/widget',
   diagnostics: '/diagnostics',
 } as const;
 
@@ -96,6 +97,14 @@ export const DASHBOARD_NAV_ITEMS: readonly NavItemConfig[] = [
     path: ROUTES.conversations,
     label: 'Playground & Inbox',
     description: 'Staff test sessions, AI turns, operator notes, and conversation lifecycle.',
+    icon: 'message',
+    implemented: true,
+    section: 'workspace',
+  },
+  {
+    path: ROUTES.widget,
+    label: 'Chat Widget',
+    description: 'Choose and preview the visitor chat template for each website installation.',
     icon: 'message',
     implemented: true,
     section: 'workspace',

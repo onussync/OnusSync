@@ -1,0 +1,149 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Backend (Node.js + PostgreSQL)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: onussync
+          POSTGRES_USER: onussync
+          POSTGRES_PASSWORD: onussync_ci_password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U onussync -d onussync"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+
+    env:
+      NODE_ENV: test
+      DATABASE_URL: postgresql://onussync:onussync_ci_password@127.0.0.1:5432/onussync
+      TEST_DATABASE_URL: postgresql://onussync:onussync_ci_password@127.0.0.1:5432/onussync
+      AI_INTERNAL_AUTH_SECRET: ci-only-internal-auth-secret-at-least-32-chars
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Install backend dependencies
+        working-directory: backend
+        run: npm ci
+
+      - name: Run migrations and verify isolated schema
+        working-directory: backend
+        run: npm run db:migrate && npm run db:verify
+
+      - name: Typecheck backend
+        working-directory: backend
+        run: npm run typecheck
+
+      - name: Run backend tests
+        working-directory: backend
+        run: npm test
+
+      - name: Upload backend build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-dist
+          path: backend/dist
+          retention-days: 7
+
+  ai-backend:
+    name: AI Backend (Python + FastAPI)
+    runs-on: ubuntu-latest
+    env:
+      AI_GENERATION_MODE: mock
+      AI_INTERNAL_AUTH_SECRET: ci-only-internal-auth-secret-at-least-32-chars
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: ai-backend/requirements.txt
+
+      - name: Install AI backend dependencies
+        working-directory: ai-backend
+        run: pip install -r requirements.txt
+
+      - name: Run AI backend unit tests
+        working-directory: ai-backend
+        run: python -m unittest discover -s tests -p "test_*.py"
+
+  frontends:
+    name: Frontends (Dashboard, Chat Widget, Website)
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: |
+            dashboard/package-lock.json
+            chat-widget/package-lock.json
+            website/package-lock.json
+
+      - name: Build, lint, and test dashboard
+        working-directory: dashboard
+        run: npm ci && npm run build && npm run lint && npm test
+
+      - name: Build, lint, and test chat-widget
+        working-directory: chat-widget
+        run: npm ci && npm run build && npm run lint && npm test
+
+      - name: Build and lint website
+        working-directory: website
+        run: npm ci && npm run build && npm run lint
+
+      - name: Upload frontend build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-dists
+          path: |
+            dashboard/dist
+            chat-widget/dist
+            website/dist
+          retention-days: 7
+
+  docker:
+    name: Docker Builds & Compose Validation
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validate compose configuration
+        run: docker compose --profile app config --quiet
+
+      - name: Build backend Docker image
+        run: docker build -f backend/Dockerfile -t onussync-backend:ci .
+
+      - name: Build ai-backend Docker image
+        run: docker build -f ai-backend/Dockerfile -t onussync-ai-backend:ci ai-backend

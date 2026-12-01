@@ -27,6 +27,7 @@ export interface ChatState {
   status: 'idle' | 'starting' | 'ready' | 'failed';
   assistant: AssistantProfile | null;
   businessHours: BusinessHoursInfo | null;
+  template: 'system' | 'professional-dark' | 'professional-light' | 'minimal';
   /** Null until the first message creates a conversation. */
   conversationStatus: ConversationStatus | null;
   messages: ChatMessage[];
@@ -96,6 +97,7 @@ export class ChatController {
     status: 'idle',
     assistant: null,
     businessHours: null,
+    template: 'system',
     conversationStatus: null,
     messages: [],
     sending: false,
@@ -188,7 +190,7 @@ export class ChatController {
 
       if (stored) {
         this.session = stored;
-        this.update({ assistant: stored.assistant, businessHours: stored.businessHours ?? null });
+        this.update({ assistant: stored.assistant, businessHours: stored.businessHours ?? null, template: stored.template ?? 'system' });
         if (stored.conversationId) await this.restoreConversation(stored.conversationId);
       } else {
         await this.ensureSession();
@@ -246,9 +248,10 @@ export class ChatController {
       conversationId: null,
       assistant: created.assistant,
       businessHours: created.businessHours ?? null,
+      template: created.template ?? 'system',
     };
     this.deps.storage.save(this.session);
-    this.update({ assistant: created.assistant, businessHours: created.businessHours ?? null });
+    this.update({ assistant: created.assistant, businessHours: created.businessHours ?? null, template: created.template ?? 'system' });
     return created.token;
   }
 

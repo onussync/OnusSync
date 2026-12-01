@@ -4,6 +4,7 @@
 export type ConversationStatus = 'active' | 'pending_human' | 'human_active' | 'closed';
 export type VisitorMessageRole = 'user' | 'assistant' | 'operator';
 export type ConsentScope = 'lead_capture' | 'appointment_booking';
+export type WidgetTemplate = 'system' | 'professional-dark' | 'professional-light' | 'minimal';
 
 export interface AssistantProfile {
   displayName: string;
@@ -26,6 +27,7 @@ export interface SessionInfo {
   expiresAt: string;
   assistant: AssistantProfile;
   businessHours?: BusinessHoursInfo | null;
+  template?: WidgetTemplate;
   limits: { maxConversations: number; maxTurns: number };
 }
 

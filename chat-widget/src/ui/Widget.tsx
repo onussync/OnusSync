@@ -46,6 +46,11 @@ function statusBanner(state: ChatState): string | null {
 export function Widget({ controller }: { controller: ChatController }) {
   const state = useSyncExternalStore(controller.subscribe, controller.getState);
   const [open, setOpen] = useState(false);
+  const [systemPrefersLight, setSystemPrefersLight] = useState(() =>
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia('(prefers-color-scheme: light)').matches
+      : false,
+  );
   const launcherRef = useRef<HTMLButtonElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const hadConsent = useRef(false);
@@ -56,6 +61,15 @@ export function Widget({ controller }: { controller: ChatController }) {
     controller.setOpen(open);
     focusInputWhenReady.current = open;
   }, [controller, open]);
+
+  useEffect(() => {
+    if (typeof window.matchMedia !== 'function') return undefined;
+    const preference = window.matchMedia('(prefers-color-scheme: light)');
+    const updatePreference = (event: MediaQueryListEvent) => setSystemPrefersLight(event.matches);
+    setSystemPrefersLight(preference.matches);
+    preference.addEventListener('change', updatePreference);
+    return () => preference.removeEventListener('change', updatePreference);
+  }, []);
 
   useEffect(() => {
     if (open && focusInputWhenReady.current && state.status === 'ready' && !state.pendingConsent) {
@@ -90,9 +104,12 @@ export function Widget({ controller }: { controller: ChatController }) {
   const inHandoff = isHandoffStatus(state.conversationStatus);
   const closed = state.conversationStatus === 'closed';
   const ready = state.status === 'ready';
+  const visualTemplate = state.template === 'system'
+    ? systemPrefersLight ? 'professional-light' : 'professional-dark'
+    : state.template;
 
   return (
-    <>
+    <div className={`osw-template osw-template--${visualTemplate}`}>
       <button
         ref={launcherRef}
         type="button"
@@ -202,6 +219,6 @@ export function Widget({ controller }: { controller: ChatController }) {
           </div>
         </div>
       )}
-    </>
+    </div>
   );
 }

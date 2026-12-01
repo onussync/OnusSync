@@ -1,0 +1,64 @@
+# Render Blueprint for OnusSync backend services and managed PostgreSQL.
+# Secrets (sync: false) must be entered in the Render Dashboard per environment.
+
+databases:
+  - name: onussync-postgres
+    databaseName: onussync
+    user: onussync
+    plan: free
+
+services:
+  - type: web
+    name: onussync-ai-backend
+    runtime: docker
+    dockerfilePath: ./ai-backend/Dockerfile
+    dockerContext: ./ai-backend
+    plan: free
+    healthCheckPath: /api/v1/health
+    envVars:
+      - key: AI_GENERATION_MODE
+        value: gemini
+      - key: AI_GEMINI_API_KEY
+        sync: false
+      - key: AI_INTERNAL_AUTH_SECRET
+        sync: false
+      - key: AI_BACKEND_INTERNAL_API_URL
+        sync: false
+      - key: QDRANT_URL
+        sync: false
+      - key: QDRANT_API_KEY
+        sync: false
+      - key: LANGGRAPH_POSTGRES_DSN
+        fromDatabase:
+          name: onussync-postgres
+          property: connectionString
+      - key: LANGSMITH_API_KEY
+        sync: false
+
+  - type: web
+    name: onussync-backend
+    runtime: docker
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: .
+    plan: free
+    healthCheckPath: /api/v1/health
+    preDeployCommand: npm run db:migrate
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: HOST
+        value: 0.0.0.0
+      - key: DATABASE_URL
+        fromDatabase:
+          name: onussync-postgres
+          property: connectionString
+      - key: AI_SERVICE_URL
+        sync: false
+      - key: AI_INTERNAL_AUTH_SECRET
+        sync: false
+      - key: CORS_ORIGIN
+        sync: false
+      - key: RETENTION_WORKER_ENABLED
+        value: "true"
+      - key: WEBHOOK_ALLOW_LOOPBACK_TARGETS
+        value: "false"

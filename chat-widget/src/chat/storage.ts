@@ -1,4 +1,4 @@
-import type { AssistantProfile, BusinessHoursInfo } from '../api/types.ts';
+import type { AssistantProfile, BusinessHoursInfo, WidgetTemplate } from '../api/types.ts';
 
 /**
  * What survives a page navigation on the host site (same tab only): the visitor token, its
@@ -15,6 +15,7 @@ export interface StoredSession {
   conversationId: string | null;
   assistant: AssistantProfile;
   businessHours?: BusinessHoursInfo | null;
+  template?: WidgetTemplate;
 }
 
 export interface KeyValueStore {

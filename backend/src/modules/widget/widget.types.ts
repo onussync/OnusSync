@@ -3,6 +3,8 @@ import type { WeeklyOpeningHours } from '../businesses/businesses.types.js';
 
 export const WIDGET_INSTALLATION_STATUSES = ['active', 'disabled'] as const;
 export type WidgetInstallationStatus = (typeof WIDGET_INSTALLATION_STATUSES)[number];
+export const WIDGET_TEMPLATES = ['system', 'professional-dark', 'professional-light', 'minimal'] as const;
+export type WidgetTemplate = (typeof WIDGET_TEMPLATES)[number];
 
 export const MAX_ALLOWED_ORIGINS = 10;
 
@@ -12,6 +14,7 @@ export interface WidgetInstallation {
   assistantId: string;
   name: string;
   allowedOrigins: string[];
+  template: WidgetTemplate;
   status: WidgetInstallationStatus;
   createdByUserId: string | null;
   createdAt: Date;
@@ -27,6 +30,7 @@ export interface CreateWidgetInstallationInput {
 export interface UpdateWidgetInstallationInput {
   name?: string;
   allowedOrigins?: string[];
+  template?: WidgetTemplate;
   status?: WidgetInstallationStatus;
 }
 
@@ -61,6 +65,7 @@ export interface VisitorSessionBootstrap {
   installationId: string;
   assistant: WidgetAssistantProfile;
   businessHours: WidgetBusinessHours;
+  template: WidgetTemplate;
   limits: {
     maxConversations: number;
     maxTurns: number;

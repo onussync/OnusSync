@@ -9,6 +9,7 @@ import type {
   TurnResult,
   VisitorAction,
   VisitorMessage,
+  WidgetTemplate,
 } from './types.ts';
 
 // Defensive parsers for API responses. Anything unexpected throws `InvalidResponseError`, which
@@ -23,6 +24,7 @@ export class InvalidResponseError extends Error {
 
 const STATUSES: readonly ConversationStatus[] = ['active', 'pending_human', 'human_active', 'closed'];
 const ROLES: readonly VisitorMessage['role'][] = ['user', 'assistant', 'operator'];
+const WIDGET_TEMPLATES: readonly WidgetTemplate[] = ['system', 'professional-dark', 'professional-light', 'minimal'];
 const MAX_CITATIONS = 10;
 const MAX_ACTIONS = 5;
 
@@ -134,6 +136,11 @@ export function parseSession(value: unknown): SessionInfo {
     expiresAt,
     assistant: parseAssistant(record.assistant),
     businessHours: parseBusinessHours(record.businessHours),
+    template: record.template === undefined
+      ? 'system'
+      : typeof record.template === 'string' && WIDGET_TEMPLATES.includes(record.template as WidgetTemplate)
+        ? record.template as WidgetTemplate
+        : (() => { throw new InvalidResponseError('Unknown widget template.'); })(),
     limits: {
       maxConversations: integer(limits.maxConversations, 'maxConversations'),
       maxTurns: integer(limits.maxTurns, 'maxTurns'),

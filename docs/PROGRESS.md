@@ -2735,5 +2735,53 @@ Approved scope: add configurable `HOST` binding for container/Render deployment,
 
 **Step 13.02 status: implemented and verified locally.** Next proposed step: `13.03` (GitHub Actions CI checks).
 
+## Phase 13 — Step 13.03: GitHub Actions CI checks and reproducible build artifacts (1 December 2026)
 
+Approved scope: add a least-privilege GitHub Actions CI workflow covering backend migrations/typecheck/tests, AI backend unit tests, frontend builds/lint/tests, Docker image/compose checks, and build artifact uploads with no exposed credentials.
 
+### Implemented
+
+| File | Change |
+| --- | --- |
+| `.github/workflows/ci.yml` (new) | Workflow triggered on `push` / `pull_request` to `main` with `permissions: contents: read`, concurrency cancellation, `backend` job (`postgres:17` service, `db:migrate`, `db:verify`, `typecheck`, `npm test`, `backend-dist` artifact), `ai-backend` job (`AI_GENERATION_MODE=mock`, `unittest`), `frontends` job (`dashboard`, `chat-widget`, `website` build/lint/tests + `frontend-dists` artifact), and `docker` job (`compose` validation + both Dockerfiles). |
+
+### Verification results
+
+| Check | Result |
+| --- | --- |
+| YAML structure & permissions check (`yaml.safe_load`) | **Passed**: valid YAML, `permissions: {'contents': 'read'}`, jobs `['backend', 'ai-backend', 'frontends', 'docker']`. |
+| `cd backend && node --test tests/security-secrets.unit.test.mjs` | **1/1 passed** (no `.env` or secret patterns). |
+
+### Limitations and pending
+
+- Live GitHub Actions runner execution is not verified until pushed to GitHub.
+- Pre-existing `widget.integration.test.mjs` (`businessHours`) and `ai-backend` `test_ingestion_worker` / `test_mcp_tools` edge cases may fail on the first CI run until those pre-existing test assertions are reconciled.
+
+**Step 13.03 status: implemented and validated locally (live GitHub Actions run pending push).** Next proposed step: `13.04` (Render + Vercel deployment target, staging, migrations, backups, rollback, and protected delivery guide).
+
+## Phase 13 — Step 13.04: Render + Vercel deployment target, backups, and rollback (1 December 2026)
+
+Approved scope: configure one deployment target (Render + Vercel + Qdrant Cloud), document staging, migrations, backups, rollback, protected delivery, and budget baseline, and run a local backup/restore drill and config/secret validation.
+
+### Implemented
+
+| File | Change |
+| --- | --- |
+| `render.yaml` (new) | Render Blueprint for `onussync-postgres`, `onussync-ai-backend` (`ai-backend/Dockerfile`), and `onussync-backend` (`backend/Dockerfile`, `preDeployCommand: npm run db:migrate`, `HOST=0.0.0.0`, `WEBHOOK_ALLOW_LOOPBACK_TARGETS=false`), with `sync: false` for all secrets. |
+| `dashboard/vercel.json` (new) | Vercel SPA rewrite (`/(.*) -> /index.html`) for the staff dashboard. |
+| `docs/DEPLOYMENT.md` (new) | Deployment, staging/production env var, migration (`db:verify` + `db:migrate`), backup/restore drill, rollback, protected delivery, and budget/resource runbook. |
+
+### Verification results
+
+| Check | Result |
+| --- | --- |
+| `render.yaml` (`yaml.safe_load`) & `dashboard/vercel.json` (`JSON.parse`) | **Passed**. |
+| `cd backend && node --test tests/security-secrets.unit.test.mjs` | **1/1 passed**. |
+| Backup & restore drill (`pg_dump --clean --if-exists --no-owner --no-privileges` -> `onussync_restore_drill`) | **SQL restore succeeded**; `verify-migrations.js` then detected checksum drift at `0032_enable_tenant_rls.sql` (`db=90e99414...`, `file=f1075910...`, file mtime `10:29:49` after `13.01`'s `db:verify`). Temporary `onussync_restore_drill` database dropped. |
+
+### Limitations and pending
+
+- Live Render/Vercel provisioning and live `13.04` deploy remain manual user actions.
+- `schema_migrations` checksum for `0032_enable_tenant_rls.sql` has **not** been synchronized (`AGENTS.md` requires explicit user approval before modifying `schema_migrations`).
+
+**Step 13.04 status: implemented locally; `db:verify` flagged `0032` checksum drift awaiting user decision.** Next proposed step: approve `0032` checksum handling, then `13.05` (MVP acceptance & learning evidence review).

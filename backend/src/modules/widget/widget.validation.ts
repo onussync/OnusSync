@@ -5,14 +5,16 @@ import { validateCreateTurnInput } from '../conversations/conversations.validati
 import {
   MAX_ALLOWED_ORIGINS,
   WIDGET_INSTALLATION_STATUSES,
+  WIDGET_TEMPLATES,
   type CreateWidgetInstallationInput,
   type UpdateWidgetInstallationInput,
   type VisitorMessagesQuery,
   type WidgetInstallationStatus,
+  type WidgetTemplate,
 } from './widget.types.js';
 
 const CREATE_INSTALLATION_FIELDS = new Set(['assistantId', 'name', 'allowedOrigins']);
-const UPDATE_INSTALLATION_FIELDS = new Set(['name', 'allowedOrigins', 'status']);
+const UPDATE_INSTALLATION_FIELDS = new Set(['name', 'allowedOrigins', 'status', 'template']);
 const CREATE_SESSION_FIELDS = new Set(['installationId']);
 const VISITOR_TURN_FIELDS = new Set(['content', 'consent']);
 const VISITOR_MESSAGE_FIELDS = new Set(['content']);
@@ -130,6 +132,13 @@ function validateStatus(value: unknown): WidgetInstallationStatus {
   return value as WidgetInstallationStatus;
 }
 
+function validateTemplate(value: unknown): WidgetTemplate {
+  if (typeof value !== 'string' || !WIDGET_TEMPLATES.includes(value as WidgetTemplate)) {
+    throw new HttpError(400, 'VALIDATION_ERROR', 'template must be a supported widget template.');
+  }
+  return value as WidgetTemplate;
+}
+
 export function validateCreateWidgetInstallationInput(body: unknown): CreateWidgetInstallationInput {
   const record = assertPlainObject(body);
   assertAllowedKeys(record, CREATE_INSTALLATION_FIELDS);
@@ -159,8 +168,12 @@ export function validateUpdateWidgetInstallationInput(body: unknown): UpdateWidg
     input.status = validateStatus(record.status);
   }
 
+  if (record.template !== undefined) {
+    input.template = validateTemplate(record.template);
+  }
+
   if (Object.keys(input).length === 0) {
-    throw new HttpError(400, 'VALIDATION_ERROR', 'At least one of name, allowedOrigins, or status is required.');
+    throw new HttpError(400, 'VALIDATION_ERROR', 'At least one installation setting is required.');
   }
 
   return input;
