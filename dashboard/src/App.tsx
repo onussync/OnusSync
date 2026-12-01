@@ -20,6 +20,7 @@ import { KnowledgePage } from './pages/KnowledgePage';
 import { OperationsPage } from './pages/OperationsPage';
 import { StaffPage } from './pages/StaffPage';
 import { WidgetPage } from './pages/WidgetPage';
+import { BillingPage } from './pages/BillingPage';
 
 function DashboardRoutes() {
   const { pathname } = useLocation();
@@ -65,6 +66,7 @@ function DashboardRoutes() {
           <Route path={ROUTES.operations} element={<OperationsPage />} />
           <Route path={ROUTES.approvals} element={<ApprovalsPage />} />
           <Route path={ROUTES.conversations} element={<ConversationsPage />} />
+          <Route path={ROUTES.billing} element={<BillingPage />} />
           <Route path={ROUTES.widget} element={<WidgetPage />} />
           <Route
             path={ROUTES.diagnostics}

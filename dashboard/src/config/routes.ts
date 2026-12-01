@@ -14,6 +14,7 @@ export const ROUTES = {
   approvals: '/approvals',
   conversations: '/conversations',
   widget: '/widget',
+  billing: '/billing',
   diagnostics: '/diagnostics',
 } as const;
 
@@ -106,6 +107,14 @@ export const DASHBOARD_NAV_ITEMS: readonly NavItemConfig[] = [
     label: 'Chat Widget',
     description: 'Choose and preview the visitor chat template for each website installation.',
     icon: 'message',
+    implemented: true,
+    section: 'workspace',
+  },
+  {
+    path: ROUTES.billing,
+    label: 'Billing & Subscription',
+    description: 'Review your subscription, plan options, payment history, and invoices.',
+    icon: 'creditCard',
     implemented: true,
     section: 'workspace',
   },
