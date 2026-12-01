@@ -126,7 +126,14 @@ test('live conversation lifecycle: scoped creation, status, owner deletion, purg
   const operatorHeaders={'X-CSRF-Token':operator.session.session.csrfToken};
   assert.equal((await operator.context.request.delete(path,{headers:operatorHeaders})).status(),403);
   assert.equal((await operator.context.request.post(`${path}/purge`,{headers:operatorHeaders,data:{}})).status(),403);
-  for(const status of ['pending_human','human_active','closed','active']){
+  // Handoff states change only through the handoff actions: the selector does not offer them
+  // and the API refuses them through PATCH (409 INVALID_STATUS_TRANSITION).
+  assert.deepEqual(await owner.page.locator('#conversation-status option').evaluateAll(options=>options.map(o=>o.value)),['active','closed']);
+  for(const status of ['pending_human','human_active']){
+    const refused=await owner.context.request.patch(path,{headers:{'X-CSRF-Token':owner.session.session.csrfToken},data:{status}});
+    assert.equal(refused.status(),409);assert.equal((await refused.json()).error.code,'INVALID_STATUS_TRANSITION');
+  }
+  for(const status of ['closed','active']){
     const response=owner.page.waitForResponse(r=>r.url().includes(`/conversations/${conversationId}`)&&r.request().method()==='PATCH');
     await owner.page.locator('#conversation-status').selectOption(status);assert.equal((await response).status(),200);
   }

@@ -51,7 +51,7 @@ export function ConversationThread({ membership, id, onRemoved }: { membership: 
     {!c || !ai ? !thread.error && <CardBody><Spinner label="Loading conversation" /></CardBody> : <>
       <CardHeader title={thread.version?.displayName ?? 'Conversation'} subtitle={thread.version ? `Assistant v${thread.version.versionNumber} · ${c.channel}` : `Bound version ${c.assistantVersionId} · ${c.channel}`} actions={<><Badge tone={statusBadgeTone(c.status)}>{c.status.replaceAll('_', ' ')}</Badge>{membership.role === 'owner' && <ActionMenu disabled={thread.busy} items={[{label:'Delete',onSelect:()=>setDestructive('delete')},{label:'Purge permanently',danger:true,onSelect:()=>setDestructive('purge')}]} />}</>} />
       <CardBody className="conversation-controls">
-        <SelectField id="conversation-status" label="Conversation status" disabled={thread.busy} value={c.status} onChange={e => void thread.changeStatus(e.target.value as ConversationStatus)}>{selectableStatuses(c.status).map(s => <option key={s} value={s}>{s.replaceAll('_', ' ')}</option>)}</SelectField>
+        <SelectField id="conversation-status" label="Conversation status" disabled={thread.busy || (c.status === 'human_active' && isAssignedToOther)} value={c.status} onChange={e => void thread.changeStatus(e.target.value as ConversationStatus)}>{selectableStatuses(c.status).map(s => <option key={s} value={s}>{s.replaceAll('_', ' ')}</option>)}</SelectField>
         <p className="conversation-ai-state" data-ai-state={ai.state}>
           <Badge tone={ai.state === 'active' || ai.state === 'not_playground' ? 'success' : 'warning'}>{ai.label}</Badge>
           {ai.reason && <span>{ai.reason}</span>}
@@ -97,7 +97,7 @@ export function ConversationThread({ membership, id, onRemoved }: { membership: 
             </div>
             {isAssignedToOther && (
               <p>
-                Only the assigned operator or an owner can send operator replies or return this conversation to AI.
+                Only the assigned operator or an owner can send operator replies, close this conversation, or return it to AI.
               </p>
             )}
           </Alert>

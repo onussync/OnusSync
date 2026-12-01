@@ -13,7 +13,7 @@ export function isConversation(v: unknown, businessId: string): v is Conversatio
 export function formatConversationError(error: unknown): string {
   if (error instanceof ApiClientError) {
     if (error.code === 'HANDOFF_OWNED_BY_OTHER_OPERATOR') {
-      return 'Only the assigned operator or a business owner can reply to or return this conversation.';
+      return 'Only the assigned operator or a business owner can reply to, close, or return this conversation.';
     }
     if (error.status === 403) {
       return 'You do not have permission for this conversation or handoff action.';

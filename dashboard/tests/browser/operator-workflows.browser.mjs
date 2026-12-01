@@ -186,6 +186,7 @@ test('a handoff conflict reloads backend state; an operator cannot return anothe
   assert.match(await page.locator('.conversation-controls').textContent(), /Assigned operator: user-b/);
   assert.equal(await page.getByRole('button', { name: 'Return to AI', exact: true }).isDisabled(), true);
   assert.equal(await page.getByLabel('Operator message').isDisabled(), true);
+  assert.equal(await page.locator('#conversation-status').isDisabled(), true, 'only the assigned operator or an owner can close it');
   assert.equal(await aiState(page), 'paused_handoff', 'AI is never shown as active while a human owns the conversation');
 });
 

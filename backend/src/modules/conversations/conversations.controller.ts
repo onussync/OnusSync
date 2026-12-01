@@ -116,10 +116,11 @@ export async function handleGetConversation(req: Request, res: Response): Promis
 
 export async function handleUpdateConversationStatus(req: Request, res: Response): Promise<void> {
   res.set('Cache-Control', 'no-store');
+  const auth = requireVerifiedAuth(req);
   const tenant = requireVerifiedTenant(req);
   const conversationId = validateUuid(req.params.conversationId, 'conversationId');
   const { status } = validateUpdateConversationStatusInput(req.body);
-  const conversation = await updateTenantConversationStatus(tenant, conversationId, status);
+  const conversation = await updateTenantConversationStatus(tenant, auth, conversationId, status);
 
   res.status(200).json({
     businessId: tenant.businessId,

@@ -301,6 +301,24 @@ Still no new endpoints: the dashboard reads what Node.js already persists and re
 
 **What reaches the browser.** Citations stored by the backend are `{sourceId, chunkId, title}`; the dashboard copies only those three fields (identifier-shaped IDs, title flattened and capped at 200 characters, at most 20 per answer), so any other field, such as chunk text, is dropped before rendering. Malformed or partly unreadable citation data shows "Sources unavailable" rather than failing the message. There are no links to source documents. The trace reference is the request ID used as `request_id` in the redacted LangSmith traces (Step 10.01); it is shown only if identifier-shaped, and trace contents are never fetched. "Response details" shows an allowlist of metadata keys only.
 
+## Conversation status transitions (fix after Step 11.03)
+
+Each status change has exactly one owner. The server enforces this; the dashboard selector only mirrors it.
+
+| Transition | Who/what performs it | Side effects |
+| --- | --- | --- |
+| `active` → `pending_human` | AI `request_human_handoff` tool (turn persistence) | Creates a `pending` `conversation_handoffs` row and `handoff_reason` |
+| `pending_human` → `human_active` | `POST …/handoff/accept` | Handoff `accepted`; `assigned_operator_user_id` set |
+| `pending_human`/`human_active` → `active` | `POST …/handoff/return-to-ai` (in `human_active`: assigned operator or owner only) | Open handoff `resolved`; assignment and reason cleared |
+| `active` ↔ `closed`, `pending_human` → `closed` | `PATCH …/conversations/:id` (owner or operator) | See below |
+| `human_active` → `closed` | `PATCH …/conversations/:id` (owner or the assigned operator; other operators `403 HANDOFF_OWNED_BY_OTHER_OPERATOR`) | See below |
+| Same status | `PATCH` | Idempotent no-op: `200`, no writes, no side effects |
+| Anything else through `PATCH` | — | `409 INVALID_STATUS_TRANSITION`; nothing changes |
+
+The rule lives in `backend/src/modules/conversations/status-transitions.ts` (`decideStatusPatch`). `updateConversationStatusForTenant` runs in one transaction with the conversation row locked (`SELECT … FOR UPDATE`); `handoff/accept` and `return-to-ai` lock the same row, so a close and a handoff action are serialized and cannot interleave. The `human_active` ownership check reads the locked row, so it uses the assignment as committed at that moment (an accept that commits first is honored); an unassigned `human_active` row (only possible from data written before this fix) can be closed only by an owner.
+
+**Closing** (from any open state), in that same transaction: open handoff rows end (`pending` → `cancelled`, `accepted` → `resolved`, both with `resolved_at`); `assigned_operator_user_id` and `handoff_reason` are cleared; pending approvals for the conversation are cancelled with their `pending_approval` bookings, and each cancellation audit event records the closing staff member as the actor. A conversation reopened to `active` therefore has no stale handoff, assignment, or approval, and a new handoff request works normally. Closing a `human_active` conversation follows the same ownership rule as return-to-AI: the assigned operator or an owner. The dashboard disables the status selector for other operators.
+
 ## Failure handling and security checks
 
 | Failure / threat | Planned response |

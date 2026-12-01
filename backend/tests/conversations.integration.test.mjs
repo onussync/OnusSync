@@ -428,7 +428,7 @@ test('live conversation & message persistence, ordering, pagination, idempotency
     assert.equal(m3.status, 201);
     assert.equal((await m3.json()).message.sequenceNumber, 3);
 
-    // Update status (handoff/close).
+    // Handoff states cannot be set through PATCH (only via the handoff tool/accept/return-to-ai).
     const statusRes = await fetch(
       `${baseUrl}/api/v1/businesses/${alphaBusinessId}/conversations/${conv1Id}`,
       {
@@ -441,8 +441,8 @@ test('live conversation & message persistence, ordering, pagination, idempotency
         body: JSON.stringify({ status: 'human_active' }),
       },
     );
-    assert.equal(statusRes.status, 200);
-    assert.equal((await statusRes.json()).conversation.status, 'human_active');
+    assert.equal(statusRes.status, 409);
+    assert.equal((await statusRes.json()).error.code, 'INVALID_STATUS_TRANSITION');
 
     // Paginate messages: limit=2&offset=0, then afterSequence=2.
     const page1 = await (
@@ -820,7 +820,8 @@ test('live conversation & message persistence, ordering, pagination, idempotency
     assert.equal(crossTenantTurn.status, 403);
     assert.equal((await crossTenantTurn.json()).error.code, 'TENANT_ACCESS_DENIED');
 
-    // Moving conversation to pending_human pauses AI replies (409 CONVERSATION_NOT_ACTIVE).
+    // PATCH cannot enter a handoff state; pending_human is set by the AI handoff tool path,
+    // simulated here directly in the isolated schema. AI replies then pause (409 CONVERSATION_NOT_ACTIVE).
     const handoffPatch = await fetch(
       `${baseUrl}/api/v1/businesses/${alphaBusinessId}/conversations/${turnConv.id}`,
       {
@@ -833,7 +834,9 @@ test('live conversation & message persistence, ordering, pagination, idempotency
         body: JSON.stringify({ status: 'pending_human' }),
       },
     );
-    assert.equal(handoffPatch.status, 200);
+    assert.equal(handoffPatch.status, 409);
+    assert.equal((await handoffPatch.json()).error.code, 'INVALID_STATUS_TRANSITION');
+    await observer.query(`UPDATE "${schema}".conversations SET status = 'pending_human' WHERE id = $1`, [turnConv.id]);
 
     const pausedTurn = await fetch(
       `${baseUrl}/api/v1/businesses/${alphaBusinessId}/conversations/${turnConv.id}/turns`,

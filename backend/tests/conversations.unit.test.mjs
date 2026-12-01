@@ -129,3 +129,15 @@ test('turn validation enforces user content bounds and blocks role spoofing', ()
   }
 });
 
+
+test('conversation status PATCH allows only active<->closed and closing from handoff states', async () => {
+  const { decideStatusPatch } = await import('../dist/modules/conversations/status-transitions.js');
+  const statuses = ['active', 'pending_human', 'human_active', 'closed'];
+  const allowed = new Set(['active>closed', 'closed>active', 'pending_human>closed', 'human_active>closed']);
+  for (const from of statuses) {
+    for (const to of statuses) {
+      const expected = from === to ? 'unchanged' : allowed.has(`${from}>${to}`) ? 'apply' : 'rejected';
+      assert.equal(decideStatusPatch(from, to), expected, `${from} -> ${to}`);
+    }
+  }
+});

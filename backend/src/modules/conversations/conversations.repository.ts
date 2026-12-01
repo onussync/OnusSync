@@ -15,6 +15,7 @@ import type {
   MessageRole,
   PaginationMeta,
 } from './conversations.types.js';
+import { decideStatusPatch } from './status-transitions.js';
 
 interface ConversationRow {
   id: string;
@@ -365,21 +366,85 @@ export async function findActiveConversationForTenant(
   return row ? mapConversationRow(row) : null;
 }
 
-export async function updateConversationStatusForTenant(
-  businessId: string,
-  conversationId: string,
-  status: ConversationStatus,
-): Promise<Conversation | null> {
-  const result = await postgresPool.query<ConversationRow>(
-    `UPDATE conversations
-     SET status = $3
-     WHERE business_id = $1 AND id = $2 AND deleted_at IS NULL
-     RETURNING ${CONVERSATION_COLUMNS}`,
-    [businessId, conversationId, status],
-  );
+/**
+ * Staff status update (PATCH). One transaction with the conversation row locked, so it
+ * serializes with handoff accept / return-to-AI on the same row and cannot interleave with them.
+ * Only transitions allowed by `decideStatusPatch` are applied. Closing a `human_active`
+ * conversation is limited to its assigned operator or a business owner, checked against the
+ * locked row (the same rule as return-to-AI). Closing also ends any open handoff and cancels
+ * pending approvals, so a later reopen starts from a clean state.
+ */
+export async function updateConversationStatusForTenant(params: {
+  businessId: string;
+  conversationId: string;
+  status: ConversationStatus;
+  actorUserId: string;
+  actorRole: 'owner' | 'operator';
+}): Promise<Conversation> {
+  return runInTransaction(async (client) => {
+    const current = await client.query<ConversationRow>(
+      `SELECT ${CONVERSATION_COLUMNS}
+       FROM conversations
+       WHERE business_id = $1 AND id = $2 AND deleted_at IS NULL
+       FOR UPDATE`,
+      [params.businessId, params.conversationId],
+    );
+    const row = current.rows[0];
+    if (!row) {
+      throw new HttpError(404, 'CONVERSATION_NOT_FOUND', 'Conversation not found.');
+    }
 
-  const row = result.rows[0];
-  return row ? mapConversationRow(row) : null;
+    const decision = decideStatusPatch(row.status, params.status);
+    if (decision === 'unchanged') {
+      return mapConversationRow(row);
+    }
+    if (decision === 'rejected') {
+      throw new HttpError(
+        409,
+        'INVALID_STATUS_TRANSITION',
+        params.status === 'active'
+          ? `Cannot change status from "${row.status}" to "active". Use the return-to-AI handoff action.`
+          : `Cannot change status from "${row.status}" to "${params.status}". Human handoff states change only through the handoff actions.`,
+      );
+    }
+
+    // Checked after the lock, so an accept that commits just before this request is honored.
+    // An unassigned human_active row (legacy data) can be closed only by an owner.
+    if (
+      row.status === 'human_active' &&
+      params.actorRole !== 'owner' &&
+      row.assigned_operator_user_id !== params.actorUserId
+    ) {
+      throw new HttpError(
+        403,
+        'HANDOFF_OWNED_BY_OTHER_OPERATOR',
+        'Only the assigned operator or business owner can close this conversation.',
+      );
+    }
+
+    if (params.status === 'closed') {
+      // Not yet accepted -> cancelled; accepted -> resolved (an operator handled it).
+      await client.query(
+        `UPDATE conversation_handoffs
+         SET status = CASE WHEN status = 'pending' THEN 'cancelled' ELSE 'resolved' END,
+             resolved_at = CURRENT_TIMESTAMP
+         WHERE business_id = $1 AND conversation_id = $2 AND status IN ('pending', 'accepted')`,
+        [params.businessId, params.conversationId],
+      );
+      await cancelPendingApprovalsForConversation(params.businessId, params.conversationId, params.actorUserId, client);
+    }
+
+    const updated = await client.query<ConversationRow>(
+      `UPDATE conversations
+       SET status = $3::text,
+           assigned_operator_user_id = CASE WHEN $3::text = 'closed' THEN NULL ELSE assigned_operator_user_id END,
+           handoff_reason = CASE WHEN $3::text = 'closed' THEN NULL ELSE handoff_reason END
+       WHERE business_id = $1 AND id = $2
+       RETURNING ${CONVERSATION_COLUMNS}`,
+      [params.businessId, params.conversationId, params.status],
+    );
+    return mapConversationRow(updated.rows[0]!);
+  });
 }
 
 export async function appendConversationMessage(params: {

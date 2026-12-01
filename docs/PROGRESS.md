@@ -2284,7 +2284,7 @@ Gaps found in the existing (Phase 08) dashboard UI, each confirmed by a test fai
 5. The playground note still said RAG and tools were unavailable.
 6. No analytics UI.
 
-### Backend integration defect (reported, not fixed: outside the approved scope)
+### Backend integration defect (reported, not fixed: outside the approved scope; fixed in the follow-up entry below)
 
 `PATCH /api/v1/businesses/:businessId/conversations/:conversationId` (`updateTenantConversationStatus` → `updateConversationStatusForTenant`) accepts any status transition for owners and operators. Effects: `human_active` → `active` skips the assigned-operator/owner check of `handoff/return-to-ai` and leaves the `conversation_handoffs` row `accepted` and `assigned_operator_user_id` set; `active` → `pending_human` creates a handoff state with no handoff row, so `handoff/accept` then fails with `HANDOFF_NOT_PENDING`. The dashboard no longer offers these transitions (`selectableStatuses`), but the API still allows them. Suggested fix (separate approved step): restrict `PATCH` to `active` ↔ `closed` (plus `closed` from handoff states) and leave handoff transitions to the dedicated endpoints, with integration tests.
 
@@ -2333,3 +2333,70 @@ New browser coverage: citation list with a payload carrying extra `text` and a f
 - Chromium only; no screen-reader audit.
 
 **Step 11.03 status: implemented and verified locally against mocked API responses.** Next proposed step: Phase `12` — `12.01` (awaiting user approval), or first a separately approved backend fix for the status `PATCH` defect.
+
+## Follow-up fix after Step 11.03: conversation status transitions (1 December 2026)
+
+Scope (approved): restrict `PATCH /api/v1/businesses/:businessId/conversations/:conversationId` to `active ↔ closed`, `pending_human → closed`, and `human_active → closed`; reject other transitions with `409 INVALID_STATUS_TRANSITION`; keep handoff entry/exit in the dedicated endpoints; make closing handle pending approvals and open handoffs. No migration, dependency, AI-backend, or dashboard source change. No commit or push. Phase `12` not started. `dashboard/src/pages/ConversationsPage.css` unchanged (SHA-256 `bf5c7059…cf64f2`). Git before the change: `main`, 6 commits ahead of `origin/main` (latest `266de0b`), none pushed.
+
+### Design decisions
+
+- **Same-status PATCH is a `200` no-op** (no writes, no side effects), so a retried request (for example a close after a timeout) does not fail. Every other transition not in the list returns `409`.
+- **One transaction with a row lock.** Previously the status `UPDATE` committed first and pending approvals were cancelled in a separate statement afterwards; a failure in between left a closed conversation with live approvals. Now the status check, handoff cleanup, approval cancellation, and status update commit together, and the `FOR UPDATE` lock serializes with `handoff/accept` and `return-to-ai`.
+- **Open handoff rows on close:** `pending` → `cancelled` (no operator took it), `accepted` → `resolved` (an operator handled it); both get `resolved_at`. The conversation's `assigned_operator_user_id` and `handoff_reason` are cleared. Without this, a closed-then-reopened conversation kept an `accepted` row, so the next handoff request could not be accepted.
+- **Approval cancellation now records the actor** (the closing staff member) instead of `NULL`.
+- **Who may close `human_active`:** the business owner or the assigned operator; other operators get `403 HANDOFF_OWNED_BY_OTHER_OPERATOR` (same rule and code as return-to-AI). Decided at finalization (see below).
+- No migration: `conversation_handoffs` has no transition constraint or trigger, and the existing partial unique index (one open handoff per conversation) still holds.
+
+### Implemented
+
+| File | Change |
+| --- | --- |
+| `backend/src/modules/conversations/status-transitions.ts` (new) | `decideStatusPatch(from, to)` → `apply` / `unchanged` / `rejected` from an explicit allow-list |
+| `backend/src/modules/conversations/conversations.repository.ts` | `updateConversationStatusForTenant({ businessId, conversationId, status, actorUserId })`: transactional, `FOR UPDATE`, `404` inside the transaction, `409 INVALID_STATUS_TRANSITION` with a message pointing to the handoff action, close side effects as above |
+| `backend/src/modules/conversations/conversations.service.ts` | `updateTenantConversationStatus(tenant, auth, …)` delegates to the repository (actor passed through) |
+| `backend/src/modules/conversations/conversations.controller.ts` | Passes the verified `auth` context |
+| `backend/tests/conversation-status-transitions.integration.test.mjs` (new) | 1 test, 8 subtests, isolated schema (see results) |
+| `backend/tests/conversations.unit.test.mjs` | Full 4×4 transition matrix for `decideStatusPatch` |
+| `backend/tests/conversations.integration.test.mjs` | Two assertions encoded the defect (`PATCH` to `human_active` / `pending_human` returned `200`); they now expect `409 INVALID_STATUS_TRANSITION`. The AI-pause check sets `pending_human` directly in the isolated schema, standing in for the handoff-tool path |
+| `dashboard/tests/browser/conversations.management.live.mjs` | It selected `pending_human`/`human_active` in the status selector, which Step 11.03 (`266de0b`) had already removed. That broke the test without anyone noticing, because live suites were not run in 11.03. It now checks that the selector offers `active`/`closed` only, that the API refuses handoff states with `409`, and that close/reopen work through the UI |
+
+### Test results
+
+`TEST_DATABASE_URL` was set from the local `DATABASE_URL` (`127.0.0.1:5433`) for these runs and never printed; every live test creates and drops its own schema. The project container `onussync-postgres-1` was stopped; it was started for the tests and stopped again afterwards.
+
+| Check | Result |
+| --- | --- |
+| New integration test against the **unchanged** backend (three source files restored from `HEAD`, then restored from a backup and rebuilt) | 6 of 8 subtests failed. The two that passed cover behavior that already worked (roles/tenants) and a timing-dependent race (see limitations) |
+| New integration test (after) | **8/8 subtests passed**: active only → closed; same status no-op and repeated close; closed only → active; `pending_human` → `active`/`human_active` refused, close cancels the pending handoff and accept is then refused; `human_active` → `active`/`pending_human` refused for the assigned operator, another operator, and the owner (ownership on return-to-AI still enforced); `human_active` → closed by a non-assigned operator resolves the handoff and clears ownership, and after reopening a new handoff can be accepted; closing cancels the pending approval and its booking with the closer recorded in the audit event; owner/operator allowed, 401 without session, 403 without CSRF, 403 `TENANT_ACCESS_DENIED` for another business's member, 404 under another business path, 400 for an unknown status or extra field, 404 for an unknown ID; close racing return-to-AI ends `closed` with no open handoff |
+| `npm run typecheck` | Clean |
+| Backend `npm test` (`TEST_DATABASE_URL` set) | **211 tests: 208 passed, 0 failed, 3 skipped** (the opt-in Redis tests that need `TEST_REDIS_URL`; same as 10.04) |
+| `npm run db:verify` | `Verified 30 applied migration(s) across 30 file(s); pending=0, isolatedSchema=ok` (no migration added or changed) |
+| Dashboard `npm run build` / `npm run lint` / `npm test` | Clean / clean / **78/78** |
+| Mocked Chromium: `management` / `conversations` / `dashboard-ux` / `shell` / `staff` / `assistants` / `operator-workflows` | **11/11, 5/5, 7/7, 6/6, 13/13, 5/5, 14/14** |
+| Live dashboard suites (compiled API + isolated schema + Chromium): `conversations.management.live` / `staff.live` / `assistants.live` | **1/1, 1/1, 1/1** (first run of `conversations.management.live` failed as described above, then passed after the update) |
+
+### Limitations
+
+- `dashboard/tests/browser/conversations.live.mjs` was not run: it needs a live Gemini model and AI service.
+- The race subtest does not force an order; it checks that the end state is consistent (closed, no open handoff) whichever request wins. On the unchanged code it happened to pass because return-to-AI won the race in that run.
+- Data created before this fix through the old `PATCH` (for example `pending_human` with no handoff row, or a closed conversation with an `accepted` handoff) is not repaired automatically. Closing such a conversation now cleans it up; no backfill was written.
+
+**Status: implemented and verified locally (live PostgreSQL).** Next proposed step: Phase `12` — `12.01` (awaiting user approval).
+
+### Finalization (approved decisions, 1 December 2026)
+
+- **Same-status PATCH:** kept as a `200` no-op.
+- **Closing `human_active`:** restricted to the owner or the assigned operator. The check runs in `updateConversationStatusForTenant` after `SELECT … FOR UPDATE`, inside the same transaction as the handoff/approval side effects, so a refused close rolls back everything (handoff stays `accepted`, approvals stay `pending`). An unassigned `human_active` row (pre-fix data only) can be closed only by an owner. `pending_human` has no owner yet and stays closable by any owner/operator.
+- **Dashboard alignment** (`ConversationThread.tsx`, `conversations/api.ts`): the status selector is disabled for a non-owner who is not the assigned operator of a `human_active` conversation; the `HANDOFF_OWNED_BY_OTHER_OPERATOR` message now mentions closing. `operator-workflows.browser.mjs` asserts the disabled selector.
+
+| Check | Result |
+| --- | --- |
+| `conversation-status-transitions.integration.test.mjs` | **11/11 subtests**: added unassigned operator → `403` with nothing changed (status, assignment, reason, accepted handoff, pending approval all intact) and same-status no-op still `200`; assigned operator closes → handoff resolved, reopen and new handoff work; owner closes another operator's conversation → `200`; `pending_human` close by any operator → `200` |
+| Mutation check (ownership condition disabled in compiled output, then rebuilt) | Only the unassigned-operator subtest fails, so the test discriminates |
+| Backend `npm run typecheck` / `npm test` (`TEST_DATABASE_URL` set) | Clean / **214 tests: 211 passed, 0 failed, 3 skipped** (opt-in Redis) |
+| `npm run db:verify` | `Verified 30 applied migration(s) across 30 file(s); pending=0, isolatedSchema=ok` |
+| Dashboard build / lint / `npm test` | Clean / clean / **78/78** |
+| Mocked Chromium `management` / `conversations` / `dashboard-ux` / `shell` / `staff` / `assistants` / `operator-workflows` | **11/11, 5/5, 7/7, 6/6, 13/13, 5/5, 14/14** |
+| Live `conversations.management` / `staff` / `assistants` | **1/1, 1/1, 1/1** |
+
+The local `onussync-postgres-1` container was started for these runs and stopped afterwards; `conversations.live.mjs` (needs live Gemini) was not run.

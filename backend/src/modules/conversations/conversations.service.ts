@@ -109,22 +109,22 @@ export async function getTenantConversationById(
   return conversation;
 }
 
+// Allowed transitions: see status-transitions.ts. Closing cancels pending approvals and ends
+// open handoffs inside the same transaction as the status change (previously the approvals
+// were cancelled in a second, separate statement after the update had committed).
 export async function updateTenantConversationStatus(
   tenant: TenantContext,
+  auth: AuthContext,
   conversationId: string,
   status: ConversationStatus,
 ): Promise<Conversation> {
-  const updated = await updateConversationStatusForTenant(tenant.businessId, conversationId, status);
-
-  if (!updated) {
-    throw new HttpError(404, 'CONVERSATION_NOT_FOUND', 'Conversation not found.');
-  }
-
-  if (status === 'closed') {
-    await cancelPendingApprovalsForConversation(tenant.businessId, conversationId, null);
-  }
-
-  return updated;
+  return updateConversationStatusForTenant({
+    businessId: tenant.businessId,
+    conversationId,
+    status,
+    actorUserId: auth.user.id,
+    actorRole: tenant.role,
+  });
 }
 
 export async function getTenantConversationMessages(
