@@ -45,6 +45,10 @@ import type {
   PlatformUserAdminStatus,
   PlatformUserDetail,
   PlatformUserMutationResponse,
+  PlatformSettingCategoryId,
+  PlatformSettingHistoryEntry,
+  PlatformSettingsCategory,
+  PlatformSettingsResponse,
   PlatformUsersResponse,
   PlatformWidgetDetail,
   PlatformWidgetHealthStatus,
@@ -57,6 +61,39 @@ import type {
   TenantSubscriptionRecord,
 } from '../types/platform.ts';
 import { apiRequest } from './api-client.ts';
+
+export function fetchPlatformSettings(options?: { signal?: AbortSignal }) {
+  return apiRequest<PlatformSettingsResponse>('/platform/settings', { signal: options?.signal });
+}
+
+export function fetchPlatformSettingsCategory(category: PlatformSettingCategoryId, options?: { signal?: AbortSignal }) {
+  return apiRequest<{ category: PlatformSettingsCategory }>(`/platform/settings/${category}`, { signal: options?.signal });
+}
+
+export function updatePlatformSettingsCategory(
+  category: PlatformSettingCategoryId,
+  settings: Record<string, string | number | boolean>,
+  reason: string,
+) {
+  return apiRequest<{ category: PlatformSettingsCategory; changes: Array<{ key: string }> }>(
+    `/platform/settings/${category}`,
+    { method: 'PATCH', body: { settings, reason } },
+  );
+}
+
+export function resetPlatformSettingsCategory(category: PlatformSettingCategoryId, reason: string) {
+  return apiRequest<{ category: PlatformSettingsCategory; changes: Array<{ key: string }> }>(
+    `/platform/settings/${category}/reset`,
+    { method: 'POST', body: { confirmation: 'RESET', reason } },
+  );
+}
+
+export function fetchPlatformSettingsHistory(category: PlatformSettingCategoryId, options?: { signal?: AbortSignal }) {
+  return apiRequest<{ category: PlatformSettingCategoryId; history: PlatformSettingHistoryEntry[] }>(
+    `/platform/settings/${category}/history`,
+    { signal: options?.signal },
+  );
+}
 
 export function loginPlatformAdmin(input: { email: string; password: string }) {
   return apiRequest<PlatformAuthSessionResponse>('/platform/auth/login', {

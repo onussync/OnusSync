@@ -1,0 +1,43 @@
+.platform-settings-layout {
+  display: grid;
+  grid-template-columns: minmax(180px, 240px) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.platform-settings-nav {
+  display: grid;
+  gap: 6px;
+  padding: 10px;
+}
+
+.platform-settings-nav .sa-btn {
+  text-align: left;
+}
+
+.platform-setting-row {
+  display: grid;
+  grid-template-columns: minmax(180px, 1fr) minmax(180px, 1.2fr);
+  gap: 12px;
+  padding: 14px 0;
+  border-top: 1px solid var(--color-border);
+}
+
+@media (max-width: 760px) {
+  .platform-settings-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .platform-settings-nav {
+    display: flex;
+    overflow-x: auto;
+  }
+
+  .platform-settings-nav .sa-btn {
+    flex: 0 0 auto;
+  }
+
+  .platform-setting-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

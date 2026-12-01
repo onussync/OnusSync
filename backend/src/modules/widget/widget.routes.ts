@@ -2,6 +2,7 @@ import express, { Router } from 'express';
 import { env } from '../../config/env.js';
 import { createRateLimitMiddleware } from '../../integrations/redis/rate-limiter.js';
 import { notFound } from '../../middlewares/not-found.js';
+import { requireGlobalWidgetAvailability } from '../../middlewares/platform-settings.js';
 import { requireTenantMembership } from '../../middlewares/tenant.js';
 import {
   handleCreateVisitorConversation,
@@ -53,6 +54,7 @@ export const widgetPublicRouter = Router();
 
 widgetPublicRouter.use(widgetCors);
 widgetPublicRouter.use(express.json({ limit: '16kb' }));
+widgetPublicRouter.use(requireGlobalWidgetAvailability);
 
 widgetPublicRouter.post('/sessions', handleCreateVisitorSession);
 widgetPublicRouter.post('/conversations', requireVisitorSession, handleCreateVisitorConversation);

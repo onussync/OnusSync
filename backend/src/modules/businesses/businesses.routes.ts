@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { requireAuth, requireCsrf } from '../../middlewares/auth.js';
 import { requireTenantMembership } from '../../middlewares/tenant.js';
+import { requireBusinessRegistrationEnabled, requirePlatformMaintenanceOff } from '../../middlewares/platform-settings.js';
 import { analyticsRouter } from '../analytics/analytics.routes.js';
 import { approvalsRouter } from '../approvals/approvals.routes.js';
 import { assistantsRouter } from '../assistants/assistants.routes.js';
@@ -26,11 +27,12 @@ import {
 
 export const businessesRouter = Router();
 
+businessesRouter.use(requirePlatformMaintenanceOff);
 businessesRouter.use(requireAuth);
 businessesRouter.use(requireCsrf);
 
 businessesRouter.get('/', handleListUserBusinesses);
-businessesRouter.post('/', handleCreateBusiness);
+businessesRouter.post('/', requireBusinessRegistrationEnabled, handleCreateBusiness);
 
 businessesRouter.get('/:businessId', requireTenantMembership(['owner', 'operator']), handleGetBusiness);
 businessesRouter.patch('/:businessId', requireTenantMembership(['owner']), handleUpdateBusiness);

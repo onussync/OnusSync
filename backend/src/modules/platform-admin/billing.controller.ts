@@ -36,6 +36,8 @@ import {
   validateOptionalReasonBody,
   validateRequiredReasonBody,
 } from './platform-admin.validation.js';
+import { getRuntimePlatformSetting } from './settings.service.js';
+import { HttpError } from '../../utils/http-error.js';
 
 export async function billingOverviewHandler(_req: Request, res: Response): Promise<void> {
   const overview = await getPlatformBillingOverview();
@@ -131,6 +133,12 @@ export async function getBillingSubscriptionDetailHandler(
 
 export async function createBillingSubscriptionHandler(req: Request, res: Response): Promise<void> {
   const body = validateCreateSubscriptionBody(req.body);
+  if (!(await getRuntimePlatformSetting<boolean>('billing', 'subscriptionCreationEnabled'))) {
+    throw new HttpError(409, 'SUBSCRIPTION_CREATION_DISABLED', 'New subscription creation is disabled by platform settings.');
+  }
+  if (body.trialDays > 0 && !(await getRuntimePlatformSetting<boolean>('billing', 'trialAvailabilityEnabled'))) {
+    throw new HttpError(409, 'TRIAL_AVAILABILITY_DISABLED', 'Trial availability is disabled by platform settings.');
+  }
   const result = await createPlatformBillingSubscription({
     ...body,
     platformAdminId: req.platformAdmin!.id,

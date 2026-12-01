@@ -1,5 +1,62 @@
 export type TenantStatus = 'active' | 'suspended';
 
+export type PlatformSettingCategoryId =
+  | 'general'
+  | 'branding'
+  | 'registration'
+  | 'tenant-defaults'
+  | 'ai-providers'
+  | 'widget'
+  | 'email-notifications'
+  | 'security'
+  | 'api-integrations'
+  | 'billing';
+
+export interface PlatformSettingItem {
+  key: string;
+  label: string;
+  description: string;
+  value: string | number | boolean;
+  valueType: 'string' | 'number' | 'boolean';
+  editable: boolean;
+  readOnlyReason: string | null;
+  isConfigured: boolean;
+  updatedAt: string | null;
+  updatedBy: { userId: string; displayName: string; email: string } | null;
+}
+
+export interface PlatformSettingsCategory {
+  id: PlatformSettingCategoryId;
+  label: string;
+  description: string;
+  settings: PlatformSettingItem[];
+}
+
+export interface PlatformSettingsOverview {
+  totalCategories: number;
+  configuredSettings: number;
+  environmentManagedSettings: number;
+  readOnlySettings: number;
+  requiringAttention: number;
+  lastUpdatedAt: string | null;
+}
+
+export interface PlatformSettingsResponse {
+  categories: PlatformSettingsCategory[];
+  overview: PlatformSettingsOverview;
+}
+
+export interface PlatformSettingHistoryEntry {
+  id: string;
+  settingKey: string;
+  previousValue: string | number | boolean | null;
+  newValue: string | number | boolean | null;
+  changedBy: { userId: string; displayName: string; email: string };
+  requestId: string | null;
+  reason: string;
+  createdAt: string;
+}
+
 export interface PlatformUser {
   id: string;
   email: string;

@@ -54,6 +54,10 @@ Selected target (Step `13.04`): **Render** (Dockerized `backend` + `ai-backend` 
 3. Render runs `preDeployCommand: npm run db:migrate` before routing traffic to the new `onussync-backend` container.
 4. For the `website/` live demo tenant, run `npm run demo:seed` once against the target backend, then `python -m app.modules.ingestion.run_once` against `ai-backend` to index the seed documents into Qdrant.
 
+### Platform Settings (Phase 14.12)
+
+Migration `0036_create_platform_settings.sql` adds persistent platform settings and immutable setting history. This implementation does not apply the migration or alter production configuration. Validate the full migration chain with `cd backend && npm run db:verify` before applying it through the deployment process. Platform settings add no environment variables; current security and AI provider controls remain environment-managed. See [Platform Settings](PLATFORM_SETTINGS.md) for supported runtime behavior, API routes, and restart requirements.
+
 ## 5. Backups, Restore Drill, and Rollback
 
 - **PostgreSQL Backups:** Enable automated daily snapshots (and PITR on paid tiers) in Render Postgres. Before risky migrations, take a manual `pg_dump --format=custom --no-owner --no-privileges` snapshot.

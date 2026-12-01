@@ -1725,3 +1725,83 @@ test('K. Infrastructure: renders service health cards, metrics, unavailable hist
   );
   assert.equal(refreshReqs.length >= 1, true);
 });
+
+test('Q. Platform Settings: categories, validation, audited save/reset, history, and phone layout', async (t) => {
+  const categoryIds = [
+    'general', 'branding', 'registration', 'tenant-defaults', 'ai-providers',
+    'widget', 'email-notifications', 'security', 'api-integrations', 'billing',
+  ];
+  const labels = ['General', 'Branding', 'Registration', 'Tenant Defaults', 'AI Providers', 'Widget', 'Email & Notifications', 'Security', 'API & Integrations', 'Billing'];
+  const categories = categoryIds.map((id, index) => ({
+    id,
+    label: labels[index],
+    description: `${labels[index]} settings description.`,
+    settings: id === 'general' ? [
+      { key: 'supportEmail', label: 'Support email', description: 'Platform support contact.', value: 'onussync@gmail.com', valueType: 'string', editable: true, readOnlyReason: null, isConfigured: true, updatedAt: null, updatedBy: null },
+      { key: 'maintenanceMode', label: 'Maintenance mode', description: 'Temporarily restrict tenant API.', value: false, valueType: 'boolean', editable: true, readOnlyReason: null, isConfigured: true, updatedAt: null, updatedBy: null },
+      { key: 'defaultTimezone', label: 'Default timezone', description: 'Tenant timezone default.', value: 'UTC', valueType: 'string', editable: false, readOnlyReason: 'No runtime default consumer exists.', isConfigured: true, updatedAt: null, updatedBy: null },
+    ] : [{ key: `${id}Status`, label: `${labels[index]} status`, description: 'Status from implemented services.', value: 'Read only', valueType: 'string', editable: false, readOnlyReason: 'Managed outside this runtime settings store.', isConfigured: true, updatedAt: null, updatedBy: null }],
+  }));
+  const histories = Object.fromEntries(categoryIds.map((id) => [id, []]));
+  const { page, requests } = await createSuperAdminFixture(t, {
+    authenticated: true,
+    api: ({ path, method, body, send }) => {
+      if (path === '/platform/settings' && method === 'GET') {
+        return send({ categories, overview: { totalCategories: 10, configuredSettings: 18, environmentManagedSettings: 4, readOnlySettings: 14, requiringAttention: 1, lastUpdatedAt: null } });
+      }
+      const categoryMatch = path.match(/^\/platform\/settings\/([^/]+)(?:\/(history|reset))?$/);
+      if (!categoryMatch) return undefined;
+      const [, categoryId, action] = categoryMatch;
+      const category = categories.find((entry) => entry.id === categoryId);
+      if (!category) return send({ error: { code: 'NOT_FOUND', message: 'Missing category' } }, 404);
+      if (action === 'history' && method === 'GET') return send({ category: categoryId, history: histories[categoryId] });
+      if (action === 'reset' && method === 'POST') {
+        assert.equal(body.confirmation, 'RESET');
+        for (const setting of category.settings) if (setting.editable) setting.value = setting.key === 'supportEmail' ? 'onussync@gmail.com' : false;
+        return send({ category, changes: [{ key: 'supportEmail' }] });
+      }
+      if (!action && method === 'GET') return send({ category });
+      if (!action && method === 'PATCH') {
+        for (const [key, value] of Object.entries(body.settings)) {
+          const setting = category.settings.find((item) => item.key === key);
+          setting.value = value;
+          histories[categoryId].unshift({ id: `history-${histories[categoryId].length + 1}`, settingKey: key, previousValue: 'onussync@gmail.com', newValue: value, changedBy: { displayName: 'Platform Operator', email: 'platform-admin@onussync.test', userId: 'admin-user-1' }, requestId: 'req-settings-1', reason: body.reason, createdAt: '2026-12-01T09:30:00.000Z' });
+        }
+        return send({ category, changes: Object.keys(body.settings).map((key) => ({ key })) });
+      }
+      return undefined;
+    },
+  });
+  page.on('dialog', (dialog) => dialog.accept());
+
+  await page.getByRole('button', { name: 'Platform Settings' }).click();
+  await page.getByRole('heading', { name: 'General', level: 2 }).waitFor();
+  await page.getByText('Read only').waitFor();
+
+  const email = page.getByLabel('Support email');
+  await email.fill('not-an-email');
+  await page.getByLabel('Change reason (required for audit)').fill('Update support contact');
+  assert.equal(await page.getByRole('button', { name: 'Save changes' }).isDisabled(), true);
+  assert.equal(requests.filter((request) => request.path === '/platform/settings/general' && request.method === 'PATCH').length, 0);
+
+  await email.fill('help@onussync.test');
+  await page.getByRole('button', { name: 'Save changes' }).click();
+  await page.getByRole('status').filter({ hasText: 'Saved 1 setting change' }).waitFor();
+  await page.getByText('help@onussync.test').waitFor();
+  await page.getByText('Update support contact').waitFor();
+
+  await page.getByLabel('Change reason (required for audit)').fill('Restore platform default');
+  await page.getByRole('button', { name: 'Reset category' }).click();
+  await page.getByText('Restored 1 setting(s) to defaults.').waitFor();
+  assert.equal(requests.find((request) => request.path === '/platform/settings/general/reset')?.csrf, TEST_ADMIN_SESSION.session.csrfToken);
+
+  for (let index = 0; index < categoryIds.length; index += 1) {
+    await page.getByRole('button', { name: labels[index], exact: true }).click();
+    await page.getByRole('heading', { name: labels[index], level: 2 }).waitFor();
+  }
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  const width = await page.locator('html').evaluate((element) => element.scrollWidth);
+  assert.equal(width <= 390, true, `Expected no horizontal overflow at 390px, got ${width}px`);
+  assert.equal(requests.some((request) => request.path === '/platform/settings/billing/history'), true);
+});

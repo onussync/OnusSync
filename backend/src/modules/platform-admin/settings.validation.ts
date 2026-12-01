@@ -1,0 +1,80 @@
+import { z } from 'zod';
+import { HttpError } from '../../utils/http-error.js';
+import {
+  getEditablePlatformSetting,
+  isPlatformSettingCategory,
+  type PlatformSettingCategory,
+  type SettingValue,
+} from './settings.service.js';
+
+const reasonSchema = z.string().trim().min(1).max(500).refine((value) => /\S/.test(value), 'A change reason is required.');
+
+export function validateSettingsCategory(value: unknown): PlatformSettingCategory {
+  if (typeof value !== 'string' || !isPlatformSettingCategory(value)) {
+    throw new HttpError(400, 'INVALID_SETTINGS_CATEGORY', 'Unsupported platform settings category.');
+  }
+  return value;
+}
+
+function validateValue(category: PlatformSettingCategory, key: string, value: unknown): SettingValue {
+  const definition = getEditablePlatformSetting(category, key);
+  if (!definition) throw new HttpError(400, 'UNSUPPORTED_SETTING', `Setting '${key}' is not editable in this category.`);
+
+  if (typeof value !== definition.valueType) {
+    throw new HttpError(400, 'INVALID_SETTING_VALUE', `'${key}' must be a ${definition.valueType}.`);
+  }
+
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    if (key === 'platformDisplayName' && (trimmed.length < 2 || trimmed.length > 80)) {
+      throw new HttpError(400, 'INVALID_SETTING_VALUE', 'Platform display name must be 2–80 characters.');
+    }
+    if (key === 'supportEmail' && (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed) || trimmed.length > 254)) {
+      throw new HttpError(400, 'INVALID_SETTING_VALUE', 'Support email must be a valid email address.');
+    }
+    if (key === 'supportWebsiteUrl' && trimmed) {
+      try {
+        const parsed = new URL(trimmed);
+        if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') throw new Error('scheme');
+      } catch {
+        throw new HttpError(400, 'INVALID_SETTING_VALUE', 'Support website URL must use http or https.');
+      }
+    }
+    if (key === 'maintenanceMessage' && (trimmed.length < 1 || trimmed.length > 500)) {
+      throw new HttpError(400, 'INVALID_SETTING_VALUE', 'Maintenance announcement must be 1–500 characters.');
+    }
+    return trimmed;
+  }
+
+  return value as SettingValue;
+}
+
+export function validateUpdateSettingsBody(category: PlatformSettingCategory, body: unknown): {
+  settings: Record<string, SettingValue>;
+  reason: string;
+} {
+  const parsed = z.object({
+    settings: z.record(z.string().min(1).max(100), z.unknown()).refine((value) => Object.keys(value).length > 0, 'At least one setting is required.'),
+    reason: reasonSchema,
+  }).strict().safeParse(body);
+  if (!parsed.success) {
+    throw new HttpError(400, 'VALIDATION_ERROR', parsed.error.issues[0]?.message ?? 'Invalid settings update.');
+  }
+  const settings: Record<string, SettingValue> = {};
+  for (const [key, value] of Object.entries(parsed.data.settings)) settings[key] = validateValue(category, key, value);
+  return { settings, reason: parsed.data.reason };
+}
+
+export function validateResetSettingsBody(body: unknown): { reason: string } {
+  const parsed = z.object({ confirmation: z.literal('RESET'), reason: reasonSchema }).strict().safeParse(body);
+  if (!parsed.success) {
+    throw new HttpError(400, 'VALIDATION_ERROR', 'Type RESET in confirmation and provide a reason to restore category defaults.');
+  }
+  return { reason: parsed.data.reason };
+}
+
+export function validateSettingsHistoryLimit(value: unknown): number {
+  const parsed = z.coerce.number().int().min(1).max(100).default(50).safeParse(value);
+  if (!parsed.success) throw new HttpError(400, 'VALIDATION_ERROR', 'History limit must be between 1 and 100.');
+  return parsed.data;
+}
