@@ -5,6 +5,8 @@ import type {
   BillingPaymentRecord,
   BillingPaymentStatus,
   BusinessRole,
+  InfrastructureServiceHealth,
+  InfrastructureServiceName,
   PlatformAiProvider,
   PlatformAiUsageModelsResponse,
   PlatformAiUsageOverviewResponse,
@@ -23,6 +25,10 @@ import type {
   PlatformBillingInvoicesResponse,
   PlatformBillingOverviewResponse,
   PlatformBillingPaymentsResponse,
+  PlatformInfrastructureHistoryResponse,
+  PlatformInfrastructureMetricsResponse,
+  PlatformInfrastructureOverviewResponse,
+  PlatformInfrastructureServicesResponse,
   PlatformBillingPlansResponse,
   PlatformBillingSubscriptionsResponse,
   PlatformKnowledgeBaseDetailResponse,
@@ -859,4 +865,55 @@ export function fetchPlatformBillingInvoiceDetail(
     { signal: options?.signal },
   );
 }
+
+export function fetchPlatformInfrastructureOverview(
+  options?: { refresh?: boolean; signal?: AbortSignal },
+) {
+  const qs = options?.refresh ? '?refresh=true' : '';
+  return apiRequest<PlatformInfrastructureOverviewResponse>(
+    `/platform/infrastructure/overview${qs}`,
+    { signal: options?.signal },
+  );
+}
+
+export function fetchPlatformInfrastructureServices(
+  options?: { refresh?: boolean; signal?: AbortSignal },
+) {
+  const qs = options?.refresh ? '?refresh=true' : '';
+  return apiRequest<PlatformInfrastructureServicesResponse>(
+    `/platform/infrastructure/services${qs}`,
+    { signal: options?.signal },
+  );
+}
+
+export function fetchPlatformInfrastructureServiceDetail(
+  serviceName: InfrastructureServiceName,
+  options?: { refresh?: boolean; signal?: AbortSignal },
+) {
+  const qs = options?.refresh ? '?refresh=true' : '';
+  return apiRequest<InfrastructureServiceHealth>(
+    `/platform/infrastructure/services/${serviceName}${qs}`,
+    { signal: options?.signal },
+  );
+}
+
+export function fetchPlatformInfrastructureMetrics(
+  options?: { refresh?: boolean; signal?: AbortSignal },
+) {
+  const qs = options?.refresh ? '?refresh=true' : '';
+  return apiRequest<PlatformInfrastructureMetricsResponse>(
+    `/platform/infrastructure/metrics${qs}`,
+    { signal: options?.signal },
+  );
+}
+
+export function fetchPlatformInfrastructureHistory(
+  options?: { signal?: AbortSignal },
+) {
+  return apiRequest<PlatformInfrastructureHistoryResponse>(
+    '/platform/infrastructure/history',
+    { signal: options?.signal },
+  );
+}
+
 

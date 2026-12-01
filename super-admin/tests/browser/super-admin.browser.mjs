@@ -1378,3 +1378,350 @@ test('I. AI Usage & Costs: overview metrics, cost-unavailable state, filters, pa
   assert.ok(overviewReqs.length >= 2);
 });
 
+test('J. Billing & Subscriptions: overview, gateway-not-configured banner, plan CRUD, subscription assignment/actions, payments & invoices', async (t) => {
+  const PLAN_ID = 'cccccccc-1111-4111-8111-111111111111';
+  const SUB_ID = 'dddddddd-2222-4222-8222-222222222222';
+
+  let plans = [
+    {
+      id: PLAN_ID,
+      name: 'Starter',
+      description: 'Base tier',
+      monthlyPriceCents: 2900,
+      yearlyPriceCents: 29000,
+      currency: 'USD',
+      defaultBillingInterval: 'monthly',
+      aiRequestLimit: 5000,
+      aiTokenLimit: null,
+      widgetLimit: 2,
+      staffLimit: 5,
+      kbStorageLimitBytes: null,
+      featureEntitlements: {},
+      isActive: true,
+      createdAt: '2026-11-01T00:00:00.000Z',
+      updatedAt: '2026-11-01T00:00:00.000Z',
+    },
+  ];
+
+  let subscriptions = [];
+
+  const { page, requests } = await createSuperAdminFixture(t, {
+    authenticated: true,
+    api: ({ path, method, body, send }) => {
+      if (path === '/platform/tenants' && method === 'GET') {
+        return send({
+          tenants: [makeTenant(TENANT_A_ID, 'Alpha Dental', 'active')],
+          pagination: { total: 1, limit: 100, offset: 0 },
+        });
+      }
+      if (path === '/platform/billing/overview' && method === 'GET') {
+        return send({
+          gatewayConfigured: false,
+          gatewayStatusReason: 'No payment gateway is integrated.',
+          revenueAvailable: false,
+          mrrCents: null,
+          arrCents: null,
+          revenueUnavailableReason: 'MRR and ARR are unavailable.',
+          plans: { total: plans.length, active: plans.filter((p) => p.isActive).length },
+          subscriptions: {
+            total: subscriptions.length,
+            subscribedTenants: subscriptions.length,
+            trialing: subscriptions.filter((s) => s.status === 'trialing').length,
+            active: subscriptions.filter((s) => s.status === 'active').length,
+            pastDue: 0,
+            cancelled: subscriptions.filter((s) => s.status === 'cancelled').length,
+            expired: 0,
+            suspended: 0,
+          },
+          payments: { total: 0, succeeded: 0, failed: 0, pending: 0, refunded: 0 },
+          invoices: { total: 0, open: 0, paid: 0, void: 0, uncollectible: 0 },
+        });
+      }
+      if (path === '/platform/billing/plans' && method === 'GET') {
+        return send({ plans, pagination: { total: plans.length, limit: 100, offset: 0 } });
+      }
+      if (path === '/platform/billing/plans' && method === 'POST') {
+        const created = {
+          id: 'eeeeeeee-3333-4333-8333-333333333333',
+          ...body,
+          featureEntitlements: {},
+          isActive: true,
+          createdAt: '2026-12-01T10:00:00.000Z',
+          updatedAt: '2026-12-01T10:00:00.000Z',
+        };
+        plans = [...plans, created];
+        return send({ plan: created, auditLogId: AUDIT_1_ID }, 201);
+      }
+      if (path === '/platform/billing/subscriptions' && method === 'GET') {
+        return send({
+          gatewayConfigured: false,
+          subscriptions,
+          pagination: { total: subscriptions.length, limit: 25, offset: 0 },
+        });
+      }
+      if (path === '/platform/billing/subscriptions' && method === 'POST') {
+        const sub = {
+          id: SUB_ID,
+          businessId: body.businessId,
+          businessName: 'Alpha Dental',
+          businessStatus: 'active',
+          planId: body.planId,
+          planName: 'Starter',
+          planIsActive: true,
+          status: body.trialDays > 0 ? 'trialing' : 'active',
+          billingInterval: body.billingInterval,
+          unitPriceCents: 2900,
+          currency: 'USD',
+          managementMode: 'manual',
+          startedAt: '2026-12-01T10:00:00.000Z',
+          currentPeriodStart: '2026-12-01T10:00:00.000Z',
+          currentPeriodEnd: '2026-12-31T10:00:00.000Z',
+          renewalAt: '2026-12-31T10:00:00.000Z',
+          trialEndsAt: null,
+          cancelledAt: null,
+          gracePeriodEndsAt: null,
+          createdAt: '2026-12-01T10:00:00.000Z',
+          updatedAt: '2026-12-01T10:00:00.000Z',
+        };
+        subscriptions = [sub];
+        return send({ subscription: sub, auditLogId: AUDIT_2_ID }, 201);
+      }
+      if (path === `/platform/billing/subscriptions/${SUB_ID}/cancel` && method === 'POST') {
+        subscriptions = subscriptions.map((s) =>
+          s.id === SUB_ID ? { ...s, status: 'cancelled' } : s,
+        );
+        return send({ subscription: subscriptions[0], auditLogId: AUDIT_1_ID });
+      }
+      if (path === '/platform/billing/payments' && method === 'GET') {
+        return send({
+          gatewayConfigured: false,
+          gatewayStatusReason: 'No payment gateway integrated.',
+          payments: [],
+          pagination: { total: 0, limit: 25, offset: 0 },
+        });
+      }
+      if (path === '/platform/billing/invoices' && method === 'GET') {
+        return send({
+          gatewayConfigured: false,
+          invoiceGenerationStatus: 'pending_gateway',
+          invoices: [],
+          pagination: { total: 0, limit: 25, offset: 0 },
+        });
+      }
+      return undefined;
+    },
+  });
+
+  await page.getByRole('button', { name: 'Billing & Subscriptions' }).click();
+  await page.getByRole('heading', { name: 'Billing & Subscriptions', level: 2 }).waitFor();
+  await page.getByText(/Payment Gateway Not Configured:/).waitFor();
+
+  // Create a plan
+  await page.getByRole('tab', { name: 'Subscription Plans' }).click();
+  await page.getByRole('button', { name: 'Create Plan' }).click();
+  await page.getByLabel('Plan Name').fill('Growth');
+  await page.getByLabel('Audit Reason (required)').fill('Add Growth tier');
+  await page.getByRole('dialog').getByRole('button', { name: 'Create Plan' }).click();
+  await page.getByText(/Created plan "Growth"/).waitFor();
+
+  // Assign subscription & cancel it
+  await page.getByRole('tab', { name: 'Tenant Subscriptions' }).click();
+  await page.getByRole('button', { name: 'Assign Subscription' }).click();
+  await page.getByLabel('Audit Reason (required)').fill('Manual onboarding');
+  await page.getByRole('button', { name: 'Confirm' }).click();
+  await page.getByText(/Assigned Starter to Alpha Dental/).waitFor();
+
+  await page.getByRole('button', { name: 'Cancel' }).click();
+  await page.getByLabel('Audit Reason (required)').fill('Closing pilot');
+  await page.getByRole('button', { name: 'Confirm' }).click();
+  await page.getByText(/Cancelled subscription for Alpha Dental/).waitFor();
+
+  // Check Payment History and Invoices empty states
+  await page.getByRole('tab', { name: 'Payment History' }).click();
+  await page.getByText(/No payment records exist yet/).waitFor();
+
+  await page.getByRole('tab', { name: 'Invoices' }).click();
+  await page.getByText(/Automated invoice generation is pending payment gateway integration/).waitFor();
+
+  const postReqs = requests.filter((r) => r.method === 'POST');
+  assert.equal(postReqs.length, 3);
+  for (const req of postReqs) {
+    assert.equal(req.csrf, TEST_ADMIN_SESSION.session.csrfToken);
+  }
+});
+
+test('K. Infrastructure: renders service health cards, metrics, unavailable history, inspect detail, and manual refresh', async (t) => {
+  const checkedAt = '2026-12-01T12:00:00.000Z';
+  const services = [
+    {
+      name: 'backend',
+      displayName: 'Node.js Backend',
+      category: 'core',
+      status: 'healthy',
+      configured: true,
+      liveCheckSupported: true,
+      responseTimeMs: 0,
+      checkedAt,
+      message: 'API process is running and responsive.',
+      details: { uptimeSeconds: 3600, nodeVersion: 'v22.0.0' },
+    },
+    {
+      name: 'postgres',
+      displayName: 'PostgreSQL Database',
+      category: 'core',
+      status: 'healthy',
+      configured: true,
+      liveCheckSupported: true,
+      responseTimeMs: 4.2,
+      checkedAt,
+      message: 'Database connection pool responded to readiness query.',
+      details: { poolMax: 10, poolTotal: 2, poolIdle: 1, poolActive: 1, poolWaiting: 0 },
+    },
+    {
+      name: 'redis',
+      displayName: 'Redis Cache',
+      category: 'core',
+      status: 'not_configured',
+      configured: false,
+      liveCheckSupported: false,
+      responseTimeMs: null,
+      checkedAt,
+      message: 'Redis is not enabled in this environment.',
+      details: { enabled: false },
+    },
+    {
+      name: 'ai_backend',
+      displayName: 'Python AI Backend',
+      category: 'ai',
+      status: 'degraded',
+      configured: true,
+      liveCheckSupported: true,
+      responseTimeMs: 120.5,
+      checkedAt,
+      message: 'AI backend returned non-ok status.',
+      details: { reportedStatus: 'degraded' },
+    },
+    {
+      name: 'gemini',
+      displayName: 'Google Gemini Provider',
+      category: 'ai',
+      status: 'unknown',
+      configured: true,
+      liveCheckSupported: false,
+      responseTimeMs: null,
+      checkedAt,
+      message: 'Live Gemini probe is not supported from Node backend (managed by AI backend).',
+      details: { recent24hAssistantMessages: 12 },
+    },
+    {
+      name: 'qdrant',
+      displayName: 'Qdrant Vector Database',
+      category: 'ai',
+      status: 'unknown',
+      configured: true,
+      liveCheckSupported: false,
+      responseTimeMs: null,
+      checkedAt,
+      message: 'Live Qdrant probe is not directly exposed to Node backend; showing recorded indexing metadata.',
+      details: { trackedCollections: 3, pendingCleanupJobs: 0, failedCleanupJobs: 0 },
+    },
+    {
+      name: 'widget_hosting',
+      displayName: 'Widget Script Hosting',
+      category: 'frontend',
+      status: 'not_configured',
+      configured: false,
+      liveCheckSupported: false,
+      responseTimeMs: null,
+      checkedAt,
+      message: 'No dedicated widget hosting URL is configured for backend probing.',
+      details: { activeInstallations: 4 },
+    },
+    {
+      name: 'super_admin',
+      displayName: 'Super Admin Frontend',
+      category: 'frontend',
+      status: 'not_configured',
+      configured: false,
+      liveCheckSupported: false,
+      responseTimeMs: null,
+      checkedAt,
+      message: 'Deployed separately on Vercel; no backend probe URL is configured.',
+      details: { hostingPlatform: 'vercel' },
+    },
+  ];
+
+  const overviewPayload = (cached) => ({
+    overallStatus: 'degraded',
+    checkedAt,
+    cached,
+    cacheTtlMs: 10000,
+    summary: { healthy: 2, degraded: 1, unhealthy: 0, unknown: 2, notConfigured: 3 },
+    services,
+    unavailableMetrics: ['Historical monitoring snapshots (no monitoring history table)'],
+  });
+
+  const metricsPayload = (cached) => ({
+    checkedAt,
+    cached,
+    process: {
+      uptimeSeconds: 3665,
+      nodeVersion: 'v22.0.0',
+      memoryRssBytes: 84 * 1024 * 1024,
+      memoryHeapUsedBytes: 42 * 1024 * 1024,
+      memoryHeapTotalBytes: 64 * 1024 * 1024,
+      cpuUserMicros: 120000,
+      cpuSystemMicros: 30000,
+      eventLoopDelayMs: { mean: 1.25, p95: 3.5, max: 8.1 },
+    },
+    database: {
+      status: 'healthy',
+      responseTimeMs: 4.2,
+      pool: { max: 10, totalCount: 2, idleCount: 1, activeCount: 1, waitingCount: 0 },
+    },
+    cache: { enabled: false, status: 'not_configured', responseTimeMs: null },
+    unavailableMetrics: ['Historical monitoring snapshots (no monitoring history table)'],
+  });
+
+  const { page, requests } = await createSuperAdminFixture(t, {
+    authenticated: true,
+    api: ({ path, query, method, send }) => {
+      if (path === '/platform/infrastructure/overview' && method === 'GET') {
+        return send(overviewPayload(query.refresh !== 'true'));
+      }
+      if (path === '/platform/infrastructure/metrics' && method === 'GET') {
+        return send(metricsPayload(query.refresh !== 'true'));
+      }
+      if (path === '/platform/infrastructure/history' && method === 'GET') {
+        return send({
+          available: false,
+          reason: 'Historical monitoring data is not available yet.',
+          snapshots: [],
+        });
+      }
+      if (path === '/platform/infrastructure/services/postgres' && method === 'GET') {
+        return send(services[1]);
+      }
+      return undefined;
+    },
+  });
+
+  await page.getByRole('button', { name: 'Infrastructure' }).click();
+  await page.getByRole('heading', { name: 'System Health Overview', level: 2 }).waitFor();
+  await page.getByText('PostgreSQL Database').waitFor();
+  await page.getByText('Google Gemini Provider').waitFor();
+  await page.getByText('Historical monitoring data is not available yet.').waitFor();
+
+  // Inspect PostgreSQL service detail panel
+  const pgCard = page.locator('.sa-card', { hasText: 'PostgreSQL Database' }).first();
+  await pgCard.getByRole('button', { name: 'Inspect' }).click();
+  await page.getByRole('region', { name: 'Service details for PostgreSQL Database' }).waitFor();
+  await page.getByText('poolMax').waitFor();
+
+  // Trigger manual refresh
+  await page.getByRole('button', { name: 'Refresh now' }).click();
+  const refreshReqs = requests.filter(
+    (r) => r.path === '/platform/infrastructure/overview' && r.query.refresh === 'true',
+  );
+  assert.equal(refreshReqs.length >= 1, true);
+});

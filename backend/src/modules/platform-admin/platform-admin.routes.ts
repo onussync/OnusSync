@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { requireAuth, requireCsrf } from '../../middlewares/auth.js';
 import { requirePlatformAdmin } from '../../middlewares/platform-admin.js';
 import { platformBillingRouter } from './billing.routes.js';
+import { platformInfrastructureRouter } from './infrastructure.routes.js';
 import {
   activateTenantHandler,
   addUserMembershipHandler,
@@ -85,5 +86,6 @@ platformAdminRouter.get('/ai-usage/tenants/:businessId', aiUsageTenantDetailHand
 platformAdminRouter.get('/ai-usage/models', aiUsageModelsHandler);
 platformAdminRouter.get('/ai-usage/providers', aiUsageProvidersHandler);
 platformAdminRouter.use('/billing', platformBillingRouter);
+platformAdminRouter.use('/infrastructure', platformInfrastructureRouter);
 platformAdminRouter.get('/audit-logs', listAuditLogsHandler);
 

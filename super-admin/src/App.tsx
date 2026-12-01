@@ -5,6 +5,7 @@ import { AssistantsView } from './features/assistants/AssistantsView.tsx';
 import { AuditLogsView } from './features/audit-logs/AuditLogsView.tsx';
 import { LoginForm } from './features/auth/LoginForm.tsx';
 import { BillingView } from './features/billing/BillingView.tsx';
+import { InfrastructureView } from './features/infrastructure/InfrastructureView.tsx';
 import { KnowledgeBasesView } from './features/knowledge-bases/KnowledgeBasesView.tsx';
 import { OverviewView } from './features/overview/OverviewView.tsx';
 import { TenantsView } from './features/tenants/TenantsView.tsx';
@@ -161,6 +162,7 @@ export function App() {
       {activeSection === 'billing' && (
         <BillingView onViewAuditLogs={handleOpenTenantAuditLogs} />
       )}
+      {activeSection === 'infrastructure' && <InfrastructureView />}
       {activeSection === 'users' && (
         <UsersView
           currentUserId={session.user.id}

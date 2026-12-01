@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>OnusSync Widget Integration Demo</title>
+
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      margin: 0;
+      background: #f4f6fa;
+      color: #222;
+    }
+
+    header {
+      background: #111827;
+      color: white;
+      padding: 25px 40px;
+    }
+
+    main {
+      max-width: 900px;
+      margin: 70px auto;
+      padding: 30px;
+      background: white;
+      border-radius: 12px;
+    }
+
+    h1 {
+      color: #111827;
+    }
+
+    .badge {
+      display: inline-block;
+      background: #dcfce7;
+      color: #166534;
+      padding: 8px 14px;
+      border-radius: 20px;
+    }
+  </style>
+</head>
+
+<body>
+
+  <header>
+    <h2>OnusSync Demo Website</h2>
+  </header>
+
+  <main>
+    <span class="badge">Widget Integration Test</span>
+
+    <h1>Welcome to Our Demo Website</h1>
+
+    <p>
+      This is a fresh test website for verifying
+      OnusSync AI Chat Widget integration.
+    </p>
+
+    <p>
+      Open the chat widget and send a test message.
+    </p>
+  </main>
+
+  <!-- OnusSync Chat Widget http://localhost:5500 -->
+ <script
+  src="https://ai.tuneonus.com/onussync-widget.js"
+  data-installation-id="0d78fed4-3752-4ff2-903b-4eabeb1ce8eb"
+  data-api-base-url="https://onussync-backend.onrender.com">
+</script>
+
+</body>
+</html>

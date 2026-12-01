@@ -349,3 +349,4 @@ export function validateListInvoicesQuery(query: unknown): {
     offset: parsed.data.offset,
   };
 }
+

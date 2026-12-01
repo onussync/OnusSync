@@ -13,6 +13,7 @@ export type PlatformSection =
   | 'widgets'
   | 'ai-usage'
   | 'billing'
+  | 'infrastructure'
   | 'users'
   | 'audit-logs';
 
@@ -36,6 +37,7 @@ const SECTION_TITLES: Record<PlatformSection, string> = {
   widgets: 'Widgets',
   'ai-usage': 'AI Usage & Costs',
   billing: 'Billing & Subscriptions',
+  infrastructure: 'Infrastructure',
   users: 'Users & Access',
   'audit-logs': 'Platform Audit Logs',
 };

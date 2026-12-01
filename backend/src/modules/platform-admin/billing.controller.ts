@@ -247,3 +247,4 @@ export async function getBillingInvoiceDetailHandler(req: Request, res: Response
   res.set('Cache-Control', 'no-store');
   res.status(200).json({ invoice });
 }
+

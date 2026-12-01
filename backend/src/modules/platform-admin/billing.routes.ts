@@ -46,3 +46,4 @@ platformBillingRouter.get('/payments/:paymentId', getBillingPaymentDetailHandler
 
 platformBillingRouter.get('/invoices', listBillingInvoicesHandler);
 platformBillingRouter.get('/invoices/:invoiceId', getBillingInvoiceDetailHandler);
+

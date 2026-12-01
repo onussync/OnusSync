@@ -980,4 +980,247 @@ test('platform-admin auth, tenant directory, audited suspend/activate, overview,
     assert.equal(tenantDetailBody.tenant.businessId, businessA.id);
     assert.equal(tenantDetailBody.tenant.byProvider.length, 2);
   });
+
+  await t.test('platform billing: plan CRUD, manual subscription lifecycle, snapshot isolation, payments/invoices, and RLS isolation', async () => {
+    // 1. Non-platform user denied
+    const forbiddenRes = await fetch(`${baseUrl}/api/v1/platform/billing/overview`, {
+      headers: { cookie: cookieHeader(operatorCookies) },
+    });
+    assert.equal(forbiddenRes.status, 403);
+
+    // 2. Create two plans (Starter active, Legacy inactive)
+    const createStarterRes = await fetch(`${baseUrl}/api/v1/platform/billing/plans`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        cookie: cookieHeader(adminCookies),
+        'x-csrf-token': adminCsrf,
+      },
+      body: JSON.stringify({
+        name: 'Starter',
+        monthlyPriceCents: 2900,
+        yearlyPriceCents: 29000,
+        currency: 'USD',
+        aiRequestLimit: 5000,
+        widgetLimit: 2,
+        staffLimit: 5,
+        reason: 'Launch starter plan',
+      }),
+    });
+    assert.equal(createStarterRes.status, 201);
+    const starterPlan = (await createStarterRes.json()).plan;
+
+    const createProRes = await fetch(`${baseUrl}/api/v1/platform/billing/plans`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        cookie: cookieHeader(adminCookies),
+        'x-csrf-token': adminCsrf,
+      },
+      body: JSON.stringify({
+        name: 'Pro',
+        monthlyPriceCents: 9900,
+        yearlyPriceCents: 99000,
+        currency: 'USD',
+        isActive: false,
+        reason: 'Draft pro plan',
+      }),
+    });
+    assert.equal(createProRes.status, 201);
+    const proPlan = (await createProRes.json()).plan;
+
+    // 3. Inactive plan cannot be assigned
+    const inactiveAssignRes = await fetch(`${baseUrl}/api/v1/platform/billing/subscriptions`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        cookie: cookieHeader(adminCookies),
+        'x-csrf-token': adminCsrf,
+      },
+      body: JSON.stringify({
+        businessId: businessA.id,
+        planId: proPlan.id,
+        billingInterval: 'monthly',
+        trialDays: 0,
+        reason: 'Attempt inactive plan',
+      }),
+    });
+    assert.equal(inactiveAssignRes.status, 409);
+    assert.equal((await inactiveAssignRes.json()).error.code, 'PLAN_INACTIVE');
+
+    // 4. Assign active Starter plan to businessA; duplicate assignment rejected
+    const assignRes = await fetch(`${baseUrl}/api/v1/platform/billing/subscriptions`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        cookie: cookieHeader(adminCookies),
+        'x-csrf-token': adminCsrf,
+      },
+      body: JSON.stringify({
+        businessId: businessA.id,
+        planId: starterPlan.id,
+        billingInterval: 'monthly',
+        trialDays: 14,
+        reason: 'Assign trial to Alpha Hospitality',
+      }),
+    });
+    assert.equal(assignRes.status, 201);
+    const subscription = (await assignRes.json()).subscription;
+    assert.equal(subscription.status, 'trialing');
+    assert.equal(subscription.unitPriceCents, 2900);
+
+    const dupAssignRes = await fetch(`${baseUrl}/api/v1/platform/billing/subscriptions`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        cookie: cookieHeader(adminCookies),
+        'x-csrf-token': adminCsrf,
+      },
+      body: JSON.stringify({
+        businessId: businessA.id,
+        planId: starterPlan.id,
+        billingInterval: 'monthly',
+        trialDays: 0,
+        reason: 'Duplicate check',
+      }),
+    });
+    assert.equal(dupAssignRes.status, 409);
+
+    // 5. Editing Starter plan price does not mutate existing subscription snapshot
+    const editPlanRes = await fetch(`${baseUrl}/api/v1/platform/billing/plans/${starterPlan.id}`, {
+      method: 'PATCH',
+      headers: {
+        'content-type': 'application/json',
+        cookie: cookieHeader(adminCookies),
+        'x-csrf-token': adminCsrf,
+      },
+      body: JSON.stringify({ monthlyPriceCents: 3900, reason: 'Price increase for new signups' }),
+    });
+    assert.equal(editPlanRes.status, 200);
+    const subAfterPlanEdit = await (
+      await fetch(`${baseUrl}/api/v1/platform/billing/subscriptions/${subscription.id}`, {
+        headers: { cookie: cookieHeader(adminCookies) },
+      })
+    ).json();
+    assert.equal(subAfterPlanEdit.subscription.unitPriceCents, 2900);
+
+    // 6. Activate Pro plan, change plan, extend, suspend, cancel, reactivate
+    await fetch(`${baseUrl}/api/v1/platform/billing/plans/${proPlan.id}/activate`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        cookie: cookieHeader(adminCookies),
+        'x-csrf-token': adminCsrf,
+      },
+      body: JSON.stringify({ reason: 'Enable Pro tier' }),
+    });
+
+    const changeRes = await fetch(
+      `${baseUrl}/api/v1/platform/billing/subscriptions/${subscription.id}/change-plan`,
+      {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          cookie: cookieHeader(adminCookies),
+          'x-csrf-token': adminCsrf,
+        },
+        body: JSON.stringify({ planId: proPlan.id, billingInterval: 'yearly', reason: 'Upgrade' }),
+      },
+    );
+    assert.equal(changeRes.status, 200);
+    assert.equal((await changeRes.json()).subscription.unitPriceCents, 99000);
+
+    const cancelRes = await fetch(
+      `${baseUrl}/api/v1/platform/billing/subscriptions/${subscription.id}/cancel`,
+      {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          cookie: cookieHeader(adminCookies),
+          'x-csrf-token': adminCsrf,
+        },
+        body: JSON.stringify({ reason: 'Customer churn' }),
+      },
+    );
+    assert.equal(cancelRes.status, 200);
+    assert.equal((await cancelRes.json()).subscription.status, 'cancelled');
+
+    const reactivateRes = await fetch(
+      `${baseUrl}/api/v1/platform/billing/subscriptions/${subscription.id}/reactivate`,
+      {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          cookie: cookieHeader(adminCookies),
+          'x-csrf-token': adminCsrf,
+        },
+        body: JSON.stringify({ reason: 'Customer returned' }),
+      },
+    );
+    assert.equal(reactivateRes.status, 200);
+    assert.equal((await reactivateRes.json()).subscription.status, 'active');
+
+    // 7. Overview, payments, invoices report gatewayConfigured: false
+    const ov = await (
+      await fetch(`${baseUrl}/api/v1/platform/billing/overview`, {
+        headers: { cookie: cookieHeader(adminCookies) },
+      })
+    ).json();
+    assert.equal(ov.gatewayConfigured, false);
+    assert.equal(ov.revenueAvailable, false);
+    assert.equal(ov.mrrCents, null);
+
+    // 8. Tenant RLS role cannot read billing tables
+    await assert.rejects(
+      () =>
+        runWithTenantRls(businessB.id, async (client) => {
+          await client.query(`SELECT id FROM tenant_subscriptions`);
+        }),
+      /permission denied/i,
+    );
+
+    // 9. Infrastructure monitoring endpoints require platform admin & report live DB status safely
+    const unauthInfra = await fetch(`${baseUrl}/api/v1/platform/infrastructure/overview`);
+    assert.equal(unauthInfra.status, 401);
+
+    const tenantInfra = await fetch(`${baseUrl}/api/v1/platform/infrastructure/overview`, {
+      headers: { cookie: cookieHeader(tenantCookies) },
+    });
+    assert.equal(tenantInfra.status, 403);
+
+    const infraOverviewRes = await fetch(
+      `${baseUrl}/api/v1/platform/infrastructure/overview?refresh=true`,
+      { headers: { cookie: cookieHeader(adminCookies) } },
+    );
+    assert.equal(infraOverviewRes.status, 200);
+    const infraOverviewText = await infraOverviewRes.text();
+    const infraOverview = JSON.parse(infraOverviewText);
+    assert.equal(Array.isArray(infraOverview.services), true);
+    assert.equal(infraOverview.services.length, 8);
+    const pgSvc = infraOverview.services.find((s) => s.name === 'postgres');
+    assert.equal(pgSvc.status, 'healthy');
+    assert.equal(infraOverviewText.includes('postgres://'), false);
+
+    const infraInvalidSvc = await fetch(
+      `${baseUrl}/api/v1/platform/infrastructure/services/nonexistent`,
+      { headers: { cookie: cookieHeader(adminCookies) } },
+    );
+    assert.equal(infraInvalidSvc.status, 400);
+
+    const infraMetricsRes = await fetch(`${baseUrl}/api/v1/platform/infrastructure/metrics`, {
+      headers: { cookie: cookieHeader(adminCookies) },
+    });
+    assert.equal(infraMetricsRes.status, 200);
+    const infraMetrics = await infraMetricsRes.json();
+    assert.equal(infraMetrics.database.status, 'healthy');
+    assert.equal(infraMetrics.database.pool.max, 10);
+
+    const infraHistoryRes = await fetch(`${baseUrl}/api/v1/platform/infrastructure/history`, {
+      headers: { cookie: cookieHeader(adminCookies) },
+    });
+    assert.equal(infraHistoryRes.status, 200);
+    const infraHistory = await infraHistoryRes.json();
+    assert.equal(infraHistory.available, false);
+    assert.deepEqual(infraHistory.snapshots, []);
+  });
 });
