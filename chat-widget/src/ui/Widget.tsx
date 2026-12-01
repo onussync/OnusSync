@@ -85,6 +85,8 @@ function ChevronIcon() {
 export function Widget({ controller, appearance = DEFAULT_APPEARANCE }: { controller: ChatController; appearance?: WidgetAppearance }) {
   const state = useSyncExternalStore(controller.subscribe, controller.getState);
   const [open, setOpen] = useState(false);
+  // The launcher bounces for attention until the visitor opens the chat once in this page visit.
+  const [hasOpened, setHasOpened] = useState(false);
   const [systemPrefersLight, setSystemPrefersLight] = useState(() =>
     typeof window !== 'undefined' && typeof window.matchMedia === 'function'
       ? window.matchMedia('(prefers-color-scheme: light)').matches
@@ -161,13 +163,18 @@ export function Widget({ controller, appearance = DEFAULT_APPEARANCE }: { contro
       <button
         ref={launcherRef}
         type="button"
-        className="osw-launcher"
+        className={`osw-launcher${!open && !hasOpened ? ' osw-launcher--attention' : ''}`}
         aria-expanded={open}
         aria-controls="osw-panel"
-        onClick={() => (open ? close() : setOpen(true))}
+        onClick={() => {
+          if (open) return close();
+          setHasOpened(true);
+          setOpen(true);
+        }}
       >
         {open ? <ChevronIcon /> : <ChatIcon />}
-        <span className="osw-launcher-label">{open ? 'Hide chat' : `Chat with ${assistantName === 'Chat' ? 'us' : assistantName}`}</span>
+        {/* Icon-only round launcher; the label stays for screen readers. */}
+        <span className="osw-visually-hidden">{open ? 'Hide chat' : `Chat with ${assistantName === 'Chat' ? 'us' : assistantName}`}</span>
         {!open && state.unreadCount > 0 && (
           <span className="osw-badge">
             {state.unreadCount}
