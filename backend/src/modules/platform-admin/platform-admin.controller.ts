@@ -71,6 +71,7 @@ export async function loginPlatformAdminHandler(req: Request, res: Response): Pr
   const result = await loginPlatformAdmin({
     ...credentials,
     clientIp: req.ip ?? 'unknown',
+    requestId: req.requestId,
   });
 
   const maxAgeMs = Math.max(0, result.expiresAt.getTime() - Date.now());

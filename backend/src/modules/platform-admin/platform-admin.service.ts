@@ -3,6 +3,7 @@ import { checkDatabaseReadiness } from '../../integrations/database/postgres.js'
 import { checkRedisReadiness } from '../../integrations/redis/redis.js';
 import type { AuthContext, BusinessRole, PlatformAdminContext, TenantStatus } from '../../types/express.js';
 import { HttpError } from '../../utils/http-error.js';
+import { logSecurityEvent } from '../../middlewares/error-handler.js';
 import { safeTokenMatchesHash } from '../../utils/tokens.js';
 import { revokeStaffSession } from '../auth/auth.repository.js';
 import { loginStaff } from '../auth/auth.service.js';
@@ -71,11 +72,19 @@ export async function loginPlatformAdmin(params: {
   email: string;
   password: string;
   clientIp: string;
+  requestId?: string | undefined;
 }): Promise<PlatformLoginResult> {
   const result = await loginStaff(params);
   const platformAdmin = await findActivePlatformAdminByUserId(result.user.id);
 
   if (!platformAdmin || platformAdmin.status !== 'active') {
+    logSecurityEvent({
+      eventType: 'security.permission_denied',
+      severity: 'critical',
+      actorUserId: result.user.id,
+      requestId: params.requestId,
+      metadata: { errorCode: 'PLATFORM_ACCESS_DENIED' },
+    });
     // Revoke the newly created session so non-platform-admins never receive a platform session.
     const { findActiveSessionByTokenHash } = await import('../auth/auth.repository.js');
     const { hashToken } = await import('../../utils/tokens.js');

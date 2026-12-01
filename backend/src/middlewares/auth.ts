@@ -5,6 +5,7 @@ import {
   SESSION_COOKIE_NAME,
 } from '../modules/auth/auth.constants.js';
 import { authenticateSessionToken } from '../modules/auth/auth.service.js';
+import { logSecurityEvent } from './error-handler.js';
 import { parseCookies } from '../utils/cookies.js';
 import { HttpError } from '../utils/http-error.js';
 import { safeTokenMatchesHash } from '../utils/tokens.js';
@@ -24,6 +25,11 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
   const auth = await authenticateSessionToken(sessionToken);
 
   if (!auth) {
+    logSecurityEvent({
+      eventType: 'auth.session_invalid',
+      severity: 'warning',
+      requestId: req.requestId,
+    });
     clearAuthCookies(res);
     res.set('Cache-Control', 'no-store');
     next(new HttpError(401, 'AUTHENTICATION_REQUIRED', 'Authentication is required.'));

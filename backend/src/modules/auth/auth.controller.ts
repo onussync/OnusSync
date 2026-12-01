@@ -19,6 +19,7 @@ export async function handleLogin(req: Request, res: Response): Promise<void> {
     email,
     password,
     clientIp: req.ip ?? 'unknown',
+    requestId: req.requestId,
   });
 
   res.cookie(SESSION_COOKIE_NAME, result.sessionToken, buildSessionCookieOptions(env.authSessionTtlMs));

@@ -7,7 +7,7 @@ Object.assign(process.env, {
   PORT: '3000', NODE_ENV: 'test', CORS_ORIGIN: 'http://localhost:5173',
   AI_SERVICE_URL: 'http://127.0.0.1:8001', AI_SERVICE_TIMEOUT_MS: '5000',
   AI_INTERNAL_AUTH_SECRET: 'test-internal-auth-secret-at-least-32-characters',
-  DATABASE_URL: 'postgresql://test:example-password@127.0.0.1:5433/onussync',
+  DATABASE_URL: 'postgresql://test:example-password@127.0.0.1:9/never_used',
   DATABASE_CONNECTION_TIMEOUT_MS: '5000', DATABASE_IDLE_TIMEOUT_MS: '30000',
   DATABASE_QUERY_TIMEOUT_MS: '5000',
 });
@@ -19,6 +19,7 @@ const { validateLoginInput, validateUuid } = await import('../dist/modules/auth/
 const { buildCsrfCookieOptions, buildSessionCookieOptions } = await import('../dist/modules/auth/auth.constants.js');
 const { requireAuth, requireCsrf } = await import('../dist/middlewares/auth.js');
 const { HttpError } = await import('../dist/utils/http-error.js');
+const { errorHandler, logSecurityEvent } = await import('../dist/middlewares/error-handler.js');
 
 test('scrypt password hashing uses random salts and constant-time verification', async () => {
   const password = 'correct-horse-battery-staple!';
@@ -155,5 +156,86 @@ test('requireAuth and requireCsrf enforce session cookies and CSRF tokens', asyn
   let safePassed = false;
   requireCsrf({ ...authReq, method: 'GET', header: () => undefined }, {}, (error) => { safePassed = error === undefined; });
   assert.equal(safePassed, true);
+});
+
+test('security event logs redact unapproved metadata and unhashed identity values', () => {
+  const originalInfo = console.info;
+  const originalError = console.error;
+  let captured = '';
+  let errorLog = '';
+  console.info = (...parts) => { captured = parts.map(String).join(' '); };
+  console.error = (...parts) => {
+    errorLog = parts.map((part) => typeof part === 'string' ? part : JSON.stringify(part)).join(' ');
+  };
+  try {
+    logSecurityEvent({
+      eventType: 'api.error',
+      severity: 'critical',
+      subjectKey: 'raw-user@example.test',
+      requestId: 'request-1234',
+      metadata: {
+        errorCode: 'INTERNAL_SERVER_ERROR',
+        errorName: 'Password=secret',
+        password: 'secret',
+        body: 'private content',
+      },
+    });
+    const record = JSON.parse(captured);
+    assert.equal(record.type, 'security_event');
+    assert.equal(Object.hasOwn(record, 'subjectKey'), false);
+    assert.deepEqual(record.metadata, { errorCode: 'INTERNAL_SERVER_ERROR' });
+    assert.equal(captured.includes('secret'), false);
+    assert.equal(captured.includes('raw-user@example.test'), false);
+
+    const response = {
+      headersSent: false,
+      statusCode: 0,
+      status(code) { this.statusCode = code; return this; },
+      json(payload) { this.payload = payload; return this; },
+    };
+    errorHandler(
+      Object.assign(new Error('private exception message'), { name: 'Password=secret' }),
+      { method: 'POST', requestId: 'request-1234' },
+      response,
+      (error) => { throw error; },
+    );
+    assert.equal(response.statusCode, 500);
+    assert.equal(errorLog.includes('private exception message'), false);
+    assert.equal(errorLog.includes('Password=secret'), false);
+    assert.match(errorLog, /"name":"Error"/);
+  } finally {
+    console.info = originalInfo;
+    console.error = originalError;
+  }
+});
+
+test('errors after headers are sent are logged safely and never forwarded to Express defaults', () => {
+  const infoCalls = [];
+  const errorCalls = [];
+  const originalInfo = console.info;
+  const originalError = console.error;
+  let destroyCount = 0;
+  let nextCount = 0;
+  console.info = (...parts) => infoCalls.push(parts);
+  console.error = (...parts) => errorCalls.push(parts);
+  try {
+    errorHandler(
+      Object.assign(new Error('private-password from a private database host'), { name: 'PrivateError' }),
+      { method: 'GET', requestId: 'req-safe-1234' },
+      { headersSent: true, statusCode: 200, destroy() { destroyCount += 1; } },
+      () => { nextCount += 1; },
+    );
+  } finally {
+    console.info = originalInfo;
+    console.error = originalError;
+  }
+
+  assert.equal(destroyCount, 1);
+  assert.equal(nextCount, 0);
+  assert.equal(infoCalls.length, 1);
+  assert.equal(errorCalls.length, 1);
+  const logs = JSON.stringify([...infoCalls, ...errorCalls]);
+  assert.ok(!logs.includes('private-'));
+  assert.match(logs, /"name":"Error"/);
 });
 

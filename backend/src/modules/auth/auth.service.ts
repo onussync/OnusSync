@@ -3,6 +3,7 @@ import type { AuthContext, AuthenticatedUser } from '../../types/express.js';
 import { HttpError } from '../../utils/http-error.js';
 import { verifyDummyPassword, verifyPassword } from '../../utils/password.js';
 import { generateOpaqueToken, hashToken, safeTokenMatchesHash } from '../../utils/tokens.js';
+import { logSecurityEvent } from '../../middlewares/error-handler.js';
 import {
   clearLoginAttempts,
   createStaffSession,
@@ -39,6 +40,7 @@ export async function loginStaff(params: {
   email: string;
   password: string;
   clientIp: string;
+  requestId?: string | undefined;
 }): Promise<LoginResult> {
   const emailScopeKey = hashToken(`email:${params.email}`);
   const ipScopeKey = hashToken(`ip:${params.clientIp || 'unknown'}`);
@@ -46,6 +48,12 @@ export async function loginStaff(params: {
   const lockouts = await findActiveLockouts([emailScopeKey, ipScopeKey]);
 
   if (lockouts.length > 0) {
+    logSecurityEvent({
+      eventType: 'auth.login_blocked',
+      severity: 'warning',
+      requestId: params.requestId,
+      metadata: { lockoutScopes: lockouts.length },
+    });
     const maxRetryAfterMs = Math.max(
       ...lockouts.map((lockout) => lockout.lockedUntil.getTime() - lockout.now.getTime()),
     );
@@ -83,6 +91,11 @@ export async function loginStaff(params: {
         lockoutMs: env.authLoginLockoutMs,
       }),
     ]);
+    logSecurityEvent({
+      eventType: 'auth.login_failed',
+      severity: 'warning',
+      requestId: params.requestId,
+    });
 
     throw new HttpError(401, 'INVALID_CREDENTIALS', 'Invalid email or password.');
   }

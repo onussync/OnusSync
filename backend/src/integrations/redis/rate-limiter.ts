@@ -1,6 +1,7 @@
 import type { NextFunction, Request, Response } from 'express';
 import { env } from '../../config/env.js';
 import { HttpError } from '../../utils/http-error.js';
+import { logSecurityEvent } from '../../middlewares/error-handler.js';
 import { getRedisClient, isRedisEnabled, withRedisTimeout } from './redis.js';
 
 // Atomic fixed-window rate limiter: increments counter and sets millisecond TTL only on creation.
@@ -119,6 +120,14 @@ export function createRateLimitMiddleware(options: RateLimitMiddlewareOptions) {
       res.set('X-RateLimit-Reset', String(decision.retryAfterSeconds));
 
       if (!decision.allowed) {
+        logSecurityEvent({
+          eventType: 'security.rate_limited',
+          severity: 'warning',
+          businessId: req.tenant?.businessId,
+          actorUserId: req.auth?.user.id,
+          requestId: req.requestId,
+          metadata: { policy: options.policyName, limit: decision.limit },
+        });
         res.set('Retry-After', String(decision.retryAfterSeconds));
         next(
           new HttpError(
