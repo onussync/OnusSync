@@ -82,7 +82,7 @@ test('live durable ingestion jobs: auto-enqueue, concurrency, lease expiry, retr
   const { app } = await import('../dist/app.js');
 
   const applied = await runMigrations();
-  assert.equal(applied.length, 30);
+  assert.equal(applied.length, 32);
 
   function buildChunkingPayload(text) {
     const sha = createHash('sha256').update(text, 'utf8').digest('hex');

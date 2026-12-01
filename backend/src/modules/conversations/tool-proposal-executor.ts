@@ -11,6 +11,7 @@ import {
   validateOptionalContactEmail,
   validateOptionalContactPhone,
 } from '../leads/leads.validation.js';
+import { hashToken } from '../../utils/tokens.js';
 import type { TurnConsentInput } from './conversations.types.js';
 
 const APPROVED_TOOL_SET = new Set<string>(APPROVED_TOOL_REGISTRY.map((t) => t.id));
@@ -50,7 +51,13 @@ export interface ExecuteToolProposalsParams {
   businessId: string;
   locationId: string | null;
   conversationId: string;
-  userId: string;
+  /**
+   * Staff user for playground turns. Null for visitor turns: business records then carry no
+   * staff identity and are attributed through the visitor-owned conversation instead.
+   */
+  userId: string | null;
+  /** Defaults to 'staff'. Visitor turns get conversation-scoped idempotency keys. */
+  actorType?: 'staff' | 'visitor';
   allowedTools: ApprovedToolId[];
   turnIdempotencyKey: string | null;
   aiRequestId: string;
@@ -108,6 +115,26 @@ function assertVerifiedCustomerConsent(
   return consent.consentText.trim();
 }
 
+/**
+ * Lead and booking idempotency keys are unique per business. Staff keys keep their original
+ * format. A visitor chooses its own Idempotency-Key, so its keys are hashed together with the
+ * conversation ID: one visitor cannot collide with (or probe) another conversation's records.
+ */
+export function buildToolIdempotencyBase(params: {
+  conversationId: string;
+  actorType?: 'staff' | 'visitor';
+  turnIdempotencyKey: string | null;
+  aiRequestId: string;
+}): string {
+  const turnKey = params.turnIdempotencyKey ?? `ai-${params.aiRequestId}`;
+
+  if (params.actorType === 'visitor') {
+    return `v:${hashToken(`${params.conversationId}\n${turnKey}`)}`;
+  }
+
+  return turnKey;
+}
+
 export async function executeToolProposals(
   params: ExecuteToolProposalsParams,
 ): Promise<ToolProposalExecutionResult[]> {
@@ -116,7 +143,7 @@ export async function executeToolProposals(
   }
 
   const allowedSet = new Set<string>(params.allowedTools);
-  const baseIdemKey = params.turnIdempotencyKey ?? `ai-${params.aiRequestId}`;
+  const baseIdemKey = buildToolIdempotencyBase(params);
   const results: ToolProposalExecutionResult[] = [];
 
   for (const [index, proposal] of params.proposals.slice(0, MAX_PROPOSALS_PER_TURN).entries()) {

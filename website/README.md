@@ -1,3 +1,20 @@
+# TuneOnus website
+
+## OnusSync live demo widget (Step 12.03)
+
+The site can embed the OnusSync chat widget (`chat-widget/`). It is added only when both variables are set at build time:
+
+```
+VITE_ONUSSYNC_INSTALLATION_ID=<public installation ID>
+VITE_ONUSSYNC_API_URL=<OnusSync API origin>
+# optional, default /onussync-widget.js
+VITE_ONUSSYNC_WIDGET_URL=
+```
+
+`npm run widget:sync` copies `../chat-widget/dist/onussync-widget.js` to `public/` (git-ignored). The full local demo runbook is in `../backend/demo/tuneonus/README.md`. `tests/live-demo.live.mjs` is the live demo check (needs a built backend and widget, `TEST_DATABASE_URL`, and existing Playwright/Chromium paths).
+
+---
+
 # React + TypeScript + Vite
 
 This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.

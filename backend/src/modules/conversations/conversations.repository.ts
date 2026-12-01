@@ -28,6 +28,7 @@ interface ConversationRow {
   assigned_operator_user_id: string | null;
   handoff_reason: string | null;
   created_by_user_id: string | null;
+  visitor_session_id: string | null;
   idempotency_key: string | null;
   message_count: number;
   last_message_at: Date | null;
@@ -51,7 +52,7 @@ interface ConversationMessageRow {
 
 const CONVERSATION_COLUMNS = `
   id, business_id, location_id, assistant_id, assistant_version_id,
-  channel, status, assigned_operator_user_id, handoff_reason, created_by_user_id, idempotency_key,
+  channel, status, assigned_operator_user_id, handoff_reason, created_by_user_id, visitor_session_id, idempotency_key,
   message_count, last_message_at, retain_until, created_at, updated_at
 `;
 
@@ -72,6 +73,7 @@ function mapConversationRow(row: ConversationRow): Conversation {
     assignedOperatorUserId: row.assigned_operator_user_id,
     handoffReason: row.handoff_reason,
     createdByUserId: row.created_by_user_id,
+    visitorSessionId: row.visitor_session_id,
     messageCount: row.message_count,
     lastMessageAt: row.last_message_at,
     retainUntil: row.retain_until,
@@ -1249,7 +1251,10 @@ export async function findRecentTurnContextMessages(
 export async function persistConversationTurn(params: {
   businessId: string;
   conversationId: string;
-  authorUserId: string;
+  /** Channel the caller verified; the locked row must still match it. */
+  channel: ConversationChannel;
+  /** Staff author, or null for a visitor-authored user message. */
+  authorUserId: string | null;
   userContent: string;
   assistantContent: string;
   assistantMetadata: MessageMetadata;
@@ -1279,11 +1284,11 @@ export async function persistConversationTurn(params: {
         throw new HttpError(404, 'CONVERSATION_NOT_FOUND', 'Conversation not found.');
       }
 
-      if (conv.channel !== 'playground') {
+      if (conv.channel !== params.channel) {
         throw new HttpError(
           403,
           'FORBIDDEN_CONVERSATION_CHANNEL',
-          'Staff turn endpoint supports playground conversations only.',
+          'Conversation channel does not match this turn endpoint.',
         );
       }
 
@@ -1391,5 +1396,69 @@ export async function persistConversationTurn(params: {
 
     throw error;
   }
+}
+
+/**
+ * Purges expired conversations in bounded batches and durably enqueues
+ * LangGraph checkpoint cleanup jobs with reason `retention` in the same transaction.
+ */
+export async function purgeExpiredConversationsBatch(
+  limit = 50,
+): Promise<Array<{ businessId: string; conversationId: string }>> {
+  return runInTransaction(async (client) => {
+    const expired = await client.query<{ id: string; business_id: string }>(
+      `SELECT id, business_id
+       FROM conversations
+       WHERE retain_until <= CURRENT_TIMESTAMP
+       ORDER BY retain_until ASC
+       LIMIT $1
+       FOR UPDATE SKIP LOCKED`,
+      [limit],
+    );
+
+    const purged: Array<{ businessId: string; conversationId: string }> = [];
+    for (const row of expired.rows) {
+      const deleted = await client.query<{ id: string }>(
+        `DELETE FROM conversations
+         WHERE business_id = $1 AND id = $2
+         RETURNING id`,
+        [row.business_id, row.id],
+      );
+      if (deleted.rows[0]) {
+        const threadId = `tenant:${row.business_id}:conv:${row.id}`;
+        await client.query(
+          `INSERT INTO checkpoint_cleanup_jobs (business_id, conversation_id, thread_id, reason)
+           VALUES ($1, $2, $3, 'retention')`,
+          [row.business_id, row.id, threadId],
+        );
+        purged.push({ businessId: row.business_id, conversationId: row.id });
+      }
+    }
+
+    return purged;
+  });
+}
+
+/**
+ * Removes expired visitor sessions that no longer own any persisted conversations.
+ */
+export async function purgeExpiredVisitorSessions(limit = 100): Promise<number> {
+  const result = await postgresPool.query<{ id: string }>(
+    `DELETE FROM visitor_sessions
+     WHERE id IN (
+       SELECT vs.id
+       FROM visitor_sessions vs
+       WHERE vs.expires_at <= CURRENT_TIMESTAMP
+         AND NOT EXISTS (
+           SELECT 1 FROM conversations c
+           WHERE c.business_id = vs.business_id AND c.visitor_session_id = vs.id
+         )
+       ORDER BY vs.expires_at ASC
+       LIMIT $1
+     )
+     RETURNING id`,
+    [limit],
+  );
+  return result.rows.length;
 }
 

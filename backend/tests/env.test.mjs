@@ -29,11 +29,12 @@ const webhookDefaults = {
   webhookDeliveryTimeoutMs: 5000, webhookMaxAttempts: 6, webhookRetryBaseSeconds: 30,
   webhookRetryMaxSeconds: 3600, webhookLeaseSeconds: 60, webhookWorkerPollIntervalMs: 5000,
   webhookWorkerBatchSize: 10, webhookAllowLoopbackTargets: false, webhookSecretRotationGraceSeconds: 86_400,
+  retentionWorkerEnabled: false, retentionWorkerPollIntervalMs: 60_000,
 };
 
 test('unspecified optional settings receive safe development defaults', () => {
   assert.deepEqual(validateEnv({}), {
-    port: 3000, nodeEnv: 'development', corsOrigins: ['http://localhost:5173'],
+    port: 3000, host: '127.0.0.1', nodeEnv: 'development', corsOrigins: ['http://localhost:5173'],
     aiServiceUrl: 'http://127.0.0.1:8001', aiServiceTimeoutMs: 5000,
     aiInternalAuthSecret, aiInternalAuthTokenTtlSeconds: 60,
     aiInternalAuthIssuer: 'onussync-backend', aiInternalAuthAudience: 'onussync-ai-backend',
@@ -48,6 +49,8 @@ test('unspecified optional settings receive safe development defaults', () => {
     redisRateLimitEnabled: true, redisRateLimitFailClosed: true,
     redisRateLimitLoginMax: 20, redisRateLimitLoginWindowSeconds: 60,
     redisRateLimitAiMax: 30, redisRateLimitAiWindowSeconds: 60,
+    widgetSessionTtlSeconds: 1800, widgetSessionsPerInstallationPerHour: 300,
+    widgetSessionMaxConversations: 3, widgetSessionMaxTurns: 30,
     mcpServerEnabled: false,
     ...webhookDefaults,
   });
@@ -56,7 +59,7 @@ test('unspecified optional settings receive safe development defaults', () => {
 test('valid environment values and multiple origins are parsed', () => {
   const overrideSecret = 'override-internal-auth-secret-32-chars-minimum';
   const result = validateEnv({
-    PORT: '4100', NODE_ENV: 'production',
+    PORT: '4100', HOST: '0.0.0.0', NODE_ENV: 'production',
     CORS_ORIGIN: 'https://dashboard.example.com/, http://localhost:5173',
     AI_SERVICE_URL: 'https://ai.example.com:8443/', AI_SERVICE_TIMEOUT_MS: '2500',
     AI_INTERNAL_AUTH_SECRET: overrideSecret,
@@ -68,7 +71,7 @@ test('valid environment values and multiple origins are parsed', () => {
     CONVERSATION_RETENTION_DAYS: '180', DOCUMENT_MAX_BYTES: '524288',
   });
   assert.deepEqual(result, {
-    port: 4100, nodeEnv: 'production',
+    port: 4100, host: '0.0.0.0', nodeEnv: 'production',
     corsOrigins: ['https://dashboard.example.com', 'http://localhost:5173'],
     aiServiceUrl: 'https://ai.example.com:8443', aiServiceTimeoutMs: 2500,
     aiInternalAuthSecret: overrideSecret, aiInternalAuthTokenTtlSeconds: 120,
@@ -84,6 +87,8 @@ test('valid environment values and multiple origins are parsed', () => {
     redisRateLimitEnabled: true, redisRateLimitFailClosed: true,
     redisRateLimitLoginMax: 20, redisRateLimitLoginWindowSeconds: 60,
     redisRateLimitAiMax: 30, redisRateLimitAiWindowSeconds: 60,
+    widgetSessionTtlSeconds: 1800, widgetSessionsPerInstallationPerHour: 300,
+    widgetSessionMaxConversations: 3, widgetSessionMaxTurns: 30,
     mcpServerEnabled: false,
     ...webhookDefaults,
   });
@@ -125,6 +130,8 @@ test('the trackable example contains valid non-secret configuration', () => {
     'WEBHOOK_SECRET_ENCRYPTION_KEY', 'WEBHOOK_SECRET_ENCRYPTION_KEY_VERSION',
     'WEBHOOK_SECRET_ROTATION_GRACE_SECONDS', 'WEBHOOK_WORKER_BATCH_SIZE',
     'WEBHOOK_WORKER_ENABLED', 'WEBHOOK_WORKER_POLL_INTERVAL_MS',
+    'WIDGET_SESSIONS_PER_INSTALLATION_PER_HOUR', 'WIDGET_SESSION_MAX_CONVERSATIONS',
+    'WIDGET_SESSION_MAX_TURNS', 'WIDGET_SESSION_TTL_SECONDS',
   ]);
   assert.equal(validateEnvironment(example).port, 3000);
 });

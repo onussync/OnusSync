@@ -4,10 +4,10 @@ import { branding } from './config/branding.js';
 import { env } from './config/env.js';
 import { closeDatabasePool } from './integrations/database/postgres.js';
 import { closeRedisClient } from './integrations/redis/redis.js';
+import { startRetentionWorker, stopRetentionWorker } from './modules/conversations/retention.worker.js';
 import { startWebhookWorker, stopWebhookWorker } from './modules/webhooks/webhooks.worker.js';
 
-// Keep this unauthenticated foundation local until public access is approved.
-const host = '127.0.0.1';
+const host = env.host;
 const shutdownTimeoutMs = 10_000;
 
 const server = createServer(app);
@@ -29,6 +29,11 @@ server.listen(env.port, host, () => {
   if (env.webhookWorkerEnabled) {
     startWebhookWorker();
     console.info('Webhook delivery worker started.');
+  }
+  // Opt-in (RETENTION_WORKER_ENABLED=false by default): purges expired conversations and checkpoints.
+  if (env.retentionWorkerEnabled) {
+    startRetentionWorker();
+    console.info('Retention purge worker started.');
   }
 });
 
@@ -59,8 +64,9 @@ function shutdown(signal: NodeJS.Signals): void {
     }
 
     try {
-      // Let an in-flight delivery batch record its outcome before the pool closes.
+      // Let an in-flight delivery or retention batch record its outcome before the pool closes.
       await stopWebhookWorker();
+      await stopRetentionWorker();
     } catch {
       console.error('Webhook worker shutdown failed.');
       process.exitCode = 1;

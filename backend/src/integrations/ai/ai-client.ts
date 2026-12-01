@@ -49,7 +49,7 @@ async function fetchAiJson(
 ): Promise<unknown> {
   const timeoutSignal = AbortSignal.timeout(options.timeoutMs);
   let response: Response | undefined;
-  let failureKind: 'auth' | 'delegation' | 'timeout' | 'rate_limit' | undefined;
+  let failureKind: 'auth' | 'delegation' | 'timeout' | 'rate_limit' | 'unavailable' | 'service_error' | undefined;
 
   try {
     const headers: Record<string, string> = {
@@ -112,6 +112,30 @@ async function fetchAiJson(
       throw new Error('AI service deadline exceeded.');
     }
 
+    // The AI service answers 502 when the model provider fails (for example Gemini 500/503
+    // "overloaded") and 503 when one of its own dependencies is unavailable. Both are transient
+    // upstream outages, not contract violations, and are reported as retryable unavailability.
+    if (response.status === 502 || response.status === 503) {
+      failureKind = 'unavailable';
+      await response.body?.cancel();
+      console.error('AI service reported an upstream outage.', {
+        statusCode: response.status,
+        requestId: options.requestId,
+      });
+      throw new Error('AI service upstream unavailable.');
+    }
+
+    // An unexpected AI service failure: kept distinct from both outages and contract violations.
+    if (response.status === 500) {
+      failureKind = 'service_error';
+      await response.body?.cancel();
+      console.error('AI service failed unexpectedly.', {
+        statusCode: response.status,
+        requestId: options.requestId,
+      });
+      throw new Error('AI service internal error.');
+    }
+
     const contentType = response.headers.get('content-type')
       ?.split(';')[0]?.trim().toLowerCase();
 
@@ -140,6 +164,14 @@ async function fetchAiJson(
 
     if (failureKind === 'delegation') {
       throw new HttpError(502, 'AI_SERVICE_DELEGATION_REJECTED', 'AI service rejected request authorization.');
+    }
+
+    if (failureKind === 'unavailable') {
+      throw new HttpError(503, 'AI_SERVICE_UNAVAILABLE', 'AI service is unavailable.');
+    }
+
+    if (failureKind === 'service_error') {
+      throw new HttpError(502, 'AI_SERVICE_ERROR', 'AI service failed to process the request.');
     }
 
     if (response) {

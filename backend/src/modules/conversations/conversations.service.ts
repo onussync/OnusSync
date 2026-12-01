@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { env } from '../../config/env.js';
-import type { AiCacheContext, AiCitation } from '../../integrations/ai/ai-contract.js';
+import type { AiCacheContext, AiCitation, AiTurnConsent } from '../../integrations/ai/ai-contract.js';
 import {
   deleteAiConversationCheckpoints,
   getAiRuntimeFingerprint,
@@ -10,9 +10,11 @@ import { isRedisEnabled } from '../../integrations/redis/redis.js';
 import type { AuthContext, TenantContext } from '../../types/express.js';
 import { HttpError } from '../../utils/http-error.js';
 import { findAssistantVersionForTenant } from '../assistants/assistants.repository.js';
+import type { ApprovedToolId, KnowledgeScope } from '../assistants/assistants.types.js';
 import { validateRetrievalCandidates } from '../retrieval/retrieval.repository.js';
 import { getBusinessKnowledgeEpoch } from '../vector-cleanup/vector-cleanup.repository.js';
 import { executeWithExactCache } from './exact-cache.js';
+import { buildVisitorActionOutcome } from './visitor-action-outcome.js';
 import {
   executeToolProposals,
   type ToolProposalExecutionResult,
@@ -33,7 +35,10 @@ import {
   markCheckpointCleanupCompleted,
   markCheckpointCleanupFailed,
   persistConversationTurn,
+  processPendingCheckpointCleanupJobs,
   purgeConversationForTenant,
+  purgeExpiredConversationsBatch,
+  purgeExpiredVisitorSessions,
   releaseConversationTurnLease,
   renewConversationTurnLease,
   returnConversationToAi,
@@ -179,6 +184,83 @@ export async function executeStaffConversationTurn(
     );
   }
 
+  return runConversationTurn({
+    businessId: tenant.businessId,
+    conversation,
+    actor: { type: 'staff', userId: auth.user.id },
+    input,
+    ...(requestId !== undefined ? { requestId } : {}),
+  });
+}
+
+/**
+ * Who is submitting a turn. Staff turns (playground) use the assistant's full published policy.
+ * Visitor turns are restricted to public knowledge and the visitor tool allowlist; the caller
+ * must already have verified that the visitor session owns the conversation.
+ */
+export type ConversationTurnActor =
+  | { type: 'staff'; userId: string }
+  | { type: 'visitor'; sessionId: string };
+
+/**
+ * Tools a visitor turn may use (Step 12.01b), intersected with the assistant's own allowlist:
+ * read-only availability, plus lead capture and booking requests, which the executor runs only
+ * with the visitor's explicit consent (bookings still need staff approval). Human handoff is a
+ * deliberate visitor action through its own endpoint, never a model decision on a visitor turn.
+ */
+export const VISITOR_ALLOWED_TOOLS: readonly ApprovedToolId[] = [
+  'lookup_availability',
+  'request_lead_capture',
+  'request_appointment_booking',
+];
+
+/**
+ * Knowledge scopes and tools an actor may use with an assistant version. Visitors never get
+ * staff-only knowledge or tools outside VISITOR_ALLOWED_TOOLS, whatever the assistant says.
+ */
+export function resolveTurnPolicy(
+  actor: ConversationTurnActor,
+  version: { allowedTools: ApprovedToolId[]; allowedKnowledgeScopes: KnowledgeScope[] },
+): { allowedTools: ApprovedToolId[]; allowedKnowledgeScopes: KnowledgeScope[] } {
+  if (actor.type === 'staff') {
+    return {
+      allowedTools: version.allowedTools,
+      allowedKnowledgeScopes: version.allowedKnowledgeScopes,
+    };
+  }
+
+  return {
+    allowedTools: version.allowedTools.filter((tool) => VISITOR_ALLOWED_TOOLS.includes(tool)),
+    allowedKnowledgeScopes: version.allowedKnowledgeScopes.filter((scope) => scope === 'public'),
+  };
+}
+
+/**
+ * Consent the model may be told about: the same conditions the tool executor enforces (granted,
+ * non-empty consent text; no scope list means every scope). Anything less is no consent. This
+ * is context for the model only; the executor still checks consent before any business write.
+ */
+export function verifiedConsentForAi(consent: CreateTurnInput['consent']): AiTurnConsent | null {
+  if (!consent || consent.granted !== true || !consent.consentText?.trim()) {
+    return null;
+  }
+  const grantedScopes = consent.scope && consent.scope.length > 0
+    ? [...new Set(consent.scope)]
+    : (['lead_capture', 'appointment_booking'] as const).slice();
+  return { grantedScopes };
+}
+
+export async function runConversationTurn(params: {
+  businessId: string;
+  conversation: Conversation;
+  actor: ConversationTurnActor;
+  input: CreateTurnInput;
+  requestId?: string;
+}): Promise<ConversationTurnResult> {
+  const { conversation, actor, input, requestId } = params;
+  const tenant = { businessId: params.businessId };
+  const authorUserId = actor.type === 'staff' ? actor.userId : null;
+
   if (conversation.status !== 'active') {
     throw new HttpError(
       409,
@@ -228,6 +310,16 @@ export async function executeStaffConversationTurn(
     throw new HttpError(404, 'ASSISTANT_VERSION_NOT_FOUND', 'Bound assistant version not found.');
   }
 
+  const policy = resolveTurnPolicy(actor, assistantVersion);
+  const verifiedConsent = verifiedConsentForAi(input.consent);
+  if (actor.type === 'visitor' && policy.allowedKnowledgeScopes.length === 0) {
+    throw new HttpError(
+      409,
+      'PUBLIC_KNOWLEDGE_UNAVAILABLE',
+      'This assistant is not configured to answer visitors.',
+    );
+  }
+
   const effectiveRequestId = requestId ?? randomUUID();
   const leaseAcquired = await acquireConversationTurnLease({
     businessId: tenant.businessId,
@@ -258,8 +350,8 @@ export async function executeStaffConversationTurn(
       language: assistantVersion.language,
       tone: assistantVersion.tone,
       modelSettings: assistantVersion.modelSettings,
-      allowedTools: assistantVersion.allowedTools,
-      allowedKnowledgeScopes: assistantVersion.allowedKnowledgeScopes,
+      allowedTools: policy.allowedTools,
+      allowedKnowledgeScopes: policy.allowedKnowledgeScopes,
       knowledgeLocationScope: assistantVersion.knowledgeLocationScope,
       knowledgeLocationIds: assistantVersion.knowledgeLocationIds,
     };
@@ -281,7 +373,7 @@ export async function executeStaffConversationTurn(
     const verifyCachedCitations = async (citations: AiCitation[]): Promise<boolean> => {
       const validated = await validateRetrievalCandidates({
         businessId: tenant.businessId,
-        allowedVisibilities: assistantVersion.allowedKnowledgeScopes,
+        allowedVisibilities: policy.allowedKnowledgeScopes,
         allowedLocationIds,
         includeBusinessWide: assistantVersion.knowledgeLocationScope === 'business_wide',
         candidates: citations.map((cite) => ({
@@ -321,8 +413,8 @@ export async function executeStaffConversationTurn(
               assistantVersionId: conversation.assistantVersionId,
               conversationId: conversation.id,
               channel: conversation.channel,
-              actorType: 'staff',
-              actorId: auth.user.id,
+              actorType: actor.type,
+              actorId: actor.type === 'staff' ? actor.userId : actor.sessionId,
             },
             assistant: assistantConfig,
             conversation: {
@@ -334,6 +426,7 @@ export async function executeStaffConversationTurn(
               userMessage: input.content,
             },
             ...(context !== null ? { cacheContext: context } : {}),
+            ...(verifiedConsent !== null ? { consent: verifiedConsent } : {}),
           });
         const response = await callAi(cacheContext);
         if (response.cache?.layer !== 'semantic') {
@@ -378,12 +471,15 @@ export async function executeStaffConversationTurn(
       );
     }
 
+    // Proposals outside the actor's policy are rejected by the executor (TOOL_NOT_ALLOWED).
+    // Visitor turns run with no staff identity.
     const toolExecutions = await executeToolProposals({
       businessId: tenant.businessId,
       locationId: conversation.locationId,
       conversationId: conversation.id,
-      userId: auth.user.id,
-      allowedTools: assistantVersion.allowedTools,
+      userId: actor.type === 'staff' ? actor.userId : null,
+      actorType: actor.type,
+      allowedTools: policy.allowedTools,
       turnIdempotencyKey: input.idempotencyKey,
       aiRequestId: aiResponse.requestId,
       consent: input.consent,
@@ -395,7 +491,16 @@ export async function executeStaffConversationTurn(
       (item) => item.status === 'rejected' || item.status === 'failed',
     );
     let assistantAnswer = aiResponse.answer;
-    if (failedProposals.length > 0) {
+    // Visitor turns that proposed a lead or booking: the backend result, not the model's wording,
+    // decides what the visitor reads (the model wrote its reply before execution).
+    const actionOutcome =
+      actor.type === 'visitor' ? await buildVisitorActionOutcome(tenant.businessId, toolExecutions) : null;
+    if (actionOutcome !== null) {
+      assistantAnswer = actionOutcome;
+    } else if (failedProposals.length > 0 && actor.type === 'visitor') {
+      // Visitors get structured action results; the stored text carries no internal codes.
+      assistantAnswer = `${aiResponse.answer}\n\n[Note: The requested action could not be completed and was not saved.]`;
+    } else if (failedProposals.length > 0) {
       const codes = failedProposals.map((item) => item.code ?? item.status).join(', ');
       assistantAnswer = `${aiResponse.answer}\n\n[Note: Proposed action could not be completed (${codes}) and was not saved.]`;
     }
@@ -404,7 +509,7 @@ export async function executeStaffConversationTurn(
       mode: aiResponse.mode,
       model: aiResponse.model,
       promptVersion: aiResponse.promptVersion,
-      grounded: aiResponse.grounded,
+      grounded: actionOutcome === null && aiResponse.grounded,
       aiStatus: aiResponse.status,
       requestId: aiResponse.requestId,
       inputTokens: aiResponse.usage.inputTokens,
@@ -420,7 +525,9 @@ export async function executeStaffConversationTurn(
       ...(aiResponse.cache?.layer === 'semantic'
         ? { semanticSimilarity: aiResponse.cache.similarity }
         : {}),
-      citationsJson: aiResponse.citations.length > 0 ? JSON.stringify(aiResponse.citations) : null,
+      // An action-outcome reply is not based on the cited documents, so it carries no citations.
+      citationsJson: actionOutcome === null && aiResponse.citations.length > 0 ? JSON.stringify(aiResponse.citations) : null,
+      ...(actionOutcome !== null ? { answerSource: 'action_outcome' } : {}),
       toolExecutionsJson: toolExecutions.length > 0 ? JSON.stringify(toolExecutions) : null,
     };
 
@@ -440,7 +547,8 @@ export async function executeStaffConversationTurn(
     const persisted = await persistConversationTurn({
       businessId: tenant.businessId,
       conversationId: conversation.id,
-      authorUserId: auth.user.id,
+      channel: conversation.channel,
+      authorUserId,
       userContent: input.content,
       assistantContent: assistantAnswer,
       assistantMetadata,
@@ -602,4 +710,36 @@ export async function returnTenantConversationToAi(
     actorUserId: auth.user.id,
     actorRole: tenant.role,
   });
+}
+
+export interface RetentionPurgeResult {
+  purgedConversations: number;
+  purgedVisitorSessions: number;
+  checkpointCleanup: { processed: number; completed: number; failed: number };
+}
+
+/**
+ * Executes one bounded automated retention and cross-store cleanup pass:
+ * purges expired conversations, retries pending LangGraph checkpoint cleanups,
+ * and prunes unreferenced expired visitor sessions.
+ */
+export async function runRetentionPurgeOnce(options: {
+  batchSize?: number;
+  requestId?: string;
+  deleteCheckpointsFn?: (businessId: string, conversationId: string) => Promise<void>;
+} = {}): Promise<RetentionPurgeResult> {
+  const batchSize = options.batchSize ?? 50;
+  const purged = await purgeExpiredConversationsBatch(batchSize);
+  const deleteCheckpoints =
+    options.deleteCheckpointsFn ??
+    ((businessId: string, conversationId: string) =>
+      deleteAiConversationCheckpoints(businessId, conversationId, options.requestId));
+  const checkpointCleanup = await processPendingCheckpointCleanupJobs(deleteCheckpoints, batchSize);
+  const purgedVisitorSessions = await purgeExpiredVisitorSessions(batchSize);
+
+  return {
+    purgedConversations: purged.length,
+    purgedVisitorSessions,
+    checkpointCleanup,
+  };
 }

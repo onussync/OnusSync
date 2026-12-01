@@ -28,6 +28,8 @@ export interface Conversation {
   assignedOperatorUserId: string | null;
   handoffReason: string | null;
   createdByUserId: string | null;
+  /** Owning visitor session for `visitor` conversations (Step 12.01); never serialized to staff. */
+  visitorSessionId: string | null;
   messageCount: number;
   lastMessageAt: Date | null;
   retainUntil: Date;

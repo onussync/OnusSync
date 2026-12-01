@@ -4,6 +4,7 @@ import { env } from './config/env.js';
 import { errorHandler } from './middlewares/error-handler.js';
 import { notFound } from './middlewares/not-found.js';
 import { requestIdMiddleware } from './middlewares/request-id.js';
+import { widgetPublicRouter } from './modules/widget/widget.routes.js';
 import { apiRouter } from './routes/index.js';
 import { HttpError } from './utils/http-error.js';
 
@@ -11,6 +12,10 @@ export const app = express();
 
 app.disable('x-powered-by');
 app.use(requestIdMiddleware);
+
+// Public widget API (Step 12.01): mounted before the dashboard CORS allowlist because it runs on
+// customer websites; it applies its own CORS policy and server-side origin/token checks.
+app.use('/api/v1/widget', widgetPublicRouter);
 
 app.use(cors({
   credentials: true,

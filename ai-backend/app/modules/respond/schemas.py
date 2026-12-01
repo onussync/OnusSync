@@ -183,6 +183,24 @@ class AiCacheContext(StrictContractModel):
     semantic_cache_allowed: StrictBool = Field(alias="semanticCacheAllowed")
 
 
+ConsentScope = Literal["lead_capture", "appointment_booking"]
+
+
+class AiTurnConsent(StrictContractModel):
+    """Consent verified by Node.js for this turn (Step 12.03).
+
+    Context for the model only. It grants nothing: Node.js re-checks consent before executing
+    any lead or booking proposal.
+    """
+
+    granted_scopes: list[ConsentScope] = Field(alias="grantedScopes", min_length=1, max_length=2)
+
+    @model_validator(mode="after")
+    def dedupe_scopes(self) -> "AiTurnConsent":
+        self.granted_scopes = _dedupe_preserve_order(self.granted_scopes)  # type: ignore[assignment]
+        return self
+
+
 class AiCacheInfo(StrictContractModel):
     """Marks a response served from the semantic cache."""
 
@@ -203,6 +221,7 @@ class AiRespondRequest(StrictContractModel):
     assistant: AiRequestAssistantConfig
     conversation: AiConversationPayload
     cache_context: AiCacheContext | None = Field(default=None, alias="cacheContext")
+    consent: AiTurnConsent | None = None
 
     @model_validator(mode="after")
     def validate_cross_fields(self) -> "AiRespondRequest":

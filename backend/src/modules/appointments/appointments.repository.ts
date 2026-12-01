@@ -274,7 +274,8 @@ export async function listAppointmentSlots(
 
 export async function createPendingBookingRequest(
   businessId: string,
-  userId: string,
+  /** Staff requester, or null for a visitor's consented tool proposal (approval still required). */
+  userId: string | null,
   input: CreateBookingRequestInput,
   approvalBinding?: {
     threadId?: string | null | undefined;

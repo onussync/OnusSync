@@ -29,6 +29,7 @@
 .conversation-generating { display: flex; gap: var(--space-3); align-items: center; font-size: var(--text-sm); }
 .conversation-composer { padding: var(--space-3) var(--space-4); border-top: 1px solid var(--color-border); flex-shrink: 0; background: var(--color-surface); border-radius: 0 0 var(--radius-lg) var(--radius-lg); }
 .conversation-composer form { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--space-3); }
+.conversation-composer .conversation-consent { grid-column: 1 / -1; min-width: 0; }
 .conversation-composer textarea { min-height: 64px; max-height: 140px; }
 .conversation-composer .ui-field__label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .conversation-empty { padding: var(--space-8); color: var(--color-text-secondary); font-size: var(--text-sm); }

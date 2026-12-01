@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Widget development host</title>
+  </head>
+  <body>
+    <!--
+      Local development host only (`npm run dev`). Set the installation ID and API base URL of a
+      local backend below; the page origin must be on that installation's allowlist.
+    -->
+    <h1>Widget development host</h1>
+    <script type="module">
+      import { mount } from '/src/embed.tsx';
+      const params = new URLSearchParams(location.search);
+      mount({
+        installationId: params.get('installationId') ?? '',
+        apiBaseUrl: params.get('apiBaseUrl') ?? 'http://127.0.0.1:3000',
+      });
+    </script>
+  </body>
+</html>

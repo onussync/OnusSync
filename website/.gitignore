@@ -22,3 +22,6 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Copied from chat-widget/dist by `npm run widget:sync`
+public/onussync-widget.js

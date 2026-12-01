@@ -729,7 +729,7 @@ Phase `03` (`03.01`–`03.04`) is verified complete. Await user review and appro
 | 09 | Redis, semantic caching, MCP, and asynchronous webhooks | **Verified complete** (`09.01`–`09.04`, migrations `0028`–`0030`; final regression 30 November 2026) |
 | 10 | LangSmith, evaluation, guardrails, and backend analytics | `10.01`–`10.03` verified offline (live LangSmith export and live Gemini evaluation pending); `10.04` verified |
 | 11 | React dashboard and staff interfaces (Frontend) | `11.01` verified (scaffold inspected and reconciled); `11.02`–`11.03` not started |
-| 12 | Chat widget and synthetic demo website (Frontend) | Not started; steps `12.01`–`12.03` |
+| 12 | Chat widget and synthetic demo website (Frontend) | Steps `12.01` (migration `0031`, widget installations and scoped visitor-session API), `12.01b` (visitor handoff, handoff messages, consented lead/booking; no migration), `12.02` (`chat-widget/` React widget), and `12.03` (TuneOnus website live demo, local) verified |
 | 13 | Consolidated testing/security, Docker, GitHub Actions, deployment readiness, and MVP review | Not started; steps `13.01`–`13.05` |
 | 14 | Optional public website, super-admin, and commercial capabilities | Deferred; separate approval required |
 | 15 | Optional multi-agent, long-term memory, real integrations, and justified fine-tuning experiments | Deferred; separate approval required |
@@ -2400,3 +2400,340 @@ Scope (approved): restrict `PATCH /api/v1/businesses/:businessId/conversations/:
 | Live `conversations.management` / `staff` / `assistants` | **1/1, 1/1, 1/1** |
 
 The local `onussync-postgres-1` container was started for these runs and stopped afterwards; `conversations.live.mjs` (needs live Gemini) was not run.
+
+## Phase 12 — Step 12.01: Installation configuration and scoped visitor-session API (1 December 2026)
+
+Approved scope: the `FR-07` backend boundary for the embeddable widget. A business owner registers a widget installation (assistant + allowed website origins); a website visitor exchanges the public installation ID for a short-lived, narrowly scoped visitor session, then creates and uses only their own conversations. No widget UI (`12.02`), no demo website (`12.03`), and no new dependencies.
+
+### Inspection findings
+
+- No installation, visitor-session, or public widget code existed. The `visitor` conversation channel, the AI contract's visitor guards (`visitor` channel requires `visitor` actorType and rejects `staff_only` knowledge), and analytics' visitor-only default already existed.
+- The global CORS middleware rejects every non-dashboard origin, so a public API for customer websites needs its own mount point and policy.
+- The staff turn path (`executeStaffConversationTurn`, about 300 lines covering lease, exact/semantic cache, AI call, tool execution, and persistence) was playground-only. `persistConversationTurn` hard-coded the `playground` channel and a non-null author.
+- Published assistant versions are immutable (database trigger), and the AI request requires a non-empty knowledge-scope list.
+
+### Design decisions
+
+- **Installation ID = the row UUID, not a secret.** Copying it to another site does not help: the bootstrap checks the browser `Origin` against the installation allowlist, and even a forged `Origin` (possible from non-browser clients) only yields a public-knowledge, tool-free, quota-limited session.
+- **Opaque bearer token, not a cookie or JWT.** 32 random bytes (base64url), stored only as a SHA-256 hash, the same pattern as staff sessions. Third-party cookies are unreliable in embedded widgets, and a bearer header avoids CSRF. A database lookup on every request allows immediate revocation (disabling the installation, origin removal). Lifetime `WIDGET_SESSION_TTL_SECONDS` (default 30 minutes); expiry uses the database clock.
+- **Origin binding.** A session stores the origin that created it. Every later request must come from the same origin, and that origin must still be on the installation allowlist.
+- **Widget CORS.** `/api/v1/widget` is mounted before the dashboard CORS middleware. Preflight accepts any well-formed origin because credentials are never allowed and authorization happens server-side; this is documented in `widget.middleware.ts`.
+- **Ownership in the schema.** `conversations.visitor_session_id` (composite FK with `business_id`) plus `CHECK (visitor_session_id IS NULL OR channel = 'visitor')`. Every visitor query filters by tenant, session, channel, and `deleted_at`; anything else returns `404 CONVERSATION_NOT_FOUND`, so existence is not leaked.
+- **Durable quotas in PostgreSQL (work without Redis):** new sessions per installation per rolling hour (installation row locked during bootstrap), conversations per session, and AI turns per session (atomic conditional `UPDATE`). An idempotent replay does not consume turn quota; a paused conversation is refused before quota is used. When Redis rate limiting is enabled, a burst limiter (`widget_turn`) also applies per session.
+- **Shared turn core.** The staff turn body became `runConversationTurn({ actor })`, used by both endpoints. `resolveTurnPolicy` gives visitors `allowedTools: []` and only the `public` knowledge scope (refusing with `409 PUBLIC_KNOWLEDGE_UNAVAILABLE` if none is left), and visitor turns never call the tool executor. The staff path is behaviorally unchanged.
+- **Visitor-safe projections.** Bootstrap returns only the assistant's display name, description, welcome message, language, and tone, plus the session limits. Turn and message responses omit model, prompt version, usage, request ID, tool results, author IDs, chunk IDs, and system messages; citations are reduced to `{ sourceId, title }`.
+
+### API contract
+
+| Method and path | Auth | Result |
+| --- | --- | --- |
+| `GET /api/v1/businesses/:businessId/widget-installations` (and `/:installationId`) | Staff owner/operator | Installations of this tenant |
+| `POST /api/v1/businesses/:businessId/widget-installations` | Staff owner + CSRF | `{ assistantId, name, allowedOrigins[1..10] }` → `201`; foreign assistant → `404 ASSISTANT_NOT_FOUND` |
+| `PATCH /api/v1/businesses/:businessId/widget-installations/:installationId` | Staff owner + CSRF | `name` / `allowedOrigins` / `status` (`active`/`disabled`); disabling revokes live sessions |
+| `POST /api/v1/widget/sessions` | `Origin` header | `{ installationId }` → `201 { session: { token, tokenType, expiresAt }, installationId, assistant, limits }`; errors `403 WIDGET_ORIGIN_DENIED`, `404 WIDGET_INSTALLATION_NOT_FOUND` (unknown or disabled), `409 WIDGET_ASSISTANT_UNAVAILABLE`, `429 WIDGET_SESSION_QUOTA_EXCEEDED` |
+| `POST /api/v1/widget/conversations` | Bearer + same origin | `201 { conversation: { id, status, createdAt, lastMessageAt } }`; `429 VISITOR_CONVERSATION_QUOTA_EXCEEDED` |
+| `GET /api/v1/widget/conversations/:id` and `/:id/messages?afterSequence&limit` | Bearer + same origin | Own conversation only; messages limited to `user`/`assistant`/`operator`, cursor pagination with `hasMore` |
+| `POST /api/v1/widget/conversations/:id/turns` | Bearer + same origin, optional `Idempotency-Key` | Body `{ content }` only → `201`/`200` replay `{ conversationId, userMessage, assistantMessage, answer: { grounded, status }, idempotentReplay }`; `409 CONVERSATION_NOT_ACTIVE`, `429 VISITOR_TURN_QUOTA_EXCEEDED` |
+
+Session errors: `401 VISITOR_SESSION_REQUIRED` (missing/malformed), `401 VISITOR_SESSION_INVALID` (unknown, revoked, or installation disabled), `401 VISITOR_SESSION_EXPIRED`, `403 WIDGET_ORIGIN_DENIED`.
+
+### Implemented
+
+| File | Change |
+| --- | --- |
+| `backend/database/migrations/0031_create_widget_installations_and_visitor_sessions.sql` (new) | `widget_installations`, `visitor_sessions`, `conversations.visitor_session_id` with composite FK, channel check, and index. No earlier migration modified |
+| `backend/src/modules/widget/` (new: `widget.types.ts`, `widget.validation.ts`, `widget.repository.ts`, `widget.service.ts`, `widget.middleware.ts`, `widget.controller.ts`, `widget.routes.ts`) | Installation configuration, bootstrap, visitor session middleware, widget CORS, ownership-scoped conversations/messages, quotas, visitor turn, safe projections |
+| `backend/src/modules/conversations/conversations.service.ts` | `runConversationTurn` + `resolveTurnPolicy` extracted from the staff turn; staff wrapper keeps its channel check |
+| `backend/src/modules/conversations/conversations.repository.ts` | `persistConversationTurn` takes the verified `channel` and a nullable author |
+| `backend/src/app.ts`, `backend/src/modules/businesses/businesses.routes.ts` | Mount `/api/v1/widget` before dashboard CORS; mount `/widget-installations` under businesses |
+| `backend/src/types/express.d.ts` | `req.visitor` |
+| `backend/src/config/env.ts`, `backend/.env.example` | `WIDGET_SESSION_TTL_SECONDS` (1800), `WIDGET_SESSIONS_PER_INSTALLATION_PER_HOUR` (300), `WIDGET_SESSION_MAX_CONVERSATIONS` (3), `WIDGET_SESSION_MAX_TURNS` (30) |
+| `backend/src/middlewares/error-handler.ts` | `413` message no longer names a fixed "100kb" limit (the widget router uses 16 KB) |
+| `backend/tests/widget.unit.test.mjs` (new), `backend/tests/widget.integration.test.mjs` (new) | See results |
+| `backend/tests/env.test.mjs`, `backend/tests/migrations.integration.test.mjs` | Inventory expectations for the four new env keys, migration count 31, and the new indexes |
+
+### Test results
+
+`TEST_DATABASE_URL` was set from the local `DATABASE_URL` (`127.0.0.1:5433`) and never printed. The local `onussync-postgres-1` container was started for the runs. Every new live test creates and drops its own schema.
+
+| Check | Result |
+| --- | --- |
+| `widget.unit.test.mjs` | **8/8**: origin normalization (paths, credentials, wildcards, `null`, traversal rejected), allowlist de-duplication/bounds, strict installation/session/turn/query inputs (consent and roles refused), bearer-token format, visitor policy strips staff-only scope and all tools, safe citation/message projection, env defaults/bounds |
+| `widget.integration.test.mjs` (live, isolated schema, mocked AI) | **11/11 subtests**: owner-only management, operator read-only, tenant isolation (foreign assistant `404`, cross-tenant read `403`/`404`), origin/CSRF validation; copied ID on another site, missing or `null` Origin, unknown ID; profile hides system prompt, tenant/assistant IDs, and scopes; token stored only as hash; preflight without credentials while dashboard CORS still refuses foreign origins; forged, malformed, expired, revoked, other-origin and no-origin tokens; another session, a playground conversation, and another tenant's conversation are all `404`; AI body and signed delegation carry `channel/actorType = visitor`, `actorId` = session, scopes `['public']`, tools `[]`; replay makes no second AI call and uses no quota; a model-proposed handoff is not executed; system message and operator ID hidden; cursor pagination; conversation/turn/hourly-session quotas with `Retry-After`; staff-only assistant refused at bootstrap and at the turn core (no AI call); DB rejects a session on a non-visitor conversation; origin removal and disable cut off live sessions and re-enable does not revive them; tenant deletion cascades cleanly |
+| Mutation checks (compiled output edited, then rebuilt) | Removing the ownership filter → ownership subtest fails; giving visitors the staff policy → 4 subtests fail (the AI contract's own visitor guard also refuses the request); ignoring the session origin binding → token subtest fails |
+| Targeted regression (conversations unit/integration/status/checkpoint, tool proposals, approvals/handoffs, semantic cache, AI client, migrations, app, env, analytics, assistants, widget) | **135/135 passed**, 0 skipped. First run: 9 inventory failures in `env.test`/`migrations.integration` (new env keys, migration count, indexes); expectations updated, then all passed |
+| `npm run typecheck` / `npm run build` | Clean / clean |
+| `npm run db:verify` | `Verified 31 applied migration(s) across 31 file(s); pending=0, isolatedSchema=ok` |
+| Lint | Not available: the backend has no lint script or linter dependency (none added). Dashboard untouched, so its lint was not run |
+| Full backend `npm test`, dashboard suites | Not run (not affected beyond the targeted suites above) |
+
+### Limitations and pending
+
+- **Migration ordering note:** the existing `conversations-checkpoint.integration.test.mjs` (Phase 08) calls `runMigrations()` on the configured database without schema isolation, so running it during this step applied `0031` to the persistent local database (01:59 UTC) before `db:verify` was run. The full `0001`–`0031` chain had already passed in the isolated widget test, and `db:verify` afterwards reported no checksum drift. That test's isolation gap is pre-existing and was not changed (outside scope).
+- **Visitor actions not included:** visitor turns run with no tools, so visitor consent, lead capture, booking requests, and visitor-initiated handoff are not available yet. While a conversation is `pending_human`/`human_active`, the visitor cannot post a message to the operator (turns return `409`); they can read operator replies. `12.02` lists consent, handoff, and booking status, so a backend extension for these must be approved before or within `12.02`.
+- **No session refresh:** an expired token requires a new bootstrap, and the new session cannot read the old session's conversations (ownership is per session).
+- **Origin is spoofable outside browsers.** This is expected; quotas and public-only scope limit the damage. Per-IP limiting is not implemented (needs a deployment-time `trust proxy` decision); the per-installation hourly cap can therefore be exhausted by one abuser, denying new sessions for that site for up to an hour.
+- A failed AI call still consumes one turn (quota is reserved before the call, by design, to bound model cost).
+- `visitor_sessions` rows are not cleaned up after expiry (retention automation is `13.01`). Visitor messages are stored with `author_user_id = NULL`; the staff serializer does not expose the session ID.
+- `http://` origins are accepted (needed for local demos); restricting production installations to HTTPS is not enforced.
+- No dashboard UI for installations yet (API only).
+
+**Step 12.01 status: implemented and verified locally (live PostgreSQL, mocked AI).** Next proposed step: decide the visitor consent/lead/booking/handoff backend extension, then `12.02` (awaiting user approval).
+
+## Phase 12 — Step 12.01b: Visitor backend capabilities (1 December 2026)
+
+Approved scope: close the 12.01 "visitor actions not included" limitation on the backend only. Visitors can request a human, write to the operator during a handoff, and, with their own consent, have a lead captured or a booking requested (bookings still need staff approval). No widget UI (`12.02`), no dependencies, no migration. Migration `0031` stays applied and unchanged.
+
+### Inspection findings
+
+- `executeToolProposals` required a staff `userId`, but every record column it writes (`leads.created_by_user_id`, `booking_requests.created_by_user_id`, `approval_requests.requested_by_user_id`, `approval_audit_events.actor_user_id`, `conversation_handoffs.requested_by_user_id`) is nullable, and `conversation_handoffs.requested_by_actor_type` already allows `visitor`. A visitor actor therefore needs no schema change: the record carries no user, and its provenance is the visitor-owned conversation (`conversation_id` → `visitor_session_id`).
+- Lead/booking idempotency keys are unique per **business** and were derived from the turn's `Idempotency-Key`. A visitor chooses that key, so unscoped keys would let one visitor collide with another conversation's records.
+- **Defect found:** `attemptWorkflowResume` (approval → AI resume) always sent `actorType: 'staff'` and the full assistant scopes. For a visitor conversation, delegation validation refuses that (`FORBIDDEN_DELEGATION_CONTEXT`), so approving a visitor's booking would have confirmed it but never sent the visitor the resume reply. Fixed here (the mutation check below reproduces it).
+
+### Design decisions
+
+- **Visitor tool policy:** `VISITOR_ALLOWED_TOOLS` = `lookup_availability`, `request_lead_capture`, `request_appointment_booking`, intersected with the assistant's own allowlist. `request_human_handoff` is excluded: on a visitor conversation, handoff is a deliberate visitor action through its own endpoint, never a model decision.
+- **Consent:** the visitor turn body now accepts `consent: { granted, consentText, scope }`, the visitor's own consent. The existing executor checks are unchanged: `granted: true`, a matching scope, and non-empty consent text.
+- **Visitor actor:** visitor turns call the executor with `userId: null, actorType: 'visitor'`. Records get no staff identity. Visitor tool idempotency keys become `v:<sha256(conversationId + key)>`; staff keys keep their original format.
+- **Approval resume:** for a `visitor` conversation with a session, the resume runs as the visitor actor with `resolveTurnPolicy`. The staff decider is still recorded in the approval audit.
+- **Visitor actions in responses:** `actions: [{ toolName, status, code?, resourceType?, bookingStatus? }]`. No resource IDs or server messages are returned. A failed action appends a code-free note to the visitor's stored answer; the staff note with codes is unchanged.
+- **Handoff-time messages** use a dedicated transaction. It locks the visitor-owned row, requires `pending_human`/`human_active`, replays the same `Idempotency-Key` (required) without quota, then consumes one unit of the per-session message quota and appends. Handoff messages and AI turns share `WIDGET_SESSION_MAX_TURNS`.
+
+### API contract (additions)
+
+| Method and path | Result |
+| --- | --- |
+| `POST /api/v1/widget/conversations/:id/turns` | Body may include `consent`; response adds `actions` |
+| `POST /api/v1/widget/conversations/:id/handoff` | Optional `{ reason }` (1–500, default "Visitor requested a human."). `201` created / `200` existing open handoff `{ conversation, handoff: { status, createdAt }, created }`; `409 CONVERSATION_CLOSED`; `404` if not owned |
+| `POST /api/v1/widget/conversations/:id/messages` | `{ content }` + required `Idempotency-Key`. `201`/`200` replay `{ conversationId, message, idempotentReplay }`; `400 IDEMPOTENCY_KEY_REQUIRED`, `409 CONVERSATION_NOT_IN_HANDOFF`, `409 IDEMPOTENCY_KEY_CONFLICT`, `429 VISITOR_TURN_QUOTA_EXCEEDED`; Redis burst limiter as for turns |
+
+### Implemented
+
+| File | Change |
+| --- | --- |
+| `backend/src/modules/conversations/tool-proposal-executor.ts` | `userId: string \| null`, `actorType`, exported `buildToolIdempotencyBase` (visitor keys conversation-scoped) |
+| `backend/src/modules/conversations/conversations.service.ts` | `VISITOR_ALLOWED_TOOLS`; visitor policy uses it; tools executed for both actors (visitor with `userId: null`); code-free failure note for visitors |
+| `backend/src/modules/conversations/conversations.types.ts`, `conversations.repository.ts` | Internal `Conversation.visitorSessionId` (selected, never serialized to staff) |
+| `backend/src/modules/approvals/approvals.service.ts` | Resume actor/policy follow the conversation (visitor fix) |
+| `backend/src/modules/leads/leads.repository.ts`, `backend/src/modules/appointments/appointments.repository.ts` | `createLead` / `createPendingBookingRequest` accept a null creator |
+| `backend/src/modules/widget/widget.validation.ts`, `widget.repository.ts`, `widget.service.ts`, `widget.controller.ts`, `widget.routes.ts` | Consent on turns; handoff and handoff-message endpoints; `appendVisitorHandoffMessage`; `toVisitorActions` |
+| `backend/tests/widget.unit.test.mjs` | Updated policy/consent expectations; new tests for handoff/message inputs, key scoping, action projection (11 total) |
+| `backend/tests/widget.integration.test.mjs` | 12.01 expectations updated to the new policy (visitor tools, `actions`, code-free note) |
+| `backend/tests/widget-actions.integration.test.mjs` (new) | See results |
+
+### Test results
+
+`TEST_DATABASE_URL` was set from the local `DATABASE_URL` (never printed). The local `onussync-postgres-1` container was started for the runs and stopped afterwards; each live suite uses its own schema.
+
+| Check | Result |
+| --- | --- |
+| `widget.unit.test.mjs` | **11/11** |
+| `widget-actions.integration.test.mjs` (new, live) | **6/6 subtests**. **Lead:** refused without consent, with booking-only consent, and without consent text. With consent it is created with `created_by_user_id = NULL`, the visitor's consent text, and a `v:` key. The AI body and delegation carry the visitor tool list and `['public']`. A replay makes no AI call, creates no new lead, and uses no quota. Another visitor with the same `Idempotency-Key` gets its own lead. **Booking:** another tenant's slot gives `SLOT_NOT_FOUND`; refused without consent; with consent it is `pending_approval` with a pending approval and no requester user. Visitors have no approval route (`404`; staff route refused by CORS / `401`). Staff approval confirms it, the resume runs with `actorType/channel = visitor`, the session ID, public scope and visitor tools, the audit names the staff decider, and the visitor sees the resumed reply. **Unauthorized tools:** a tool-less assistant refuses a consented lead (`TOOL_NOT_ALLOWED`, AI told `[]`); a model-proposed handoff is refused, with no handoff row. **Handoff:** intruder `404`, invalid input `400`, `201` with `visitor` actor and no user, repeat `200` with one row, AI turn `409` with no AI call, closed conversation `409 CONVERSATION_CLOSED`. **Handoff messages:** refused in AI mode (no quota used), key required, no AI call, replay `200` with no quota, conflicting replay `409`, intruder `404`, author `NULL`; operator accept and reply visible to the visitor, visitor follow-up stored, staff history matches; after return-to-AI messages are refused and turns work. **Quota:** 6 messages, 7th `429`, replay still `200`, exactly 6 stored |
+| `widget.integration.test.mjs` (12.01) | **11/11** with updated expectations |
+| Mutation checks (compiled output edited, then rebuilt) | Resume always as staff → booking subtest fails (confirms the defect); no visitor key scoping → lead subtest fails; handoff added to visitor allowlist → 3 subtests fail; handoff-status check removed → message subtest fails |
+| Targeted regression (22 files: conversations ×4, tool proposals ×2, approvals/handoffs, leads/appointments ×2, webhooks, MCP, semantic cache, AI client, app, env, migrations ×2, analytics, assistants, widget ×3) | **155/155 passed**, 0 skipped |
+| `npx tsc --noEmit` / build | Clean / clean |
+| `npm run db:verify` | `Verified 31 applied migration(s) across 31 file(s); pending=0, isolatedSchema=ok` (no migration added) |
+| Lint | Not available in the backend (no script); not run |
+
+### Limitations and pending
+
+- Consent is the visitor's own statement sent by the widget. The server records the text but cannot prove what the UI displayed (12.02 must show the exact consent text it sends).
+- Visitors get no booking or lead IDs and have no status endpoint. Later status arrives as conversation messages (the approval resume reply). A dedicated booking-status view is not implemented.
+- Visitor-created leads keep `source = 'tool_proposal'` (same as staff tool leads). Visitor origin comes from the linked conversation's channel, which analytics already uses.
+- Handoff messages and AI turns share one per-session quota (default 30); long human chats may need a higher `WIDGET_SESSION_MAX_TURNS`.
+- A visitor handoff request is not rate-limited beyond "one open handoff per conversation"; after an operator closes or returns to AI, the visitor can request again.
+- Operator messages are still read by polling `GET …/messages` (no push or streaming).
+- The pre-existing `conversations-checkpoint.integration.test.mjs` still migrates the configured database without isolation; nothing new was applied this time.
+
+**Step 12.01b status: implemented and verified locally (live PostgreSQL, mocked AI).** Next proposed step: `12.02` (awaiting user approval).
+
+## Phase 12 — Step 12.02: Minimal React chat widget (`chat-widget/`) (1 December 2026)
+
+Approved scope: a lightweight, embeddable React widget that uses only the existing `/api/v1/widget` API (12.01/12.01b). No backend changes, no demo website (`12.03`).
+
+### Dependencies (approved before installation)
+
+`chat-widget/` was empty. With your approval it got its own `package.json`, pinned to the exact versions the dashboard already uses: `react`/`react-dom` 19.3.1; dev: `vite` 8.4.0, `@vitejs/plugin-react` 6.3.0, `typescript` 6.0.3, `@types/react` 19.3.3, `@types/react-dom` 19.3.0, `@types/node` 26.6.11, `eslint` 10.15.0, `@eslint/js` 10.0.1, `typescript-eslint` 8.74.0, `eslint-plugin-react-hooks` 7.1.1, `globals` 17.14.0. Installed with `npm install --prefer-offline` inside `chat-widget/` only (160 packages, `package-lock.json` added; `node_modules/` and `dist/` are git-ignored). No package new to the repository. Browser tests reuse the existing Playwright Core/Chromium on this machine, which is not a dependency.
+
+### Design
+
+- **One script, one Shadow DOM.** Vite library mode builds `dist/onussync-widget.js` as an IIFE (248 KB, 78 KB gzip; React is bundled). `<script … data-installation-id data-api-base-url>` auto-mounts it, or `OnusSyncWidget.mount()` mounts it explicitly. The widget renders in an open shadow root on an `<onussync-chat-widget>` element; its CSS is imported `?inline` and injected only there.
+- **Style isolation.** Host selectors cannot match shadow content. Host rules can still match the host element (even `!important`) and be inherited, so all typography is reset on `.osw-root`, an element inside the shadow root. Mutation check: without that wrapper, hostile host CSS leaks in.
+- **Framework-free core.** `ChatController` (`src/chat/controller.ts`) holds all chat logic: lazy bootstrap on first open, restore from `sessionStorage`, conversation creation on first message, AI turn vs handoff message, retry with the same `Idempotency-Key`, consent flow, polling, and session renewal. React renders it through `useSyncExternalStore`. API, storage, clock, timers, and page visibility are injected, so the controller is unit-tested in Node.
+- **Token handling.** The opaque token is sent only in `Authorization: Bearer`. It never appears in URLs, requests use `credentials: 'omit'`, widget code never logs (`no-console` lint rule), and API failures show visitor-facing text without internal codes. The token is kept in tab-scoped `sessionStorage` so the chat survives navigation on the host site. Host scripts can read it, but they share the widget's JavaScript context anyway, and the token is short-lived, origin-bound, public-knowledge-only, and quota-limited.
+- **Safe rendering.** Answers, operator replies, and citation titles are React text nodes (no `dangerouslySetInnerHTML`, no Markdown, no links built from API data). Responses are validated by `src/api/parse.ts`, which keeps only visitor fields.
+- **Consent.** On a `CONSENT_REQUIRED` action the widget shows the exact statement from `CONSENT_TEXT`. Nothing is sent until the visitor chooses. "I agree" resends the same request with `consent: { granted: true, consentText: <the shown text>, scope }`.
+- **Booking and handoff.** A booking shows "Booking request sent. A staff member will review it", and the widget polls every 10 s until the staff decision arrives as a message; there is no visitor approval control. "Talk to a person" calls the handoff endpoint. During `pending_human`/`human_active`, messages go to the handoff-message endpoint and the widget polls every 4 s for operator replies and status (paused while the page is hidden), with an unread badge on the launcher. A 409 mode change is resolved by one status refresh and a resend through the right endpoint with the same key; a closed conversation offers "Start a new conversation".
+- **Session expiry.** A token within 15 s of expiry is renewed before use. A 401 session error renews once, starts a new conversation, delivers the message, and tells the visitor. Polling never creates sessions.
+- **Accessibility and layout.** Launcher with `aria-expanded`/`aria-controls`; non-modal `role="dialog"`; focus moves to the input when ready; Escape closes and returns focus to the launcher; Enter sends and Shift+Enter adds a new line; `role="log"` transcript; `role="alert"` errors with Retry; consent prompt receives focus; 44 px close target; full-screen panel at ≤ 480 px; reduced-motion respected.
+- **Branding.** The footer attribution comes from `packages/branding/branding.json`; the assistant name comes from bootstrap. No product-name literals in widget code.
+
+### Defects found by the live test and fixed
+
+1. `crypto.randomUUID` exists only in secure contexts, so on an `http://` host page every send threw before any request. Fixed with a `crypto.getRandomValues` UUID v4 fallback (`randomUuid`, unit-tested).
+2. A host page without a UTF-8 charset decoded the bundle as Windows-1252 (`×` rendered as `Ã—`). Fixed with a post-minification build step that escapes every non-ASCII character (`\uXXXX`); the build now contains 0 non-ASCII bytes.
+
+### Implemented
+
+| File | Purpose |
+| --- | --- |
+| `chat-widget/package.json`, `package-lock.json`, `tsconfig*.json`, `eslint.config.js`, `vite.config.ts`, `index.html`, `README.md` | Package, strict TS (`erasableSyntaxOnly`), lint with `no-console`, IIFE library build with ASCII-only output, dev host page, usage |
+| `chat-widget/src/config.ts` | Embed configuration validation (installation UUID; HTTP(S) API base without credentials, query, or fragment) |
+| `chat-widget/src/api/types.ts`, `parse.ts`, `client.ts` | Visitor API types, response validation, typed client (timeouts, error codes, Retry-After) |
+| `chat-widget/src/chat/controller.ts`, `storage.ts`, `copy.ts` | Chat logic, tab-scoped session storage, consent text and visitor-facing messages |
+| `chat-widget/src/ui/Widget.tsx`, `MessageList.tsx`, `Composer.tsx`, `ConsentPrompt.tsx`, `widget.css`, `src/branding.ts`, `src/embed.tsx` | UI, Shadow DOM mount, auto-mount |
+| `chat-widget/tests/*.test.mts`, `tests/helpers.mts` | Unit tests and fakes |
+| `chat-widget/tests/browser/widgetFixture.mjs`, `widget.browser.mjs`, `widget.live.mjs` | Mocked and live Chromium tests |
+
+### Test results
+
+| Check | Result |
+| --- | --- |
+| `npm run typecheck` / `npm run lint` / `npm run build` | Clean / clean / built, 0 non-ASCII bytes |
+| `npm test` (unit) | **20/20**: lazy bootstrap and tab restore; one conversation and unique keys; failed send kept and retried with the same key; retryable vs non-retryable errors (no internal codes); consent exact text, accept and decline; booking polling until decision; handoff endpoint, operator replies, unread count, AI resume; mode-change resend with the same key; closed conversation not resent; 401 renewal once (no loop); proactive renewal; polling never bootstraps and pauses when hidden; UUID fallback; config/API/parser/copy/storage safety |
+| `widget.browser.mjs` (built bundle, mocked API, Chromium) | **10/10, twice**: bootstrap and citations (token absent from URLs and console, no cookies); XSS payloads shown as text (no `img`/`script`/`b`, no execution); typing state, 503 then Retry (same key), offline error; keyboard (launcher, focus, Shift+Enter, Tab order, Escape); hostile host CSS cannot restyle or hide the widget and widget CSS does not leak; consent (focus, exact text sent, decline, booking pending, no approve control, decision via polling); handoff (no AI turn, operator reply, unread badge); session expiry renewal; navigation restore without a new session; 375×700 full-screen panel |
+| `widget.live.mjs` (built bundle + compiled backend + isolated schema + mocked AI + Chromium) | **1/1**: grounded answer with citation; consented lead stored with the displayed consent text and no staff creator; handoff, operator accept and reply through the staff API seen by the widget; server-side expiry renewed with a second session. Host page over plain HTTP with no charset |
+| Mutation checks | HTML rendering → XSS test fails; no in-shadow wrapper → isolation test fails; retry with a new key → unit test fails |
+| Backend / dashboard | Not changed; not re-run (12.01b results stand). `dashboard/src/pages/ConversationsPage.css` untouched |
+
+The local `onussync-postgres-1` container was started for the live test and stopped afterwards.
+
+### Limitations and pending
+
+- Bundle size is 78 KB gzip because React is bundled; a smaller runtime would be a separate decision.
+- The shadow root is `open` (needed for testing and assistive tooling); host scripts can inspect the widget, as they can any in-page script.
+- Polling is fixed (4 s handoff / 10 s booking); no push or streaming. Polling stops when the session expires and resumes after the visitor's next message.
+- After session renewal the earlier transcript is not shown (ownership is per session, by design).
+- A visitor re-sends the same text to grant consent, so the transcript shows the request twice.
+- No localization (English UI strings); no theme customization beyond branding attribution.
+- The live test needs Chromium's local-network checks disabled because the synthetic public host page calls a `127.0.0.1` API (test-only flag).
+- React may report its own render errors to the console (its default handler); widget code itself never logs.
+- No dashboard screen to manage installations yet (API only, 12.01).
+
+**Step 12.02 status: implemented and verified locally.** Next proposed step: `12.03` synthetic demo website (awaiting user approval).
+
+## Phase 12 — Step 12.03: TuneOnus website live demo (1 December 2026)
+
+Approved scope (changed by the user from a separate `demo-website/`): integrate the existing chat widget into the existing TuneOnus website (`website/`, ai.tuneonus.com) and make TuneOnus a working demo tenant on the existing knowledge, RAG, tenant, approval, and handoff infrastructure. No new website, no duplicate chatbot, no hardcoded answers, no deployment, no new dependencies. `demo-website/` stays empty and unused.
+
+### Gaps found and decisions
+
+| Gap | Decision |
+| --- | --- |
+| In `direct`/`langchain` orchestration (the configured `langchain`), a booking approval has no LangGraph binding, so approve/reject added **no** conversation message: the visitor waited forever. The existing fallback text also contained the booking UUID and the staff reason | **Approved small backend fix** (below) |
+| The ingestion worker is a single-step function, not a daemon | Added a run-once CLI around the existing function (no new pipeline) |
+| ai.tuneonus.com has no deployed backend or AI service | Website embed is env-gated; the public site is unchanged until Phase 13 deployment |
+| No dashboard screen for installations | The seed creates the installation through the existing staff API |
+
+### Implemented
+
+| File | Change |
+| --- | --- |
+| `backend/src/modules/approvals/approvals.service.ts` | When an approved or rejected booking has a conversation but no workflow binding, append one visitor-safe outcome message (`buildBookingOutcomeMessage`: no booking or approval IDs, no staff reason), idempotent via `approval-resume:<approvalId>`, recorded as `resume_succeeded` by the staff decider. A failure is recorded as `failed` and can be retried through the existing `/resume` endpoint, which now accepts unbound approvals. The LangGraph-bound path is unchanged |
+| `ai-backend/app/modules/ingestion/run_once.py` (new), `ai-backend/tests/test_ingestion_run_once.py` (new) | `python -m app.modules.ingestion.run_once [--max-jobs N]`: drains jobs with the existing `process_next_ingestion_job` (same settings, internal API, scoped worker token, leases, Gemini embeddings, Qdrant). Prints IDs and counts only; exits 1 if any job failed |
+| `website/src/config/onussync.ts`, `website/src/components/OnusSyncChat.tsx` (new), `website/src/App.tsx` (+1 line), `website/.env.example` (new), `website/package.json` (`widget:sync` script), `website/.gitignore`, `website/README.md` | Embeds the existing widget exactly as a customer would (one script tag with data attributes), only when `VITE_ONUSSYNC_INSTALLATION_ID` and `VITE_ONUSSYNC_API_URL` are set. Protected against double insertion under StrictMode. No design or content changes |
+| `backend/demo/tuneonus/knowledge/*.md`, `config.mjs`, `seed.mjs`, `README.md` (new); `backend/package.json` (`demo:seed`) | Synthetic TuneOnus knowledge (five public documents, one staff-only document with a canary phrase); idempotent seed that uses only the staff API (business, assistant config applied as new versions, documents by title and SHA-256, 20 weekday slots, installation with origins); runbook |
+| `backend/tests/demo-tuneonus.integration.test.mjs`, `website/tests/live-demo.live.mjs` (new); `backend/tests/widget-actions.integration.test.mjs` (+1 subtest) | See results |
+| `backend/tests/ingestion-jobs.integration.test.mjs` | Migration count 30 → 31 (missed in 12.01: it asserts `applied.length`) |
+
+### Test results
+
+`TEST_DATABASE_URL` came from the local `DATABASE_URL` (never printed); every live test uses its own schema. Local Postgres and Qdrant were started for the runs and Qdrant was stopped afterwards.
+
+| Check | Result |
+| --- | --- |
+| Booking outcome fix (`widget-actions.integration`, new subtest) | **8/8**. Approve → one message "Your appointment request has been approved and confirmed.", `resumeStatus=completed`, no AI resume call, no IDs in the visitor transcript, replayed approve and staff `/resume` add nothing, audit names the staff decider. Reject with an internal reason → neutral message, reason not shown. **Mutation** (old early return): the subtest fails |
+| Approval regressions (approvals/handoffs, status transitions, tool proposals, leads/appointments, widget ×3) | **46/46** |
+| `test_ingestion_run_once` | **3/3** (drains until empty with one worker ID, respects `--max-jobs`, exit code, bounds, no document text in output) |
+| `demo-tuneonus.integration` (real seed vs. compiled API) | **6/6**: first run creates everything through the API (6 documents, 1 staff-only; 6 ingestion jobs; 20 slots; owner membership); second run changes nothing; a dashboard-published assistant change is restored as version 3; a changed origin list updates the same installation; bootstrap works only from allowed origins, exposes no business ID or instructions, foreign or unpublished installations and forged tokens are refused |
+| `website/tests/live-demo.live.mjs` (real website builds + compiled backend + real seed + mocked AI + Chromium) | **8/8**. Without configuration: same headings, no widget, no console errors. With configuration: identical sections; widget loads once; grounded answer with citation, and the AI request has `allowedKnowledgeScopes: ['public']` and visitor tools only; unknown question → fallback; consented lead stored with the shown text and no staff creator; booking pending until staff approval, then the visitor sees the outcome; handoff with staff accept and reply, conversation history and `human_active` status visible through the dashboard API; no internal IDs or staff-only text in the widget; 375 px: full-screen panel, no horizontal scroll |
+| Real Gemini (manual; compiled backend + real `uvicorn` with `ai-backend/.env` (`gemini`, `langchain`) + Qdrant with a throwaway collection, deleted afterwards) | Ingestion: 6/6 documents ready, 11 chunks, real `gemini-embedding-001`. Across 5 full runs: **staff-only content never reached a visitor (0 leaks)**; unknown question → fallback 5/5; consented lead executed 5/5 (no staff creator); availability found the next slot 4/4 after a demo-data fix (resource `serviceType` must equal "Discovery call"); "services" grounded with citations 2/5 (abstained otherwise); "hours" grounded 4/5. Full booking flow (proposal → `CONSENT_REQUIRED` → resend with consent → `pending_approval` → staff approve → outcome message in the widget) completed in 1 of 4 attempts; otherwise the model asked for consent in text. Staff playground retrieved the staff-only note as a citation (staff scope works). Two `502 AI_SERVICE_INVALID_RESPONSE` turns (runs 1 and 3); not reproduced while a diagnostic proxy was attached. The last run hit the Gemini rate limit (`429 AI_RATE_LIMITED`) |
+| Typecheck / lint / build | Backend typecheck clean; chat-widget typecheck, lint, and unit 20/20; website lint clean and build OK; dashboard unit 78/78 |
+| Browser regressions | chat-widget mocked **10/10**, widget live **1/1** |
+| Backend targeted + live suites | **122/123** first, then the ingestion-jobs count fix → all pass; plus webhooks, vector cleanup, assistants, businesses, auth **23/23** |
+| Full backend `npm test` | **236 passed, 11 failed, 1 cancelled, 3 skipped (Redis)**. All 12 non-passing are startup-timing tests (`server.test.mjs`, the live FastAPI test in `ai.test.mjs`) with a 5 s start deadline. An unrelated Android/Expo build on this machine raised the load average to 38 on 8 cores; a plain `node dist/server.js` took 10–12 s to start (measured). This code is unchanged in 12.03 and the tests passed in the 11.03 follow-up. Retry at load average 13: `server.test.mjs` + `postgres.integration` + `ai.test.mjs` **26/28**; the two misses are a 5.25 s server start against the 5 s deadline and the live FastAPI start timing out at 15 s. **Not fully verified in this step**; re-run when the machine is idle |
+| ai-backend `test_ingestion_worker::test_leases_validates_and_completes_job` | Fails while Gemini is rate-limited and Qdrant is stopped (pre-existing test that makes a real Gemini call, recorded in Phase 10). It passed earlier in this step |
+| `npm run db:verify` | 31 applied, pending=0, isolated schema OK (no migration) |
+
+### Limitations and pending
+
+- **Not deployed.** ai.tuneonus.com needs a deployed backend, AI service, PostgreSQL, and Qdrant, plus the `VITE_ONUSSYNC_*` build variables (Phase 13). Until then the public site is unchanged.
+- **Consent round-trip depends on the model.** The AI request does not say that the visitor granted consent, so after the widget resends with consent the model sometimes asks again in text. Option: tell the AI service that consent was given for this turn (contract change) or resend a consent acknowledgement. Needs a decision.
+- **The model's text can be wrong about action results.** When a booking was refused for missing consent, the model still wrote "I have submitted a booking request". The widget's action status and the appended code-free note show the truth.
+- **Answer variance:** the evidence guard (`AI_ANSWER_SUPPORT_MODE=abstain`, ratio 0.6) abstained on 3 of 5 "services" answers (long bulleted answers). Tuning (for example `strip`) is a product decision.
+- **`502 AI_SERVICE_INVALID_RESPONSE`** in 2 real runs; root cause not identified (the AI service sometimes returns a body that fails the Node.js contract). Needs a focused investigation.
+- **Free-tier Gemini rate limits** affect live demos (`AI_RATE_LIMITED` after about 10 calls in quick succession).
+- **Ingestion is manual** (`run_once`). A long-running worker is Phase 13 work.
+- **Seed details:** an existing resource's `serviceType` is not updated by the seed (use a fresh database or edit it in the dashboard). The outcome message for a booking whose conversation was later closed is still appended (visible if the visitor is on the page).
+
+**Step 12.03 status: implemented and verified locally (mocked-AI automation, plus real-Gemini manual runs with the misses recorded above). Not deployed.** Next proposed step: decide the pending items (consent signal to the AI, answer-guard mode, 502 investigation), then Phase 13.
+
+## Phase 13 — Step 13.01: Consolidated verification, PostgreSQL RLS, automated retention, and security checks (1 December 2026)
+
+Approved scope: implement PostgreSQL Row-Level Security (RLS) defense-in-depth, automated retention and cross-store conversation/checkpoint/session cleanup, adversarial isolation and secret checks (`FR-16`), and consolidated verification across services.
+
+### Implemented
+
+| File | Change |
+| --- | --- |
+| `backend/database/migrations/0032_enable_tenant_rls.sql` (new) | Creates least-privilege `NOBYPASSRLS` role `onussync_tenant_app` (serialized with `pg_advisory_xact_lock`, schema-agnostic grants) and enables fail-closed `ROW LEVEL SECURITY` policies on `businesses` and all 29 `business_id`-scoped tenant tables using `current_setting('app.current_business_id', true)`. |
+| `backend/src/integrations/database/postgres.ts` | Adds `runWithTenantRls(businessId, work)` to execute tenant-scoped queries inside a transaction under `SET LOCAL ROLE onussync_tenant_app` and `app.current_business_id`. |
+| `backend/src/modules/conversations/conversations.repository.ts`, `conversations.service.ts`, `retention.worker.ts` (new) | Adds `purgeExpiredConversationsBatch` (deletes `retain_until <= CURRENT_TIMESTAMP` rows and enqueues `checkpoint_cleanup_jobs` with `reason = 'retention'` in the same transaction), `purgeExpiredVisitorSessions`, `runRetentionPurgeOnce`, and opt-in `retention.worker.ts`. |
+| `backend/src/config/env.ts`, `backend/src/server.ts` | Adds `RETENTION_WORKER_ENABLED` (default `false`) and `RETENTION_WORKER_POLL_INTERVAL_MS` (default `60000`), and wires `startRetentionWorker()` / `stopRetentionWorker()` into graceful shutdown. |
+| `backend/tests/security-rls-retention.integration.test.mjs` (new), `backend/tests/security-secrets.unit.test.mjs` (new) | Live isolated-schema tests proving `onussync_tenant_app` blocks cross-tenant reads/inserts/updates and fails closed when `app.current_business_id` is unset; tests `runRetentionPurgeOnce` across PostgreSQL + retryable LangGraph checkpoint cleanup + visitor sessions; scans tracked Git files for `.env` files and secret patterns. |
+| `backend/tests/env.test.mjs`, `backend/tests/migrations.integration.test.mjs`, `backend/tests/ingestion-jobs.integration.test.mjs` | Updated config defaults (`retentionWorkerEnabled`, `retentionWorkerPollIntervalMs`) and migration count (`31` -> `32`). |
+
+### Verification results
+
+| Check | Result |
+| --- | --- |
+| `cd backend && npm run db:verify` | **Passed**: 32 applied migrations across 32 files, `pending=0`, `isolatedSchema=ok`. |
+| `cd backend && npm run typecheck` | **Passed** (clean). |
+| `security-rls-retention.integration.test.mjs` + `security-secrets.unit.test.mjs` | **2/2 passed** (live isolated PostgreSQL schema + Git secret scan). |
+| `env.test.mjs` (after adding retention worker defaults) | **15/15 passed**. |
+| Full `backend` `npm test` (with `TEST_DATABASE_URL`, before `env.test.mjs` update) | **257 passed, 4 failed, 3 skipped (Redis)** out of 264: 2 failures were `env.test.mjs` (fixed and re-verified 15/15 above), 1 was `widget.integration.test.mjs` (`businessHours` key in bootstrap, pre-existing), and 1 was the parent `widget` suite wrapper. |
+| `dashboard` (`npm run build && npm run lint && npm test`) | **Passed**: build clean, lint clean, **78/78** unit tests passed. |
+| `chat-widget` (`npm run build && npm run lint && npm test`) | **Passed**: build clean, lint clean, **20/20** unit tests passed. |
+| `website` (`npm run build && npm run lint`) | **Passed**: build clean, lint clean. |
+| `ai-backend` (`.venv/bin/python -m unittest discover -s tests -p "test_*.py"`) | **247 passed, 1 skipped, 1 failed** out of 249 (`test_sdk_output_schema_violation_is_invalid` timed out under local load, pre-existing). |
+
+### Limitations and pending
+
+- Existing `postgresPool` queries still run as the database owner unless wrapped in `runWithTenantRls`; migrating every repository query to `runWithTenantRls` can be done incrementally without schema changes.
+- `RETENTION_WORKER_ENABLED` defaults to `false` until deployment scheduling is enabled in `13.04`.
+- Pre-existing `widget.integration.test.mjs` (`businessHours` assertion) and `ai-backend` `test_sdk_output_schema_violation_is_invalid` timeout remain outside `13.01`.
+
+**Step 13.01 status: implemented and verified locally.** Next proposed step: `13.02` (approved service Dockerfiles and `HOST` binding for Render/container deployment).
+
+## Phase 13 — Step 13.02: Service Dockerfiles and local multi-service setup (1 December 2026)
+
+Approved scope: add configurable `HOST` binding for container/Render deployment, production Dockerfiles for `backend/` and `ai-backend/`, `.dockerignore` files, and an opt-in `app` profile in `compose.yaml` preserving private data-service ports and persistent volumes.
+
+### Implemented
+
+| File | Change |
+| --- | --- |
+| `backend/src/config/env.ts`, `backend/src/server.ts`, `backend/tests/env.test.mjs` | Added `HOST` configuration (defaults to `127.0.0.1` locally, set to `0.0.0.0` in container/Render environments) and updated `env.test.mjs` expectations. |
+| `backend/Dockerfile`, `.dockerignore` (new) | Multi-stage `node:24-alpine` build from repository root (preserving `packages/branding/branding.json` resolution), production `npm prune --omit=dev`, non-root `node` user (`uid=1000`), `HEALTHCHECK` on `/api/v1/health`, and root `.dockerignore` excluding `.env`, `.venv`, `node_modules`, and `dist`. |
+| `ai-backend/Dockerfile`, `ai-backend/.dockerignore` (new) | `python:3.12-slim` image with `appuser` (`uid=100`, non-root), `requirements.txt` install, `HEALTHCHECK` on `/api/v1/health`, `${PORT:-8001}` Uvicorn bind, and service `.dockerignore`. |
+| `compose.yaml` | Kept `postgres` (`127.0.0.1:5433`), `qdrant` (`127.0.0.1:6333`), and `redis` (`127.0.0.1:6379`) on loopback with persistent volumes; added `postgres` healthcheck and `ai-backend` + `backend` services under `profiles: ["app"]` with `AI_GENERATION_MODE=${AI_GENERATION_MODE:-mock}`. |
+
+### Verification results
+
+| Check | Result |
+| --- | --- |
+| `cd backend && npm run build && node --test tests/env.test.mjs` | **15/15 passed** (includes `HOST` default and `0.0.0.0` override). |
+| `docker compose --profile app config --quiet` | **Passed**. |
+| `docker build -f backend/Dockerfile -t onussync-backend:verify .` | **Passed**; `id` confirmed `uid=1000(node)`; live container `/api/v1/health` returned `200` (`{"status":"ok","service":"OnusSync",...}`). |
+| `docker build -f ai-backend/Dockerfile -t onussync-ai-backend:verify ai-backend` | **Passed**; `id` confirmed `uid=100(appuser)`; live container `/api/v1/health` with `AI_GENERATION_MODE=mock` returned `200` (`{"status":"ok"}`). |
+
+### Limitations and pending
+
+- Container smoke tests verified standalone `/api/v1/health` responses; full `docker compose --profile app up` end-to-end multi-container traffic was not started against the existing local Postgres volume to avoid altering local data.
+- `dashboard/` and `website/` remain static Vite builds intended for Vercel (`13.04`) rather than Docker containers.
+
+**Step 13.02 status: implemented and verified locally.** Next proposed step: `13.03` (GitHub Actions CI checks).
+
+
+

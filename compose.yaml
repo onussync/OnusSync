@@ -9,6 +9,11 @@ services:
       - "127.0.0.1:5433:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U onussync -d onussync"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
 
   qdrant:
     image: qdrant/qdrant:v1.15.5
@@ -23,6 +28,51 @@ services:
       - "127.0.0.1:6379:6379"
     volumes:
       - redis_data:/data
+
+  ai-backend:
+    profiles: ["app"]
+    build:
+      context: ./ai-backend
+      dockerfile: Dockerfile
+    environment:
+      PORT: "8001"
+      AI_GENERATION_MODE: ${AI_GENERATION_MODE:-mock}
+      AI_INTERNAL_AUTH_SECRET: ${AI_INTERNAL_AUTH_SECRET:-local-compose-internal-auth-secret-32c}
+      AI_BACKEND_INTERNAL_API_URL: http://backend:3000/api/v1/internal
+      QDRANT_URL: http://qdrant:6333
+      REDIS_URL: redis://redis:6379/0
+      LANGGRAPH_POSTGRES_DSN: postgresql://onussync:onussync_local_dev@postgres:5432/onussync
+    ports:
+      - "127.0.0.1:8001:8001"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      qdrant:
+        condition: service_started
+      redis:
+        condition: service_started
+
+  backend:
+    profiles: ["app"]
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    environment:
+      NODE_ENV: production
+      HOST: "0.0.0.0"
+      PORT: "3000"
+      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:5173}
+      DATABASE_URL: postgresql://onussync:onussync_local_dev@postgres:5432/onussync
+      AI_SERVICE_URL: http://ai-backend:8001
+      AI_INTERNAL_AUTH_SECRET: ${AI_INTERNAL_AUTH_SECRET:-local-compose-internal-auth-secret-32c}
+      REDIS_URL: redis://redis:6379
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      ai-backend:
+        condition: service_healthy
 
 volumes:
   postgres_data:

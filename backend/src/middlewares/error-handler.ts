@@ -36,7 +36,7 @@ export function errorHandler(
       case 'entity.too.large':
         statusCode = 413;
         code = 'PAYLOAD_TOO_LARGE';
-        message = 'JSON request body exceeds the 100kb limit.';
+        message = 'JSON request body exceeds the size limit.';
         break;
       case 'charset.unsupported':
       case 'encoding.unsupported':

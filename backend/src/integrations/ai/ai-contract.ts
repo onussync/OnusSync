@@ -83,6 +83,31 @@ export interface AiRespondRequest {
     userMessage: string;
   };
   cacheContext?: AiCacheContext;
+  /**
+   * Consent the business system has verified for this turn (Step 12.03). Context for the model
+   * only: it grants nothing. Node.js re-checks consent before executing any lead or booking.
+   */
+  consent?: AiTurnConsent;
+}
+
+export const AI_CONSENT_SCOPES = ['lead_capture', 'appointment_booking'] as const;
+export type AiConsentScope = (typeof AI_CONSENT_SCOPES)[number];
+
+export interface AiTurnConsent {
+  grantedScopes: AiConsentScope[];
+}
+
+function validateTurnConsent(value: unknown): AiTurnConsent {
+  const record = asStrictRecord(value, ['grantedScopes'], 'consent');
+  if (!Array.isArray(record.grantedScopes) || record.grantedScopes.length < 1 || record.grantedScopes.length > 2) {
+    throw new HttpError(400, 'AI_CONTRACT_VALIDATION_ERROR', 'consent.grantedScopes must list 1 or 2 scopes.');
+  }
+  const grantedScopes: AiConsentScope[] = [];
+  for (const item of record.grantedScopes) {
+    const scope = validateEnum(item, AI_CONSENT_SCOPES, 'consent scope');
+    if (!grantedScopes.includes(scope)) grantedScopes.push(scope);
+  }
+  return { grantedScopes };
 }
 
 /** Trusted Node.js cache context; the AI service only uses it for semantic caching. */
@@ -323,7 +348,7 @@ export function validateAiDelegationClaims(value: unknown): AiDelegationClaims {
 export function validateAiRespondRequest(value: unknown): AiRespondRequest {
   const record = asStrictRecord(
     value,
-    ['contractVersion', 'requestId', 'idempotencyKey', 'deadlineAtMs', 'scope', 'assistant', 'conversation', 'cacheContext'],
+    ['contractVersion', 'requestId', 'idempotencyKey', 'deadlineAtMs', 'scope', 'assistant', 'conversation', 'cacheContext', 'consent'],
     'request',
   );
 
@@ -464,6 +489,7 @@ export function validateAiRespondRequest(value: unknown): AiRespondRequest {
     assistant,
     conversation: { messages, userMessage },
     ...(record.cacheContext !== undefined ? { cacheContext: validateCacheContext(record.cacheContext) } : {}),
+    ...(record.consent !== undefined ? { consent: validateTurnConsent(record.consent) } : {}),
   };
 }
 

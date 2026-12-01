@@ -1,3 +1,5 @@
+import type { VisitorContext } from '../modules/widget/widget.types.js';
+
 export type BusinessRole = 'owner' | 'operator';
 
 export interface AuthenticatedUser {
@@ -30,6 +32,7 @@ declare global {
       requestId?: string;
       auth?: AuthContext;
       tenant?: TenantContext;
+      visitor?: VisitorContext;
     }
   }
 }

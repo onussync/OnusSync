@@ -9,6 +9,7 @@ import { conversationsRouter } from '../conversations/conversations.routes.js';
 import { documentsRouter } from '../documents/documents.routes.js';
 import { leadsRouter } from '../leads/leads.routes.js';
 import { webhooksRouter } from '../webhooks/webhooks.routes.js';
+import { widgetInstallationsRouter } from '../widget/widget.routes.js';
 import { knowledgeSearchRouter } from '../retrieval/retrieval.routes.js';
 import {
   handleArchiveBusinessLocation,
@@ -75,3 +76,4 @@ businessesRouter.use('/:businessId/documents', documentsRouter);
 businessesRouter.use('/:businessId/knowledge', knowledgeSearchRouter);
 businessesRouter.use('/:businessId/leads', leadsRouter);
 businessesRouter.use('/:businessId/webhooks', webhooksRouter);
+businessesRouter.use('/:businessId/widget-installations', widgetInstallationsRouter);

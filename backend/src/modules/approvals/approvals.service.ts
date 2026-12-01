@@ -4,6 +4,7 @@ import type { AuthContext, TenantContext } from '../../types/express.js';
 import { HttpError } from '../../utils/http-error.js';
 import { getBookingRequestById } from '../appointments/appointments.repository.js';
 import { findAssistantVersionForTenant } from '../assistants/assistants.repository.js';
+import { resolveTurnPolicy, type ConversationTurnActor } from '../conversations/conversations.service.js';
 import {
   acquireConversationTurnLease,
   appendConversationMessage,
@@ -24,23 +25,86 @@ import type {
   ListApprovalsQuery,
 } from './approvals.types.js';
 
-function buildDeterministicOutcomeMessage(
+/**
+ * Visitor-facing outcome of a booking decision, used when no LangGraph workflow produces the
+ * reply. It names no internal IDs and omits the staff decision reason, which is written in the
+ * dashboard as an internal note.
+ */
+export function buildBookingOutcomeMessage(
   decision: 'approved' | 'rejected',
-  bookingId: string,
   bookingStatus: string,
-  reason?: string | null,
 ): string {
   if (decision === 'approved' && bookingStatus === 'confirmed') {
-    return `Your appointment booking (ID: ${bookingId}) has been approved and confirmed.`;
+    return 'Your appointment request has been approved and confirmed.';
   }
   if (bookingStatus === 'cancelled') {
-    return `Your appointment booking request (ID: ${bookingId}) was cancelled.`;
+    return 'Your appointment request was cancelled.';
   }
   if (bookingStatus === 'expired') {
-    return `Your appointment booking request (ID: ${bookingId}) expired before staff approval.`;
+    return 'Your appointment request expired before a staff member could review it.';
   }
-  const suffix = reason && reason.trim() ? ` Reason: ${reason.trim()}` : '';
-  return `Your appointment booking request (ID: ${bookingId}) was not approved.${suffix}`;
+  return 'Your appointment request was not approved. Please choose another time or contact us.';
+}
+
+/**
+ * Tell the conversation about a decision on a booking that has no suspended workflow (the
+ * `direct`/`langchain` orchestration modes, or a consumed LangGraph checkpoint). Idempotent via
+ * the same `approval-resume:<approvalId>` key as the workflow resume, so a decision produces at
+ * most one outcome message. A deleted conversation needs no message.
+ */
+async function appendBookingOutcomeMessage(params: {
+  businessId: string;
+  approval: ApprovalRequestRecord;
+  actorUserId: string;
+  bookingStatus: string;
+}): Promise<{ approval: ApprovalRequestRecord; resumedMessageId: string | null; resumeSucceeded: boolean }> {
+  const { approval, businessId, actorUserId, bookingStatus } = params;
+  if (!approval.conversationId) {
+    return { approval, resumedMessageId: approval.resumedMessageId, resumeSucceeded: true };
+  }
+  if (approval.resumeStatus === 'completed' && approval.resumedMessageId) {
+    return { approval, resumedMessageId: approval.resumedMessageId, resumeSucceeded: true };
+  }
+
+  const conversation = await findActiveConversationForTenant(businessId, approval.conversationId);
+  if (!conversation) {
+    return { approval, resumedMessageId: null, resumeSucceeded: true };
+  }
+
+  try {
+    const { message } = await appendConversationMessage({
+      businessId,
+      conversationId: conversation.id,
+      role: 'assistant',
+      authorUserId: null,
+      content: buildBookingOutcomeMessage(approval.status === 'approved' ? 'approved' : 'rejected', bookingStatus),
+      metadata: {
+        mode: 'deterministic',
+        approvalId: approval.id,
+        bookingId: approval.targetResourceId,
+        bookingStatus,
+      },
+      idempotencyKey: `approval-resume:${approval.id}`,
+    });
+    const updated = await recordApprovalResumeOutcome({
+      businessId,
+      approvalId: approval.id,
+      actorUserId,
+      resumeStatus: 'completed',
+      resumedMessageId: message.id,
+    });
+    return { approval: updated, resumedMessageId: message.id, resumeSucceeded: true };
+  } catch (error) {
+    // The decision is already committed; record the failure so staff can retry the notice.
+    const updated = await recordApprovalResumeOutcome({
+      businessId,
+      approvalId: approval.id,
+      actorUserId,
+      resumeStatus: 'failed',
+      errorCode: error instanceof HttpError ? error.code : 'OUTCOME_MESSAGE_FAILED',
+    });
+    return { approval: updated, resumedMessageId: null, resumeSucceeded: false };
+  }
 }
 
 async function attemptWorkflowResume(params: {
@@ -51,13 +115,12 @@ async function attemptWorkflowResume(params: {
   requestId?: string | undefined;
 }): Promise<{ approval: ApprovalRequestRecord; resumedMessageId: string | null; resumeSucceeded: boolean }> {
   const { approval, businessId, actorUserId, bookingStatus } = params;
-  if (
-    !approval.conversationId ||
-    !approval.threadId ||
-    !approval.workflowRunId ||
-    !approval.interruptId
-  ) {
+  if (!approval.conversationId) {
     return { approval, resumedMessageId: approval.resumedMessageId, resumeSucceeded: true };
+  }
+  if (!approval.threadId || !approval.workflowRunId || !approval.interruptId) {
+    // No suspended workflow to resume: send the visitor a deterministic outcome message instead.
+    return appendBookingOutcomeMessage({ businessId, approval, actorUserId, bookingStatus });
   }
 
   if (approval.resumeStatus === 'completed' && approval.resumedMessageId) {
@@ -114,6 +177,15 @@ async function attemptWorkflowResume(params: {
     const decision: 'approved' | 'rejected' =
       approval.status === 'approved' ? 'approved' : 'rejected';
 
+    // The workflow resumes in the conversation's own context. For a visitor conversation that is
+    // the owning visitor session with the visitor policy (public knowledge, visitor tools); the
+    // staff decider is recorded in the approval audit, not in the AI delegation.
+    const resumeActor: ConversationTurnActor =
+      conversation.channel === 'visitor' && conversation.visitorSessionId !== null
+        ? { type: 'visitor', sessionId: conversation.visitorSessionId }
+        : { type: 'staff', userId: actorUserId };
+    const resumePolicy = resolveTurnPolicy(resumeActor, assistantVersion);
+
     let answerText: string;
     let aiMode = 'gemini';
     let aiModel = 'resume';
@@ -130,8 +202,8 @@ async function attemptWorkflowResume(params: {
           assistantVersionId: conversation.assistantVersionId,
           conversationId: conversation.id,
           channel: conversation.channel,
-          actorType: 'staff',
-          actorId: actorUserId,
+          actorType: resumeActor.type,
+          actorId: resumeActor.type === 'staff' ? resumeActor.userId : resumeActor.sessionId,
         },
         assistant: {
           displayName: assistantVersion.displayName,
@@ -140,8 +212,8 @@ async function attemptWorkflowResume(params: {
           language: assistantVersion.language,
           tone: assistantVersion.tone,
           modelSettings: assistantVersion.modelSettings,
-          allowedTools: assistantVersion.allowedTools,
-          allowedKnowledgeScopes: assistantVersion.allowedKnowledgeScopes,
+          allowedTools: resumePolicy.allowedTools,
+          allowedKnowledgeScopes: resumePolicy.allowedKnowledgeScopes,
           knowledgeLocationScope: assistantVersion.knowledgeLocationScope,
           knowledgeLocationIds: assistantVersion.knowledgeLocationIds,
         },
@@ -326,11 +398,11 @@ export async function retryTenantApprovalResume(
       `Approval request in status "${approval.status}" cannot be resumed.`,
     );
   }
-  if (!approval.threadId || !approval.workflowRunId || !approval.interruptId || !approval.conversationId) {
+  if (!approval.conversationId) {
     throw new HttpError(
       409,
       'APPROVAL_NOT_RESUMABLE',
-      'Approval request is not bound to a suspended LangGraph workflow.',
+      'Approval request is not linked to a conversation.',
     );
   }
 
@@ -364,11 +436,9 @@ export async function retryTenantApprovalResume(
 
   if (!resumed.resumeSucceeded && !resumed.resumedMessageId) {
     // Allow deterministic message persistence if AI checkpoint is no longer present.
-    const msgContent = buildDeterministicOutcomeMessage(
+    const msgContent = buildBookingOutcomeMessage(
       approval.status === 'approved' ? 'approved' : 'rejected',
-      booking.id,
       bookingStatus,
-      approval.decisionReason,
     );
     const { message } = await appendConversationMessage({
       businessId: tenant.businessId,

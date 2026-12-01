@@ -61,7 +61,8 @@ function mapLead(row: LeadRow): LeadRecord {
 
 export async function createLead(
   businessId: string,
-  userId: string,
+  /** Staff creator, or null when a visitor's consented tool proposal creates the lead. */
+  userId: string | null,
   input: CreateLeadInput,
 ): Promise<{ lead: LeadRecord; replayed: boolean }> {
   const client = await postgresPool.connect();

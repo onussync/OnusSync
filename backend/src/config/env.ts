@@ -15,6 +15,11 @@ export function validateEnv(values: NodeJS.ProcessEnv) {
     throw new Error('PORT must be an integer between 1 and 65535.');
   }
 
+  const host = (values.HOST ?? '127.0.0.1').trim();
+  if (!host || /\s/.test(host)) {
+    throw new Error('HOST must be a valid non-empty bind address.');
+  }
+
   const nodeEnv = values.NODE_ENV ?? 'development';
 
   if (nodeEnv !== 'development' && nodeEnv !== 'test' && nodeEnv !== 'production') {
@@ -154,6 +159,13 @@ export function validateEnv(values: NodeJS.ProcessEnv) {
   const redisRateLimitLoginWindowSeconds = boundedInt(values, 'REDIS_RATE_LIMIT_LOGIN_WINDOW_SECONDS', 60, 1, 3600);
   const redisRateLimitAiMax = boundedInt(values, 'REDIS_RATE_LIMIT_AI_MAX', 30, 1, 1000);
   const redisRateLimitAiWindowSeconds = boundedInt(values, 'REDIS_RATE_LIMIT_AI_WINDOW_SECONDS', 60, 1, 3600);
+  // Step 12.01: public widget visitor sessions (lifetime and durable PostgreSQL quotas).
+  const widgetSessionTtlSeconds = boundedInt(values, 'WIDGET_SESSION_TTL_SECONDS', 1800, 60, 86_400);
+  const widgetSessionsPerInstallationPerHour = boundedInt(
+    values, 'WIDGET_SESSIONS_PER_INSTALLATION_PER_HOUR', 300, 1, 100_000,
+  );
+  const widgetSessionMaxConversations = boundedInt(values, 'WIDGET_SESSION_MAX_CONVERSATIONS', 3, 1, 50);
+  const widgetSessionMaxTurns = boundedInt(values, 'WIDGET_SESSION_MAX_TURNS', 30, 1, 500);
   // Step 09.03: internal MCP server for the AI worker (opt-in; direct tool transport stays default).
   const mcpServerEnabled = booleanFlag(values, 'MCP_SERVER_ENABLED', false);
 
@@ -185,8 +197,18 @@ export function validateEnv(values: NodeJS.ProcessEnv) {
     throw new Error('WEBHOOK_LEASE_SECONDS must exceed WEBHOOK_DELIVERY_TIMEOUT_MS by at least 5 seconds.');
   }
 
+  // Step 13.01: automated retention & cross-store cleanup worker (opt-in).
+  const retentionWorkerEnabled = booleanFlag(values, 'RETENTION_WORKER_ENABLED', false);
+  const retentionWorkerPollIntervalMs = boundedInt(
+    values,
+    'RETENTION_WORKER_POLL_INTERVAL_MS',
+    60_000,
+    1_000,
+    3_600_000,
+  );
+
   return {
-    port, nodeEnv, corsOrigins, aiServiceUrl, aiServiceTimeoutMs,
+    port, host, nodeEnv, corsOrigins, aiServiceUrl, aiServiceTimeoutMs,
     aiInternalAuthSecret, aiInternalAuthTokenTtlSeconds, aiInternalAuthIssuer, aiInternalAuthAudience,
     databaseUrl, databaseConnectionTimeoutMs, databaseIdleTimeoutMs, databaseQueryTimeoutMs,
     authSessionTtlMs, authLoginMaxAttempts, authLoginWindowMs, authLoginLockoutMs,
@@ -196,11 +218,14 @@ export function validateEnv(values: NodeJS.ProcessEnv) {
     redisRateLimitEnabled, redisRateLimitFailClosed,
     redisRateLimitLoginMax, redisRateLimitLoginWindowSeconds,
     redisRateLimitAiMax, redisRateLimitAiWindowSeconds,
+    widgetSessionTtlSeconds, widgetSessionsPerInstallationPerHour,
+    widgetSessionMaxConversations, widgetSessionMaxTurns,
     mcpServerEnabled,
     webhookWorkerEnabled, webhookSecretEncryptionKey, webhookSecretEncryptionKeyVersion,
     webhookDeliveryTimeoutMs, webhookMaxAttempts, webhookRetryBaseSeconds, webhookRetryMaxSeconds,
     webhookLeaseSeconds, webhookWorkerPollIntervalMs, webhookWorkerBatchSize,
     webhookAllowLoopbackTargets, webhookSecretRotationGraceSeconds,
+    retentionWorkerEnabled, retentionWorkerPollIntervalMs,
   } as const;
 }
 

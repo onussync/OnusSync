@@ -361,15 +361,39 @@ test('upstream 401 and 403 rejections produce safe 502 errors without leaking se
   assert.ok(!serializedLogs.includes('Bearer '));
 });
 
-test('upstream error statuses and empty responses produce safe 502 errors', async (t) => {
+test('unexpected upstream statuses and empty responses produce safe 502 contract errors', async (t) => {
   const errorLog = t.mock.method(console, 'error', () => {});
   reply.body = '{"detail":"private-value"}';
 
-  for (const statusCode of [204, 404, 500, 503]) {
+  for (const statusCode of [204, 404]) {
     reply.statusCode = statusCode;
     await assertAiError(502, 'AI_SERVICE_INVALID_RESPONSE', 'AI service returned an invalid response.');
   }
-  assert.equal(receivedRequests.length, 4);
+  assert.equal(receivedRequests.length, 2);
+  assert.ok(!JSON.stringify(errorLog.mock.calls).includes('private-value'));
+});
+
+test('provider outages (AI service 502/503) are retryable unavailability, not contract errors', async (t) => {
+  const errorLog = t.mock.method(console, 'error', () => {});
+  // FastAPI's mapping of a Gemini failure, e.g. a 503 "model overloaded" from the provider.
+  reply.body = '{"detail":"AI provider request failed. private-value"}';
+
+  for (const statusCode of [502, 503]) {
+    reply.statusCode = statusCode;
+    await assertAiError(503, 'AI_SERVICE_UNAVAILABLE', 'AI service is unavailable.');
+  }
+  const logged = JSON.stringify(errorLog.mock.calls);
+  assert.ok(logged.includes('upstream outage'));
+  assert.ok(logged.includes('503'));
+  assert.ok(!logged.includes('private-value'), 'upstream bodies are never logged');
+});
+
+test('an unexpected AI service 500 is a distinct, safe service error', async (t) => {
+  const errorLog = t.mock.method(console, 'error', () => {});
+  reply.statusCode = 500;
+  reply.body = '{"detail":"Traceback private-value"}';
+
+  await assertAiError(502, 'AI_SERVICE_ERROR', 'AI service failed to process the request.');
   assert.ok(!JSON.stringify(errorLog.mock.calls).includes('private-value'));
 });
 
