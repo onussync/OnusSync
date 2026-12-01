@@ -10,7 +10,7 @@ Selected target (Step `13.04`): **Render** (Dockerized `backend` + `ai-backend` 
 | `ai-backend/` | Render Web Service | `ai-backend/` (`ai-backend/Dockerfile`) | Python 3.12 + Uvicorn (`--host 0.0.0.0 --port ${PORT}`) | `GET /api/v1/health` |
 | PostgreSQL | Render Managed Postgres | — | PostgreSQL 17 | `preDeployCommand: npm run db:migrate` |
 | Qdrant | Qdrant Cloud | — | Managed cluster (Free/Starter) | `QDRANT_URL` + `QDRANT_API_KEY` |
-| `website/` | Vercel | `website/` (`website/vercel.json`) | `npm run build` -> `dist/` | `https://ai.tuneonus.com` |
+| `website/` | Vercel | `website/` (`website/vercel.json`) | `npm run build:vercel` (set in `website/vercel.json`: builds `chat-widget`, copies `onussync-widget.js` into `public/`, then `npm run build`) -> `dist/` | `https://ai.tuneonus.com` (widget script: `https://ai.tuneonus.com/onussync-widget.js`) |
 | `dashboard/` | Vercel | `dashboard/` (`dashboard/vercel.json`) | `npm run build` -> `dist/` | Staff dashboard SPA |
 
 ## 2. Staging and Production Environments
@@ -45,7 +45,7 @@ Selected target (Step `13.04`): **Render** (Dockerized `backend` + `ai-backend` 
 ### Vercel — `website/` and `dashboard/`
 - `website/`: `VITE_ONUSSYNC_API_URL`, `VITE_ONUSSYNC_INSTALLATION_ID` (from `npm run demo:seed` or dashboard), `VITE_DASHBOARD_URL`
 - `dashboard/`: `VITE_API_BASE_URL` (if not using a Vercel `/api` rewrite)
-- `dashboard/` (Widget page embed script, public values): `VITE_WIDGET_SCRIPT_URL` (hosted `onussync-widget.js`, e.g. the `website/` deployment's `/onussync-widget.js`) and `VITE_WIDGET_API_BASE_URL` (absolute backend origin that visitor widgets call; required when the dashboard uses the `/api` rewrite, otherwise defaults to an absolute `VITE_API_BASE_URL`). Unset values are shown as placeholders, never guessed.
+- `dashboard/` (Widget page embed script, public values): `VITE_WIDGET_SCRIPT_URL` (hosted `onussync-widget.js`: `https://ai.tuneonus.com/onussync-widget.js`, served by the `website/` deployment) and `VITE_WIDGET_API_BASE_URL` (absolute backend origin that visitor widgets call; required when the dashboard uses the `/api` rewrite, otherwise defaults to an absolute `VITE_API_BASE_URL`). Unset values are shown as placeholders, never guessed.
 
 ## 4. Database Migrations (`db:verify` and `db:migrate`)
 

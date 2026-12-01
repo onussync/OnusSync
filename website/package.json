@@ -8,7 +8,8 @@
     "build": "tsc -b && vite build",
     "lint": "eslint .",
     "preview": "vite preview",
-    "widget:sync": "node -e \"require('node:fs').copyFileSync('../chat-widget/dist/onussync-widget.js', 'public/onussync-widget.js')\""
+    "widget:sync": "node -e \"require('node:fs').copyFileSync('../chat-widget/dist/onussync-widget.js', 'public/onussync-widget.js')\"",
+    "build:vercel": "npm ci --prefix ../chat-widget && npm run build --prefix ../chat-widget && npm run widget:sync && npm run build"
   },
   "dependencies": {
     "lucide-react": "^1.82.0",
