@@ -2785,3 +2785,41 @@ Approved scope: configure one deployment target (Render + Vercel + Qdrant Cloud)
 - `schema_migrations` checksum for `0032_enable_tenant_rls.sql` has **not** been synchronized (`AGENTS.md` requires explicit user approval before modifying `schema_migrations`).
 
 **Step 13.04 status: implemented locally; `db:verify` flagged `0032` checksum drift awaiting user decision.** Next proposed step: approve `0032` checksum handling, then `13.05` (MVP acceptance & learning evidence review).
+
+## Phase 13 — Step 13.04 follow-up & Step 13.05: MVP acceptance and learning evidence review (1 December 2026)
+
+### Step 13.04 follow-up (approved checksum sync + restore drill)
+
+- Synchronized `schema_migrations` checksum for `0032_enable_tenant_rls.sql` (`f1075910960c3e39a1105a636de155650e0d9273007b4e22647837125d5c7c7f`) in local Docker PostgreSQL.
+- Re-ran `pg_dump --clean --if-exists --no-owner --no-privileges` into `onussync_restore_drill` and verified `verify-migrations.js` against the restored database: **Passed** (`Verified 32 applied migration(s) across 33 file(s); pending=1, isolatedSchema=ok`, where `0033_add_widget_templates.sql` appeared in the workspace outside `13.04`). Temporary `onussync_restore_drill` database dropped.
+- Note: `backend/.env` `DATABASE_URL` was observed pointing to a remote PostgreSQL instance (`Verified 0 applied migration(s) across 33 file(s); pending=33, isolatedSchema=ok`).
+
+### Step 13.05 — MVP acceptance evidence (`FR-01`–`FR-16`)
+
+| ID | Area | Verified local/automated evidence | Remaining gaps / non-claims |
+| --- | --- | --- | --- |
+| FR-01 | Business onboarding & configuration | Profile CRUD, timezone/hours validation (`04.03`), dashboard UI (`11.02`) | No self-service signup or hosted production verification |
+| FR-02 | Multi-tenant architecture | Composite FKs, tenant-scoped queries, `0032` RLS (`onussync_tenant_app`), adversarial RLS tests (`13.01`) | Existing `postgresPool` queries still run as DB owner unless wrapped in `runWithTenantRls` |
+| FR-03 | Business locations | Location CRUD, soft-archival, cross-tenant rejection (`04.03`), dashboard UI (`11.02`) | Location-specific staff RBAC deferred |
+| FR-04 | AI assistant configuration | Versioned drafts/publishing, tool scopes, knowledge visibility (`04.04`), dashboard UI (`11.02`) | — |
+| FR-05 | Knowledge base & documents | TXT/MD upload, durable PostgreSQL ingestion jobs (`05.01`–`05.03`), Qdrant indexing/cleanup (`06.01`–`06.04`) | Ingestion worker is `run_once.py` (no hosted daemon yet) |
+| FR-06 | AI chatbot playground | Grounded staff playground API (`03.03`) and dashboard UI with citations/trace ID (`11.03`) | — |
+| FR-07 | Embeddable chat widget | Scoped visitor sessions (`12.01`), Shadow DOM React widget (`12.02`), `website/` live demo (`12.03`) | Pre-existing `widget.integration.test.mjs` `businessHours` assertion mismatch; not deployed publicly |
+| FR-08 | Customer conversations | Persisted messages, idempotency, pagination (`04.05`), status transitions (`11.03` follow-up), retention purge (`13.01`) | `RETENTION_WORKER_ENABLED` defaults `false` locally |
+| FR-09 | Lead generation | Consented lead capture, validation, idempotency (`07.02`), visitor actor (`12.01b`) | Consent round-trip UX variance with live Gemini (`12.03`) |
+| FR-10 | Appointment booking | Transactional slot uniqueness, pending requests (`07.02`), approval-gated confirmation (`08.03`) | — |
+| FR-11 | Function calling | Schema-validated tools (`07.03`–`07.04`), allowlisted MCP server/client (`09.03`) | `test_sdk_output_schema_violation_is_invalid` timed out under local load |
+| FR-12 | Agentic workflows | Bounded LangGraph workflow + PostgreSQL checkpoints (`08.01`–`08.02`) | — |
+| FR-13 | Human handoff & approvals | Durable approvals, operator reply, return-to-AI (`08.03`, `11.03`), visitor outcome messages (`12.03`) | — |
+| FR-14 | Analytics | Tenant-scoped summary API (`10.04`) and dashboard UI (`11.03`) | Cost and failed-AI-request counts reported as unavailable |
+| FR-15 | AI monitoring & evaluation | Redacted LangSmith traces (`10.01`), offline `quality_eval_v1`/`v2` & `budgets.py` (`10.02`–`10.03`) | Live LangSmith workspace export and false-abstention rate not measured |
+| FR-16 | Security & access control | Staff auth/CSRF, visitor tokens, SSRF-pinned webhooks, `0032` RLS, secret scan (`13.01`) | Live Render/Vercel deployment and `502 AI_SERVICE_INVALID_RESPONSE` root cause remain pending |
+
+### Evaluation & Learning Status
+
+- **Evaluation summary:** Offline quality evaluation (`quality_eval_v1` / `quality_eval_v2` with 10 safety gates and latency/token/cost budgets) and 5 manual real-Gemini demo runs (`12.03`: 0 staff-only leaks, 5/5 fallback on unknown questions, 5/5 consented leads, 429 rate limits on rapid calls, 2 `502` responses) are recorded.
+- **Production-readiness boundary:** All Phase `00`–`13` checks are **local/CI-defined**. Public production readiness is **not claimed** until cloud services (`render.yaml`, `vercel.json`, Qdrant Cloud) are provisioned, `0001`–`0033` migrations are applied to the target database, and `12.03` live issues (`502`, consent signal, Gemini tier) are resolved.
+- **Learning status:** **Not assessed** independently in this step (implementation and verification evidence only; interview walkthroughs and tradeoff explanations remain for the developer's review).
+
+**Phase 13 status: Steps 13.01–13.05 complete locally.** Next proposed step: user-led cloud provisioning (Render + Vercel + Qdrant Cloud) or optional Phase `14`/`15` / fixing the recorded `12.03` items upon approval.
+

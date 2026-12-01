@@ -27,7 +27,7 @@ Selected target (Step `13.04`): **Render** (Dockerized `backend` + `ai-backend` 
 - `NODE_ENV=production`
 - `HOST=0.0.0.0`
 - `DATABASE_URL` (from Render Postgres)
-- `AI_SERVICE_URL` (`https://<render-ai-backend>.onrender.com`)
+- `AI_SERVICE_URL=https://onussync-ai-backend.onrender.com` (Node.js backend → AI service origin)
 - `AI_INTERNAL_AUTH_SECRET` (minimum 32 random chars, must match `ai-backend`)
 - `CORS_ORIGIN` (comma-separated exact origins, e.g. `https://dashboard.example.com`)
 - `RETENTION_WORKER_ENABLED=true`
@@ -37,7 +37,7 @@ Selected target (Step `13.04`): **Render** (Dockerized `backend` + `ai-backend` 
 - `AI_GENERATION_MODE=gemini`
 - `AI_GEMINI_API_KEY`
 - `AI_INTERNAL_AUTH_SECRET` (must match `backend`)
-- `AI_BACKEND_INTERNAL_API_URL` (`https://<render-backend>.onrender.com/api/v1/internal`)
+- `AI_BACKEND_SERVICE_URL=https://onussync-backend.onrender.com` (AI service → Node.js backend origin; the AI service appends its internal API paths)
 - `QDRANT_URL` and `QDRANT_API_KEY`
 - `LANGGRAPH_POSTGRES_DSN` (from Render Postgres)
 - `LANGSMITH_API_KEY` (optional, for tracing)

@@ -22,8 +22,8 @@ services:
         sync: false
       - key: AI_INTERNAL_AUTH_SECRET
         sync: false
-      - key: AI_BACKEND_INTERNAL_API_URL
-        sync: false
+      - key: AI_BACKEND_SERVICE_URL
+        value: https://onussync-backend.onrender.com
       - key: QDRANT_URL
         sync: false
       - key: QDRANT_API_KEY
@@ -53,7 +53,7 @@ services:
           name: onussync-postgres
           property: connectionString
       - key: AI_SERVICE_URL
-        sync: false
+        value: https://onussync-ai-backend.onrender.com
       - key: AI_INTERNAL_AUTH_SECRET
         sync: false
       - key: CORS_ORIGIN

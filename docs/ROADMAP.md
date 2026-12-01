@@ -148,7 +148,7 @@ Streaming is optional after a reliable completed-response path; if approved, ver
 | 13.02 | Approved service Dockerfiles and local multi-service setup | 13.01 | **Verified** in [PROGRESS.md](PROGRESS.md) (`HOST` env binding, `backend/Dockerfile`, `ai-backend/Dockerfile`, `.dockerignore`, `compose.yaml` `app` profile, non-root users, and `/api/v1/health` container smoke tests) |
 | 13.03 | GitHub Actions checks and reproducible build artifacts | 13.02 | **Verified** in [PROGRESS.md](PROGRESS.md) (`.github/workflows/ci.yml` with `contents: read`, PostgreSQL 17 service, backend/ai-backend/frontend/Docker jobs, and build artifact uploads; live GitHub runner execution pending push) |
 | 13.04 | Choose one deployment target and document staging, migrations, backups, rollback, and protected delivery | 13.03 | **Implemented** in [PROGRESS.md](PROGRESS.md) (`render.yaml`, `dashboard/vercel.json`, [DEPLOYMENT.md](DEPLOYMENT.md), `pg_dump`/`psql` restore drill; `db:verify` flagged `0032` checksum drift awaiting user approval to sync or re-apply) |
-| 13.05 | Review MVP acceptance evidence and learning evidence independently | 13.04 | Requirements demo and evaluation report recorded; no unsupported production-readiness claims |
+| 13.05 | Review MVP acceptance evidence and learning evidence independently | 13.04 | **Verified** in [PROGRESS.md](PROGRESS.md) (`FR-01`–`FR-16` acceptance review, evaluation summary, and explicit non-production-readiness / learning-status boundaries recorded) |
 
 Publishing/deploying requires approval of the concrete result. Do not deploy merely because it appears on this roadmap. AWS, Azure, and Google Cloud are comparison topics until one target is selected; Kubernetes is not required.
 
