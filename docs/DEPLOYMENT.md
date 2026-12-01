@@ -45,6 +45,7 @@ Selected target (Step `13.04`): **Render** (Dockerized `backend` + `ai-backend` 
 ### Vercel — `website/` and `dashboard/`
 - `website/`: `VITE_ONUSSYNC_API_URL`, `VITE_ONUSSYNC_INSTALLATION_ID` (from `npm run demo:seed` or dashboard), `VITE_DASHBOARD_URL`
 - `dashboard/`: `VITE_API_BASE_URL` (if not using a Vercel `/api` rewrite)
+- `dashboard/` (Widget page embed script, public values): `VITE_WIDGET_SCRIPT_URL` (hosted `onussync-widget.js`, e.g. the `website/` deployment's `/onussync-widget.js`) and `VITE_WIDGET_API_BASE_URL` (absolute backend origin that visitor widgets call; required when the dashboard uses the `/api` rewrite, otherwise defaults to an absolute `VITE_API_BASE_URL`). Unset values are shown as placeholders, never guessed.
 
 ## 4. Database Migrations (`db:verify` and `db:migrate`)
 
