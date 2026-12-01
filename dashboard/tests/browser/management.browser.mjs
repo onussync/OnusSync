@@ -111,11 +111,14 @@ test('mid-session 401s end the session once and sign-in returns to the same page
 });
 
 test('proactive expiry re-verifies at expiresAt and signs out an ended session', async (t) => {
-  const expiresAtMs = Date.now() + 2500;
+  // The session window starts at the first /auth/me, not at test start, so a slow page load
+  // under a parallel suite run cannot see an already-expired session on its first check.
+  let expiresAtMs = null;
   let checksAfterExpiry = 0;
   const { page } = await fixture(t, {
     api: ({ path, send }) => {
       if (path !== '/auth/me') return undefined;
+      expiresAtMs ??= Date.now() + 4000;
       if (Date.now() < expiresAtMs) return send(sessionPayload(new Date(expiresAtMs).toISOString()));
       checksAfterExpiry += 1;
       return send(apiError('AUTHENTICATION_REQUIRED', 'Authentication is required.'), 401);
@@ -124,7 +127,7 @@ test('proactive expiry re-verifies at expiresAt and signs out an ended session',
   await page.goto(`${baseUrl}/locations`);
   await page.getByRole('heading', { level: 1, name: 'Locations' }).waitFor();
   // No user action: the expiry timer re-verifies and ends the session.
-  await page.getByText('Session ended', { exact: true }).waitFor({ timeout: 8000 });
+  await page.getByText('Session ended', { exact: true }).waitFor({ timeout: 12000 });
   assert.equal(pathOf(page), '/login');
   await page.waitForTimeout(1500);
   assert.equal(checksAfterExpiry, 1, 'one re-verification, no polling loop');

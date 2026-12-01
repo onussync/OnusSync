@@ -2906,3 +2906,12 @@ Desktop-only "icons only" sidebar toggle for `dashboard/`. No backend changes, n
 ### Limitations
 
 - The workspace switcher is hidden while collapsed; expand the sidebar to switch workspace.
+
+## Fix: flaky proactive-expiry browser test (1 December 2026)
+
+`tests/browser/management.browser.mjs` › `proactive expiry re-verifies at expiresAt…` started its 2.5 s session window at test start. Under a full parallel suite run the page load could exceed that, so the first `/auth/me` already saw an expired session and the test timed out. The window now starts at the first `/auth/me` (4 s), and the "Session ended" wait is 12 s. Test-only change; no application code changed.
+
+| Check | Result |
+| --- | --- |
+| All mocked Chromium suites, run twice | **76/76 passed** both runs. |
+| `cd dashboard && npm run lint` | **Passed**. |
