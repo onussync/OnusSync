@@ -1,9 +1,15 @@
 import { useEffect, useState } from 'react';
 import { defaultBranding } from './config/branding.ts';
+import { AiUsageView } from './features/ai-usage/AiUsageView.tsx';
+import { AssistantsView } from './features/assistants/AssistantsView.tsx';
 import { AuditLogsView } from './features/audit-logs/AuditLogsView.tsx';
 import { LoginForm } from './features/auth/LoginForm.tsx';
+import { BillingView } from './features/billing/BillingView.tsx';
+import { KnowledgeBasesView } from './features/knowledge-bases/KnowledgeBasesView.tsx';
 import { OverviewView } from './features/overview/OverviewView.tsx';
 import { TenantsView } from './features/tenants/TenantsView.tsx';
+import { UsersView } from './features/users/UsersView.tsx';
+import { WidgetsView } from './features/widgets/WidgetsView.tsx';
 import { useTheme } from './hooks/useTheme.ts';
 import { AuthLayout } from './layouts/AuthLayout.tsx';
 import { PlatformShell, type PlatformSection } from './layouts/PlatformShell.tsx';
@@ -139,6 +145,25 @@ export function App() {
         <TenantsView
           key={`tenants-${tenantFilterVersion}`}
           initialStatusFilter={tenantStatusFilter}
+          onViewAuditLogs={handleOpenTenantAuditLogs}
+        />
+      )}
+      {activeSection === 'assistants' && (
+        <AssistantsView onViewAuditLogs={handleOpenTenantAuditLogs} />
+      )}
+      {activeSection === 'knowledge-bases' && (
+        <KnowledgeBasesView onViewAuditLogs={handleOpenTenantAuditLogs} />
+      )}
+      {activeSection === 'widgets' && (
+        <WidgetsView onViewAuditLogs={handleOpenTenantAuditLogs} />
+      )}
+      {activeSection === 'ai-usage' && <AiUsageView />}
+      {activeSection === 'billing' && (
+        <BillingView onViewAuditLogs={handleOpenTenantAuditLogs} />
+      )}
+      {activeSection === 'users' && (
+        <UsersView
+          currentUserId={session.user.id}
           onViewAuditLogs={handleOpenTenantAuditLogs}
         />
       )}

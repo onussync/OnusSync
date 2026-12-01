@@ -157,8 +157,8 @@ Publishing/deploying requires approval of the concrete result. Do not deploy mer
 | Step | Deliverable | Dependency | Verification / exit condition |
 | --- | --- | --- | --- |
 | 14.01 | Public product website (`website/`) with approved content, responsive UI, and onboarding entry | 13.05 and commercial scope approval | Branding, accessibility, rendering/search needs, and claims reviewed against actual capabilities |
-| 14.02 | Separate platform-admin permissions and audited operational APIs | 14.01 | Platform/staff boundary tests; support access explicitly scoped and logged |
-| 14.03 | Minimal super-admin UI (`super-admin/`) for approved operations | 14.02 | Privilege escalation and unintended transcript exposure checks |
+| 14.02 | Separate platform-admin permissions and audited operational APIs | 14.01 | **Verified** in [PROGRESS.md](PROGRESS.md) (migration `0034`, `platform_admins` + `platform_audit_logs` + `businesses.status`, `requirePlatformAdmin`, `/api/v1/platform/*` directory/suspend/activate/overview/audit-logs APIs, boundary & RLS tests) |
+| 14.03 | Minimal super-admin UI (`super-admin/`) for approved operations | 14.02 | **Verified** in [PROGRESS.md](PROGRESS.md) (standalone Vite/React/TS app in `super-admin/` using `/api/v1/platform/*`, CSRF protection, no staff auth or transcript endpoints, `typecheck`/`build`/`test` passed) |
 | 14.04 | Select next commercial requirement from FR-01 through FR-16 | 14.03 | Separate acceptance scope for billing, connectors, calendars, enterprise controls, or other chosen feature |
 
 ## Phase 15 — Optional advanced learning experiments

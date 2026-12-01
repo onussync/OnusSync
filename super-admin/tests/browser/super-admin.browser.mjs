@@ -352,3 +352,1029 @@ test('D. Overview: health indicators, degraded status alert, and tenant quick na
   await page.getByText('Suspended Corp').waitFor();
 });
 
+test('E. Users & Access: directory, user inspection, platform admin grant/revoke, session revoke, and memberships', async (t) => {
+  const TARGET_USER_ID = '44444444-4444-4444-8444-444444444444';
+  const MEMBERSHIP_ID = '55555555-5555-4555-8555-555555555555';
+
+  let userState = {
+    id: TARGET_USER_ID,
+    email: 'jordan@alphadental.test',
+    displayName: 'Jordan Lee',
+    createdAt: '2026-11-15T00:00:00.000Z',
+    updatedAt: '2026-12-01T09:00:00.000Z',
+    platformAdminStatus: 'none',
+    membershipCount: 0,
+    activeSessionCount: 2,
+    lastSeenAt: '2026-12-01T09:45:00.000Z',
+    platformAdmin: null,
+    memberships: [],
+  };
+
+  const { page, requests } = await createSuperAdminFixture(t, {
+    authenticated: true,
+    api: ({ path, query, method, body, send }) => {
+      if (path === '/platform/tenants' && method === 'GET') {
+        return send({
+          tenants: [makeTenant(TENANT_A_ID, 'Alpha Dental', 'active')],
+          pagination: { total: 1, limit: 100, offset: 0 },
+        });
+      }
+      if (path === '/platform/users' && method === 'GET') {
+        const matchesStatus =
+          !query.platformAdminStatus || userState.platformAdminStatus === query.platformAdminStatus;
+        const matchesSearch =
+          !query.search ||
+          userState.email.toLowerCase().includes(query.search.toLowerCase()) ||
+          userState.displayName.toLowerCase().includes(query.search.toLowerCase());
+        const users = matchesStatus && matchesSearch ? [userState] : [];
+        return send({
+          users,
+          pagination: { total: users.length, limit: 50, offset: 0 },
+        });
+      }
+      if (path === `/platform/users/${TARGET_USER_ID}` && method === 'GET') {
+        return send({ user: userState });
+      }
+      if (path === `/platform/users/${TARGET_USER_ID}/platform-admin/grant` && method === 'POST') {
+        userState = {
+          ...userState,
+          platformAdminStatus: 'active',
+          updatedAt: '2026-12-01T10:01:00.000Z',
+          platformAdmin: {
+            id: 'pa-2',
+            userId: TARGET_USER_ID,
+            status: 'active',
+            createdAt: '2026-12-01T10:01:00.000Z',
+            updatedAt: '2026-12-01T10:01:00.000Z',
+          },
+        };
+        return send({ user: userState, auditLogId: AUDIT_1_ID });
+      }
+      if (path === `/platform/users/${TARGET_USER_ID}/platform-admin/revoke` && method === 'POST') {
+        userState = {
+          ...userState,
+          platformAdminStatus: 'revoked',
+          activeSessionCount: 0,
+          updatedAt: '2026-12-01T10:02:00.000Z',
+          platformAdmin: {
+            id: 'pa-2',
+            userId: TARGET_USER_ID,
+            status: 'revoked',
+            createdAt: '2026-12-01T10:01:00.000Z',
+            updatedAt: '2026-12-01T10:02:00.000Z',
+          },
+        };
+        return send({ user: userState, auditLogId: AUDIT_2_ID, revokedSessionsCount: 2 });
+      }
+      if (path === `/platform/users/${TARGET_USER_ID}/memberships` && method === 'POST') {
+        userState = {
+          ...userState,
+          membershipCount: 1,
+          updatedAt: '2026-12-01T10:03:00.000Z',
+          memberships: [
+            {
+              id: MEMBERSHIP_ID,
+              businessId: TENANT_A_ID,
+              businessName: 'Alpha Dental',
+              businessStatus: 'active',
+              role: body.role,
+              createdAt: '2026-12-01T10:03:00.000Z',
+              updatedAt: '2026-12-01T10:03:00.000Z',
+            },
+          ],
+        };
+        return send({ user: userState, membershipId: MEMBERSHIP_ID, auditLogId: AUDIT_1_ID }, 201);
+      }
+      if (
+        path === `/platform/users/${TARGET_USER_ID}/memberships/${MEMBERSHIP_ID}` &&
+        method === 'PATCH'
+      ) {
+        userState = {
+          ...userState,
+          updatedAt: '2026-12-01T10:04:00.000Z',
+          memberships: userState.memberships.map((m) =>
+            m.id === MEMBERSHIP_ID ? { ...m, role: body.role } : m,
+          ),
+        };
+        return send({ user: userState, auditLogId: AUDIT_2_ID });
+      }
+      if (
+        path === `/platform/users/${TARGET_USER_ID}/memberships/${MEMBERSHIP_ID}` &&
+        method === 'DELETE'
+      ) {
+        userState = {
+          ...userState,
+          membershipCount: 0,
+          updatedAt: '2026-12-01T10:05:00.000Z',
+          memberships: [],
+        };
+        return send({ user: userState, auditLogId: AUDIT_1_ID });
+      }
+      if (path === '/platform/audit-logs' && method === 'GET') {
+        return send({ auditLogs: [], pagination: { total: 0, limit: 10, offset: 0 } });
+      }
+      return undefined;
+    },
+  });
+
+  await page.getByRole('button', { name: 'Users & Access' }).click();
+  await page.getByRole('heading', { name: 'Users & Access', level: 2 }).waitFor();
+  await page.getByText('Jordan Lee').waitFor();
+
+  // Inspect user
+  await page.getByRole('button', { name: 'Manage Access' }).click();
+  await page.getByRole('heading', { name: 'User Details: Jordan Lee' }).waitFor();
+
+  // Grant platform admin
+  await page.getByRole('button', { name: 'Grant Platform Admin' }).click();
+  await page.getByRole('dialog').waitFor();
+  await page.getByLabel('Audit Reason (optional)').fill('On-call escalation');
+  await page.getByRole('button', { name: 'Confirm' }).click();
+  await page.getByText(`Platform admin access granted to ${userState.email}.`).waitFor();
+
+  // Revoke platform admin
+  await page.getByRole('button', { name: 'Revoke Platform Admin' }).click();
+  await page.getByRole('dialog').waitFor();
+  await page.getByLabel('Audit Reason (required)').fill('Incident closed');
+  await page.getByRole('button', { name: 'Confirm' }).click();
+  await page.getByText(`Platform admin access revoked for ${userState.email}`).waitFor();
+
+  // Assign membership, change role, then remove
+  await page.getByRole('button', { name: 'Assign Membership' }).click();
+  await page.getByRole('dialog').waitFor();
+  await page.getByLabel('Tenant Role').selectOption('operator');
+  await page.getByRole('button', { name: 'Confirm' }).click();
+  await page.getByText(`Assigned operator membership to ${userState.email}.`).waitFor();
+
+  await page.getByRole('button', { name: 'Change Role' }).click();
+  await page.getByRole('dialog').waitFor();
+  await page.getByLabel('Tenant Role').selectOption('owner');
+  await page.getByLabel('Audit Reason (required)').fill('Promote to owner');
+  await page.getByRole('button', { name: 'Confirm' }).click();
+  await page.getByText(`Updated membership role to owner for ${userState.email}.`).waitFor();
+
+  await page.getByRole('button', { name: 'Remove' }).click();
+  await page.getByRole('dialog').waitFor();
+  await page.getByLabel('Audit Reason (required)').fill('Offboarding');
+  await page.getByRole('button', { name: 'Confirm' }).click();
+  await page.getByText(`Removed tenant membership from ${userState.email}.`).waitFor();
+
+  const mutationReqs = requests.filter((r) => ['POST', 'PATCH', 'DELETE'].includes(r.method));
+  assert.equal(mutationReqs.length, 5);
+  for (const req of mutationReqs) {
+    assert.equal(req.csrf, TEST_ADMIN_SESSION.session.csrfToken);
+  }
+});
+
+test('F. AI Assistants: directory filters, detail inspection, usage/config overview, and public access toggle', async (t) => {
+  const ASSISTANT_ID = '66666666-6666-4666-8666-666666666666';
+  const WIDGET_ID = '77777777-7777-4777-8777-777777777777';
+
+  let assistantState = {
+    id: ASSISTANT_ID,
+    businessId: TENANT_A_ID,
+    businessName: 'Alpha Dental',
+    businessStatus: 'active',
+    locationId: null,
+    locationName: null,
+    displayName: 'Alpha Concierge',
+    publishState: 'published',
+    publishedVersionNumber: 2,
+    draftVersionNumber: 3,
+    totalVersions: 3,
+    publicAccessStatus: 'active',
+    activeWidgetCount: 1,
+    disabledWidgetCount: 0,
+    healthStatus: 'degraded',
+    conversationCount: 24,
+    assistantResponseCount: 68,
+    toolFailureCount: 2,
+    lastActivityAt: '2026-12-01T10:15:00.000Z',
+    createdAt: '2026-11-10T00:00:00.000Z',
+    updatedAt: '2026-12-01T10:15:00.000Z',
+    publishedConfig: {
+      versionId: '88888888-8888-4888-8888-888888888888',
+      versionNumber: 2,
+      status: 'published',
+      displayName: 'Alpha Concierge',
+      language: 'en',
+      tone: 'professional',
+      modelSettings: { temperature: 0.2, maxOutputTokens: 512, maxContextMessages: 10 },
+      allowedTools: ['lookup_availability', 'request_lead_capture'],
+      allowedKnowledgeScopes: ['public'],
+      knowledgeLocationScope: 'business_wide',
+      selectedKnowledgeLocationCount: 0,
+      publishedAt: '2026-11-20T00:00:00.000Z',
+      updatedAt: '2026-11-20T00:00:00.000Z',
+    },
+    draftConfig: null,
+    usage: {
+      conversationsTotal: 24,
+      conversationsVisitor: 20,
+      conversationsPlayground: 4,
+      handoffsRequested: 1,
+      aiResponsesTotal: 68,
+      aiCompleted: 64,
+      aiAbstained: 4,
+      aiGrounded: 55,
+      exactCacheHits: 10,
+      semanticCacheHits: 5,
+      geminiResponses: 53,
+      mockResponses: 0,
+      inputTokens: 18500,
+      outputTokens: 6400,
+      totalTokens: 24900,
+      latencySampleSize: 53,
+      latencyAvgMs: 840,
+      latencyP95Ms: 1420,
+      toolFailures: 2,
+    },
+    widgetInstallations: [
+      {
+        id: WIDGET_ID,
+        name: 'Primary Booking Widget',
+        status: 'active',
+        allowedOriginCount: 2,
+        createdAt: '2026-11-21T00:00:00.000Z',
+        updatedAt: '2026-11-21T00:00:00.000Z',
+      },
+    ],
+  };
+
+  let failNextDisable = true;
+
+  const { page, requests } = await createSuperAdminFixture(t, {
+    authenticated: true,
+    api: ({ path, query, method, send }) => {
+      if (path === '/platform/tenants' && method === 'GET') {
+        return send({
+          tenants: [makeTenant(TENANT_A_ID, 'Alpha Dental', 'active')],
+          pagination: { total: 1, limit: 100, offset: 0 },
+        });
+      }
+      if (path === '/platform/assistants' && method === 'GET') {
+        const matchesPublish =
+          !query.publishState || assistantState.publishState === query.publishState;
+        const matchesAccess =
+          !query.publicAccessStatus ||
+          assistantState.publicAccessStatus === query.publicAccessStatus;
+        const matchesSearch =
+          !query.search ||
+          assistantState.displayName.toLowerCase().includes(query.search.toLowerCase()) ||
+          assistantState.businessName.toLowerCase().includes(query.search.toLowerCase());
+        const assistants = matchesPublish && matchesAccess && matchesSearch ? [assistantState] : [];
+        return send({
+          assistants,
+          pagination: { total: assistants.length, limit: 50, offset: 0 },
+        });
+      }
+      if (path === `/platform/assistants/${ASSISTANT_ID}` && method === 'GET') {
+        return send({ assistant: assistantState });
+      }
+      if (path === `/platform/assistants/${ASSISTANT_ID}/public-access/disable` && method === 'POST') {
+        if (failNextDisable) {
+          failNextDisable = false;
+          return send({ error: { code: 'TRANSIENT_FAILURE', message: 'Temporary error' } }, 500);
+        }
+        assistantState = {
+          ...assistantState,
+          publicAccessStatus: 'disabled',
+          activeWidgetCount: 0,
+          disabledWidgetCount: 1,
+          updatedAt: '2026-12-01T10:20:00.000Z',
+          widgetInstallations: assistantState.widgetInstallations.map((w) => ({
+            ...w,
+            status: 'disabled',
+          })),
+        };
+        return send({
+          assistant: assistantState,
+          updatedInstallationCount: 1,
+          revokedVisitorSessionCount: 3,
+          auditLogId: AUDIT_1_ID,
+        });
+      }
+      if (path === `/platform/assistants/${ASSISTANT_ID}/public-access/enable` && method === 'POST') {
+        assistantState = {
+          ...assistantState,
+          publicAccessStatus: 'active',
+          activeWidgetCount: 1,
+          disabledWidgetCount: 0,
+          updatedAt: '2026-12-01T10:25:00.000Z',
+          widgetInstallations: assistantState.widgetInstallations.map((w) => ({
+            ...w,
+            status: 'active',
+          })),
+        };
+        return send({
+          assistant: assistantState,
+          updatedInstallationCount: 1,
+          revokedVisitorSessionCount: 0,
+          auditLogId: AUDIT_2_ID,
+        });
+      }
+      if (path === '/platform/audit-logs' && method === 'GET') {
+        return send({ auditLogs: [], pagination: { total: 0, limit: 10, offset: 0 } });
+      }
+      return undefined;
+    },
+  });
+
+  await page.getByRole('button', { name: 'AI Assistants' }).click();
+  await page.getByRole('heading', { name: 'AI Assistants', level: 2 }).waitFor();
+  await page.getByText('Alpha Concierge').waitFor();
+
+  // Inspect assistant details
+  await page.getByRole('button', { name: 'Inspect' }).click();
+  await page.getByRole('heading', { name: 'Assistant Details: Alpha Concierge' }).waitFor();
+  await page.getByText('24,900').waitFor();
+  await page.getByText('Primary Booking Widget').waitFor();
+
+  // Disable public access with API error recovery
+  await page.getByRole('button', { name: 'Disable Public Access' }).click();
+  await page.getByRole('dialog').waitFor();
+  await page.getByLabel('Audit Reason (required)').fill('Tool failure investigation');
+  await page.getByRole('button', { name: 'Confirm Disable' }).click();
+  const modalAlert = await page.getByRole('dialog').getByRole('alert').textContent();
+  assert.match(modalAlert ?? '', /Temporary error \(TRANSIENT_FAILURE\)/);
+
+  // Retry succeeds
+  await page.getByRole('button', { name: 'Confirm Disable' }).click();
+  await page.getByText(/Disabled 1 widget installation\(s\) and revoked 3 visitor session\(s\)/).waitFor();
+
+  // Re-enable public access
+  await page.getByRole('button', { name: 'Enable Public Access' }).click();
+  await page.getByRole('dialog').waitFor();
+  await page.getByRole('button', { name: 'Confirm Enable' }).click();
+  await page.getByText(/Enabled 1 widget installation\(s\) for Alpha Concierge/).waitFor();
+
+  const postReqs = requests.filter((r) => r.method === 'POST');
+  assert.equal(postReqs.length, 3);
+  for (const req of postReqs) {
+    assert.equal(req.csrf, TEST_ADMIN_SESSION.session.csrfToken);
+  }
+});
+
+test('G. Knowledge Bases: Qdrant health, KB directory, document metadata, failed retry, and cache invalidation', async (t) => {
+  const DOC_READY_ID = '99999999-9999-4999-8999-999999999991';
+  const DOC_FAILED_ID = '99999999-9999-4999-8999-999999999992';
+  const VER_FAILED_ID = '99999999-9999-4999-8999-999999999993';
+
+  let kbState = {
+    businessId: TENANT_A_ID,
+    businessName: 'Alpha Dental',
+    businessStatus: 'active',
+    healthStatus: 'degraded',
+    totalDocuments: 2,
+    readyDocuments: 1,
+    processingDocuments: 0,
+    failedDocuments: 1,
+    publicDocuments: 1,
+    staffOnlyDocuments: 1,
+    totalChunks: 14,
+    activeBytes: 4096,
+    totalVersionBytes: 6144,
+    failedIngestionJobs: 1,
+    pendingIngestionJobs: 0,
+    failedCleanupJobs: 0,
+    pendingCleanupJobs: 0,
+    qdrantCollections: ['kb_v1_768'],
+    knowledgeEpoch: 3,
+    lastInvalidatedAt: '2026-12-01T08:00:00.000Z',
+    lastInvalidatedReason: 'initialized',
+    lastIndexedAt: '2026-12-01T09:00:00.000Z',
+    lastDocumentUpdatedAt: '2026-12-01T09:30:00.000Z',
+    recentFailures: [
+      {
+        id: 'fail-job-1',
+        jobKind: 'ingestion',
+        documentId: DOC_FAILED_ID,
+        documentTitle: 'Internal Pricing SOP',
+        documentVersionId: VER_FAILED_ID,
+        status: 'failed',
+        attemptCount: 3,
+        maxAttempts: 3,
+        lastError: 'Embedding timeout',
+        updatedAt: '2026-12-01T09:30:00.000Z',
+      },
+    ],
+  };
+
+  let docsState = [
+    {
+      id: DOC_READY_ID,
+      businessId: TENANT_A_ID,
+      title: 'Public FAQ',
+      visibility: 'public',
+      status: 'ready',
+      locationId: null,
+      locationName: null,
+      currentVersionNumber: 1,
+      activeVersionId: 'ver-ready-1',
+      latestVersionId: 'ver-ready-1',
+      latestVersionStatus: 'ready',
+      sourceFilename: 'faq.md',
+      mimeType: 'text/markdown',
+      byteSize: 4096,
+      charCount: 3800,
+      chunkCount: 14,
+      qdrantCollection: 'kb_v1_768',
+      embeddingModel: 'gemini-embedding-001',
+      embeddingDimensions: 768,
+      indexedAt: '2026-12-01T09:00:00.000Z',
+      failureReason: null,
+      createdAt: '2026-11-20T00:00:00.000Z',
+      updatedAt: '2026-12-01T09:00:00.000Z',
+    },
+    {
+      id: DOC_FAILED_ID,
+      businessId: TENANT_A_ID,
+      title: 'Internal Pricing SOP',
+      visibility: 'staff_only',
+      status: 'failed',
+      locationId: null,
+      locationName: null,
+      currentVersionNumber: 1,
+      activeVersionId: null,
+      latestVersionId: VER_FAILED_ID,
+      latestVersionStatus: 'failed',
+      sourceFilename: 'sop.txt',
+      mimeType: 'text/plain',
+      byteSize: 2048,
+      charCount: 1900,
+      chunkCount: 0,
+      qdrantCollection: null,
+      embeddingModel: null,
+      embeddingDimensions: null,
+      indexedAt: null,
+      failureReason: 'Embedding timeout',
+      createdAt: '2026-12-01T09:20:00.000Z',
+      updatedAt: '2026-12-01T09:30:00.000Z',
+    },
+  ];
+
+  let failNextRetry = true;
+
+  const { page, requests } = await createSuperAdminFixture(t, {
+    authenticated: true,
+    api: ({ path, query, method, send }) => {
+      if (path === '/platform/knowledge-bases' && method === 'GET') {
+        const matchesHealth = !query.healthStatus || kbState.healthStatus === query.healthStatus;
+        const matchesSearch =
+          !query.search || kbState.businessName.toLowerCase().includes(query.search.toLowerCase());
+        const knowledgeBases = matchesHealth && matchesSearch ? [kbState] : [];
+        return send({
+          knowledgeBases,
+          qdrantHealth: {
+            aiServiceStatus: 'ready',
+            collectionsCount: 1,
+            collections: [
+              {
+                name: 'kb_v1_768',
+                indexedVersionCount: 1,
+                totalChunks: 14,
+                embeddingModel: 'gemini-embedding-001',
+                embeddingDimensions: 768,
+                lastIndexedAt: '2026-12-01T09:00:00.000Z',
+              },
+            ],
+            failedCleanupJobsTotal: 0,
+            pendingCleanupJobsTotal: 0,
+          },
+          pagination: { total: knowledgeBases.length, limit: 50, offset: 0 },
+        });
+      }
+      if (path === `/platform/knowledge-bases/${TENANT_A_ID}` && method === 'GET') {
+        const filteredDocs = docsState.filter((doc) => {
+          if (query.documentStatus && doc.status !== query.documentStatus) return false;
+          if (query.visibility && doc.visibility !== query.visibility) return false;
+          if (
+            query.search &&
+            !doc.title.toLowerCase().includes(query.search.toLowerCase()) &&
+            !(doc.sourceFilename ?? '').toLowerCase().includes(query.search.toLowerCase())
+          ) {
+            return false;
+          }
+          return true;
+        });
+        return send({
+          knowledgeBase: kbState,
+          documents: filteredDocs,
+          pagination: { total: filteredDocs.length, limit: 25, offset: 0 },
+        });
+      }
+      if (
+        path === `/platform/knowledge-bases/documents/${DOC_FAILED_ID}/versions/${VER_FAILED_ID}/retry` &&
+        method === 'POST'
+      ) {
+        if (failNextRetry) {
+          failNextRetry = false;
+          return send({ error: { code: 'TRANSIENT_DB_ERROR', message: 'Queue busy' } }, 500);
+        }
+        docsState = docsState.map((doc) =>
+          doc.id === DOC_FAILED_ID
+            ? { ...doc, status: 'uploaded', latestVersionStatus: 'uploaded', failureReason: null }
+            : doc,
+        );
+        kbState = {
+          ...kbState,
+          healthStatus: 'healthy',
+          processingDocuments: 1,
+          failedDocuments: 0,
+          failedIngestionJobs: 0,
+          pendingIngestionJobs: 1,
+          recentFailures: [],
+        };
+        return send({
+          businessId: TENANT_A_ID,
+          documentId: DOC_FAILED_ID,
+          versionId: VER_FAILED_ID,
+          versionNumber: 1,
+          documentStatus: 'uploaded',
+          versionStatus: 'uploaded',
+          auditLogId: AUDIT_1_ID,
+        });
+      }
+      if (path === `/platform/knowledge-bases/${TENANT_A_ID}/invalidate-cache` && method === 'POST') {
+        kbState = {
+          ...kbState,
+          knowledgeEpoch: kbState.knowledgeEpoch + 1,
+          lastInvalidatedAt: '2026-12-01T10:30:00.000Z',
+        };
+        return send({
+          businessId: TENANT_A_ID,
+          knowledgeEpoch: kbState.knowledgeEpoch,
+          lastInvalidatedAt: kbState.lastInvalidatedAt,
+          auditLogId: AUDIT_2_ID,
+        });
+      }
+      return undefined;
+    },
+  });
+
+  await page.getByRole('button', { name: 'Knowledge Bases' }).click();
+  await page.getByRole('heading', { name: 'Knowledge Bases', level: 2 }).waitFor();
+  await page.getByText('kb_v1_768').first().waitFor();
+  await page.getByText('Alpha Dental').waitFor();
+
+  // Inspect tenant KB
+  await page.getByRole('button', { name: 'Inspect' }).click();
+  await page.getByRole('heading', { name: 'Knowledge Base: Alpha Dental' }).waitFor();
+  await page.getByText('Internal Pricing SOP').first().waitFor();
+
+  // Retry failed document with error recovery
+  await page.getByRole('button', { name: 'Retry' }).click();
+  await page.getByRole('dialog').waitFor();
+  await page.getByLabel('Audit Reason (required)').fill('Provider outage resolved');
+  await page.getByRole('button', { name: 'Confirm Retry' }).click();
+  const modalAlert = await page.getByRole('dialog').getByRole('alert').textContent();
+  assert.match(modalAlert ?? '', /Queue busy \(TRANSIENT_DB_ERROR\)/);
+
+  await page.getByRole('button', { name: 'Confirm Retry' }).click();
+  await page.getByText(/Queued ingestion retry for Internal Pricing SOP/).waitFor();
+
+  // Invalidate cache from detail panel
+  await page.getByRole('button', { name: 'Invalidate Cache' }).last().click();
+  await page.getByRole('dialog').waitFor();
+  await page.getByLabel('Audit Reason (required)').fill('Refresh retrieval epoch');
+  await page.getByRole('button', { name: 'Confirm Cache Invalidation' }).click();
+  await page.getByText(/Invalidated retrieval cache for Alpha Dental \(epoch 4\)/).waitFor();
+
+  const postReqs = requests.filter((r) => r.method === 'POST');
+  assert.equal(postReqs.length, 3);
+  for (const req of postReqs) {
+    assert.equal(req.csrf, TEST_ADMIN_SESSION.session.csrfToken);
+  }
+});
+
+test('H. Widgets: directory filters, diagnostics, allowed origins, session stats, and disable/enable', async (t) => {
+  const WIDGET_ID = 'aaaaaaaa-1111-4111-8111-111111111111';
+  const ASSISTANT_ID = 'bbbbbbbb-2222-4222-8222-222222222222';
+
+  let widgetState = {
+    id: WIDGET_ID,
+    businessId: TENANT_A_ID,
+    businessName: 'Alpha Dental',
+    businessStatus: 'active',
+    assistantId: ASSISTANT_ID,
+    assistantDisplayName: 'Alpha Concierge',
+    assistantPublished: true,
+    assistantAllowsPublicScope: true,
+    name: 'Main Booking Widget',
+    template: 'professional-light',
+    status: 'active',
+    healthStatus: 'healthy',
+    allowedOriginsCount: 2,
+    activeSessionsCount: 4,
+    totalSessionsCount: 18,
+    totalConversationsCount: 15,
+    totalTurnsCount: 62,
+    lastSessionAt: '2026-12-01T10:15:00.000Z',
+    createdAt: '2026-11-15T00:00:00.000Z',
+    updatedAt: '2026-12-01T10:15:00.000Z',
+    allowedOrigins: ['https://alphadental.example.com', 'https://book.alphadental.example.com'],
+    sessionStats: {
+      totalSessions: 18,
+      activeSessions: 4,
+      revokedSessions: 2,
+      expiredSessions: 12,
+      sessionsLastHour: 6,
+      hourlySessionQuota: 300,
+      lastSessionAt: '2026-12-01T10:15:00.000Z',
+    },
+    usageStats: {
+      totalConversations: 15,
+      totalTurns: 62,
+    },
+    originBreakdown: [
+      {
+        origin: 'https://alphadental.example.com',
+        totalSessions: 12,
+        activeSessions: 3,
+        totalConversations: 10,
+        lastSessionAt: '2026-12-01T10:15:00.000Z',
+      },
+      {
+        origin: 'https://book.alphadental.example.com',
+        totalSessions: 6,
+        activeSessions: 1,
+        totalConversations: 5,
+        lastSessionAt: '2026-12-01T09:50:00.000Z',
+      },
+    ],
+    diagnostics: {
+      tenantActive: true,
+      installationActive: true,
+      assistantPublished: true,
+      assistantAllowsPublicScope: true,
+      hasAllowedOrigins: true,
+      issues: [],
+    },
+  };
+
+  let failNextDisable = true;
+
+  const { page, requests } = await createSuperAdminFixture(t, {
+    authenticated: true,
+    api: ({ path, query, method, send }) => {
+      if (path === '/platform/tenants' && method === 'GET') {
+        return send({
+          tenants: [makeTenant(TENANT_A_ID, 'Alpha Dental', 'active')],
+          pagination: { total: 1, limit: 100, offset: 0 },
+        });
+      }
+      if (path === '/platform/widgets' && method === 'GET') {
+        const matchesStatus = !query.status || widgetState.status === query.status;
+        const matchesHealth = !query.healthStatus || widgetState.healthStatus === query.healthStatus;
+        const matchesSearch =
+          !query.search ||
+          widgetState.name.toLowerCase().includes(query.search.toLowerCase()) ||
+          widgetState.businessName.toLowerCase().includes(query.search.toLowerCase());
+        const widgets = matchesStatus && matchesHealth && matchesSearch ? [widgetState] : [];
+        return send({
+          widgets,
+          pagination: { total: widgets.length, limit: 50, offset: 0 },
+        });
+      }
+      if (path === `/platform/widgets/${WIDGET_ID}` && method === 'GET') {
+        return send({ widget: widgetState });
+      }
+      if (path === `/platform/widgets/${WIDGET_ID}/disable` && method === 'POST') {
+        if (failNextDisable) {
+          failNextDisable = false;
+          return send({ error: { code: 'TRANSIENT_FAILURE', message: 'Temporary error' } }, 500);
+        }
+        widgetState = {
+          ...widgetState,
+          status: 'disabled',
+          healthStatus: 'disabled',
+          activeSessionsCount: 0,
+          updatedAt: '2026-12-01T10:20:00.000Z',
+          sessionStats: {
+            ...widgetState.sessionStats,
+            activeSessions: 0,
+            revokedSessions: 6,
+          },
+          diagnostics: {
+            ...widgetState.diagnostics,
+            installationActive: false,
+            issues: ['Widget installation is disabled.'],
+          },
+        };
+        return send({
+          widget: widgetState,
+          revokedVisitorSessionCount: 4,
+          auditLogId: AUDIT_1_ID,
+        });
+      }
+      if (path === `/platform/widgets/${WIDGET_ID}/enable` && method === 'POST') {
+        widgetState = {
+          ...widgetState,
+          status: 'active',
+          healthStatus: 'healthy',
+          updatedAt: '2026-12-01T10:25:00.000Z',
+          diagnostics: {
+            ...widgetState.diagnostics,
+            installationActive: true,
+            issues: [],
+          },
+        };
+        return send({
+          widget: widgetState,
+          revokedVisitorSessionCount: 0,
+          auditLogId: AUDIT_2_ID,
+        });
+      }
+      if (path === '/platform/audit-logs' && method === 'GET') {
+        return send({ auditLogs: [], pagination: { total: 0, limit: 10, offset: 0 } });
+      }
+      return undefined;
+    },
+  });
+
+  await page.getByRole('button', { name: 'Widgets' }).click();
+  await page.getByRole('heading', { name: 'Widgets', level: 2 }).waitFor();
+  await page.getByText('Main Booking Widget').waitFor();
+
+  // Inspect widget details
+  await page.getByRole('button', { name: 'Inspect' }).click();
+  await page.getByRole('heading', { name: 'Widget Details: Main Booking Widget' }).waitFor();
+  await page.getByText('https://alphadental.example.com').waitFor();
+  await page.getByText('6 / 300').waitFor();
+
+  // Disable widget with error recovery
+  await page.getByRole('button', { name: 'Disable Widget' }).click();
+  await page.getByRole('dialog').waitFor();
+  await page.getByLabel('Audit Reason (required)').fill('Investigating origin spike');
+  await page.getByRole('button', { name: 'Confirm Disable' }).click();
+  const modalAlert = await page.getByRole('dialog').getByRole('alert').textContent();
+  assert.match(modalAlert ?? '', /Temporary error \(TRANSIENT_FAILURE\)/);
+
+  await page.getByRole('button', { name: 'Confirm Disable' }).click();
+  await page
+    .getByText(/Disabled widget "Main Booking Widget" and revoked 4 active visitor session\(s\)/)
+    .waitFor();
+
+  // Re-enable widget
+  await page.getByRole('button', { name: 'Enable Widget' }).click();
+  await page.getByRole('dialog').waitFor();
+  await page.getByRole('button', { name: 'Confirm Enable' }).click();
+  await page.getByText(/Enabled widget "Main Booking Widget"/).waitFor();
+
+  const postReqs = requests.filter((r) => r.method === 'POST');
+  assert.equal(postReqs.length, 3);
+  for (const req of postReqs) {
+    assert.equal(req.csrf, TEST_ADMIN_SESSION.session.csrfToken);
+  }
+});
+
+test('I. AI Usage & Costs: overview metrics, cost-unavailable state, filters, pagination, tenant detail, and error retry', async (t) => {
+  let failOverviewOnce = true;
+
+  const tenantAlpha = {
+    businessId: TENANT_A_ID,
+    businessName: 'Alpha Dental',
+    businessStatus: 'active',
+    totalResponses: 42,
+    completedResponses: 40,
+    abstainedResponses: 2,
+    toolFailures: 1,
+    inputTokens: 12000,
+    outputTokens: 4500,
+    totalTokens: 16500,
+    responsesWithUsage: 42,
+    responsesWithoutUsage: 0,
+    latencyAvgMs: 790,
+    estimatedCostUsd: null,
+  };
+
+  const tenantBeta = {
+    businessId: TENANT_B_ID,
+    businessName: 'Beta Wellness',
+    businessStatus: 'suspended',
+    totalResponses: 8,
+    completedResponses: 7,
+    abstainedResponses: 1,
+    toolFailures: 0,
+    inputTokens: 2000,
+    outputTokens: 800,
+    totalTokens: 2800,
+    responsesWithUsage: 8,
+    responsesWithoutUsage: 0,
+    latencyAvgMs: 650,
+    estimatedCostUsd: null,
+  };
+
+  const { page, requests } = await createSuperAdminFixture(t, {
+    authenticated: true,
+    api: ({ path, query, method, send }) => {
+      if (path === '/platform/tenants' && method === 'GET') {
+        return send({
+          tenants: [
+            makeTenant(TENANT_A_ID, 'Alpha Dental', 'active'),
+            makeTenant(TENANT_B_ID, 'Beta Wellness', 'suspended'),
+          ],
+          pagination: { total: 2, limit: 100, offset: 0 },
+        });
+      }
+      if (path === '/platform/ai-usage/overview' && method === 'GET') {
+        if (failOverviewOnce) {
+          failOverviewOnce = false;
+          return send({ error: { code: 'TRANSIENT_FAILURE', message: 'Query timeout' } }, 500);
+        }
+        const filteredAlphaOnly = query.businessId === TENANT_A_ID;
+        return send({
+          range: { from: '2026-11-01T00:00:00.000Z', to: '2026-12-01T23:59:59.999Z', timezone: 'UTC' },
+          filters: {
+            businessId: query.businessId ?? null,
+            provider: query.provider ?? null,
+            model: query.model ?? null,
+          },
+          metrics: {
+            totalResponses: filteredAlphaOnly ? 42 : 50,
+            completedResponses: filteredAlphaOnly ? 40 : 47,
+            abstainedResponses: filteredAlphaOnly ? 2 : 3,
+            groundedResponses: filteredAlphaOnly ? 38 : 45,
+            exactCacheHits: 5,
+            semanticCacheHits: 2,
+            toolFailures: filteredAlphaOnly ? 1 : 1,
+            failedRequestsAvailable: false,
+            failedRequestsUnavailableReason:
+              'Failed AI requests (timeouts/5xx) are not persisted to conversation_messages; only completed, abstained, and tool-execution failures are recorded.',
+            tokens: {
+              input: filteredAlphaOnly ? 12000 : 14000,
+              output: filteredAlphaOnly ? 4500 : 5300,
+              total: filteredAlphaOnly ? 16500 : 19300,
+              responsesWithUsage: filteredAlphaOnly ? 42 : 50,
+              responsesWithoutUsage: 0,
+            },
+            latencyMs: { sampleSize: 43, avg: 760, p50: 710, p95: 1320, max: 1850 },
+            cost: {
+              costAvailable: false,
+              estimatedCostUsd: null,
+              currency: null,
+              pricingSource: null,
+              reason: 'No verified model pricing source is configured; token totals are reported instead.',
+            },
+          },
+        });
+      }
+      if (path === '/platform/ai-usage/trends' && method === 'GET') {
+        return send({
+          range: { from: '2026-11-01T00:00:00.000Z', to: '2026-12-01T23:59:59.999Z', timezone: 'UTC' },
+          filters: { businessId: null, provider: null, model: null },
+          costAvailable: false,
+          costUnavailableReason: 'No verified model pricing source is configured.',
+          points: [
+            {
+              date: '2026-12-01',
+              totalResponses: 50,
+              completedResponses: 47,
+              abstainedResponses: 3,
+              toolFailures: 1,
+              inputTokens: 14000,
+              outputTokens: 5300,
+              totalTokens: 19300,
+              responsesWithUsage: 50,
+              latencyAvgMs: 760,
+              estimatedCostUsd: null,
+            },
+          ],
+        });
+      }
+      if (path === '/platform/ai-usage/tenants' && method === 'GET') {
+        const list = query.businessId === TENANT_A_ID ? [tenantAlpha] : [tenantAlpha, tenantBeta];
+        return send({
+          range: { from: '2026-11-01T00:00:00.000Z', to: '2026-12-01T23:59:59.999Z', timezone: 'UTC' },
+          costAvailable: false,
+          costUnavailableReason: 'No verified model pricing source is configured.',
+          tenants: list,
+          pagination: { total: list.length, limit: 25, offset: 0 },
+        });
+      }
+      if (path === `/platform/ai-usage/tenants/${TENANT_A_ID}` && method === 'GET') {
+        return send({
+          range: { from: '2026-11-01T00:00:00.000Z', to: '2026-12-01T23:59:59.999Z', timezone: 'UTC' },
+          costAvailable: false,
+          costUnavailableReason: 'No verified model pricing source is configured.',
+          tenant: {
+            ...tenantAlpha,
+            byProvider: [
+              {
+                provider: 'gemini',
+                totalResponses: 42,
+                completedResponses: 40,
+                abstainedResponses: 2,
+                toolFailures: 1,
+                inputTokens: 12000,
+                outputTokens: 4500,
+                totalTokens: 16500,
+                responsesWithUsage: 42,
+                responsesWithoutUsage: 0,
+                latencyAvgMs: 790,
+                estimatedCostUsd: null,
+              },
+            ],
+            byModel: [
+              {
+                provider: 'gemini',
+                model: 'gemini-2.5-flash-lite',
+                totalResponses: 42,
+                completedResponses: 40,
+                abstainedResponses: 2,
+                toolFailures: 1,
+                inputTokens: 12000,
+                outputTokens: 4500,
+                totalTokens: 16500,
+                responsesWithUsage: 42,
+                responsesWithoutUsage: 0,
+                latencyAvgMs: 790,
+                estimatedCostUsd: null,
+              },
+            ],
+          },
+        });
+      }
+      if (path === '/platform/ai-usage/providers' && method === 'GET') {
+        return send({
+          range: { from: '2026-11-01T00:00:00.000Z', to: '2026-12-01T23:59:59.999Z', timezone: 'UTC' },
+          costAvailable: false,
+          costUnavailableReason: 'No verified model pricing source is configured.',
+          providers: [
+            {
+              provider: 'gemini',
+              totalResponses: 50,
+              completedResponses: 47,
+              abstainedResponses: 3,
+              toolFailures: 1,
+              inputTokens: 14000,
+              outputTokens: 5300,
+              totalTokens: 19300,
+              responsesWithUsage: 50,
+              responsesWithoutUsage: 0,
+              latencyAvgMs: 760,
+              estimatedCostUsd: null,
+            },
+          ],
+        });
+      }
+      if (path === '/platform/ai-usage/models' && method === 'GET') {
+        return send({
+          range: { from: '2026-11-01T00:00:00.000Z', to: '2026-12-01T23:59:59.999Z', timezone: 'UTC' },
+          costAvailable: false,
+          costUnavailableReason: 'No verified model pricing source is configured.',
+          models: [
+            {
+              provider: 'gemini',
+              model: 'gemini-2.5-flash-lite',
+              totalResponses: 50,
+              completedResponses: 47,
+              abstainedResponses: 3,
+              toolFailures: 1,
+              inputTokens: 14000,
+              outputTokens: 5300,
+              totalTokens: 19300,
+              responsesWithUsage: 50,
+              responsesWithoutUsage: 0,
+              latencyAvgMs: 760,
+              estimatedCostUsd: null,
+            },
+          ],
+          pagination: { total: 1, limit: 25, offset: 0 },
+        });
+      }
+      return undefined;
+    },
+  });
+
+  await page.getByRole('button', { name: 'AI Usage & Costs' }).click();
+  await page.getByRole('heading', { name: 'AI Usage & Costs', level: 2 }).waitFor();
+
+  // Initial load error -> Retry
+  const errorAlert = await page.getByRole('alert').textContent();
+  assert.match(errorAlert ?? '', /Query timeout \(TRANSIENT_FAILURE\)/);
+  await page.getByRole('button', { name: 'Retry' }).click();
+
+  // Overview metrics & cost-unavailable banner appear
+  await page.getByText(/Estimated Cost: Unavailable\./).waitFor();
+  await page.getByText('19,300').first().waitFor();
+  await page.getByText('gemini-2.5-flash-lite').first().waitFor();
+
+  // Filter by tenant + provider
+  await page.getByLabel('Filter by tenant').selectOption(TENANT_A_ID);
+  await page.getByLabel('Filter by provider').selectOption('gemini');
+  await page.getByRole('button', { name: 'Apply Filters' }).click();
+  await page.getByText('16,500').first().waitFor();
+
+  // Inspect tenant detail panel
+  await page.getByRole('button', { name: 'Inspect' }).first().click();
+  await page.getByRole('heading', { name: 'Tenant AI Usage: Alpha Dental' }).waitFor();
+  await page
+    .getByRole('region', { name: 'Tenant AI usage details' })
+    .getByRole('heading', { name: 'Provider Breakdown' })
+    .waitFor();
+
+  const overviewReqs = requests.filter((r) => r.path === '/platform/ai-usage/overview');
+  assert.ok(overviewReqs.length >= 2);
+});
+

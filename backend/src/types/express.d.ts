@@ -1,6 +1,7 @@
 import type { VisitorContext } from '../modules/widget/widget.types.js';
 
 export type BusinessRole = 'owner' | 'operator';
+export type TenantStatus = 'active' | 'suspended';
 
 export interface AuthenticatedUser {
   id: string;
@@ -24,6 +25,13 @@ export interface TenantContext {
   businessId: string;
   businessName: string;
   role: BusinessRole;
+  status: TenantStatus;
+}
+
+export interface PlatformAdminContext {
+  id: string;
+  userId: string;
+  status: 'active';
 }
 
 declare global {
@@ -32,6 +40,7 @@ declare global {
       requestId?: string;
       auth?: AuthContext;
       tenant?: TenantContext;
+      platformAdmin?: PlatformAdminContext;
       visitor?: VisitorContext;
     }
   }

@@ -2823,6 +2823,69 @@ Approved scope: configure one deployment target (Render + Vercel + Qdrant Cloud)
 
 **Phase 13 status: Steps 13.01–13.05 complete locally.** Next proposed step: user-led cloud provisioning (Render + Vercel + Qdrant Cloud) or optional Phase `14`/`15` / fixing the recorded `12.03` items upon approval.
 
+## Phase 14 — Step 14.02: Backend Platform Admin APIs & Permissions (1 December 2026)
+
+### Approved scope
+
+Implement separate platform-admin identity and authorization (`platform_admins`), platform-level tenant directory APIs, audited tenant suspend/activate lifecycle operations (`platform_audit_logs`, `businesses.status`), and platform-wide system health and usage overview APIs under `/api/v1/platform/*`, preserving tenant RLS boundaries and excluding tenant conversation transcripts.
+
+### Implemented
+
+| File | Change |
+| --- | --- |
+| `backend/database/migrations/0034_create_platform_admin_and_tenant_status.sql` | Added `businesses.status` (`active`/`suspended`), `suspended_at`, `suspended_reason`, `platform_admins`, and `platform_audit_logs`; explicitly revoked `onussync_tenant_app` access from platform tables. |
+| `backend/src/types/express.d.ts` | Added `TenantStatus` on `TenantContext` and `PlatformAdminContext` (`req.platformAdmin`). |
+| `backend/src/middlewares/platform-admin.ts` | Added `requirePlatformAdmin` middleware checking active `platform_admins` membership independently of `business_members`. |
+| `backend/src/modules/businesses/businesses.repository.ts` & `backend/src/middlewares/tenant.ts` | Included `businesses.status` in `findVerifiedBusinessMembership` and enforced `403 TENANT_SUSPENDED` in `requireTenantMembership`. |
+| `backend/src/modules/platform-admin/*` (`types`, `validation`, `repository`, `service`, `controller`, `routes`) | Implemented `/api/v1/platform/auth/{login,logout,me}`, `/tenants`, `/tenants/:businessId`, `/tenants/:businessId/{suspend,activate}`, `/audit-logs`, and `/overview` without exposing conversation transcripts or lead PII. |
+| `backend/src/routes/index.ts` | Mounted `platformAdminRouter` at `/api/v1/platform`. |
+| `backend/tests/platform-admin.unit.test.mjs` & `backend/tests/platform-admin.integration.test.mjs` | Added unit validation/middleware tests and live PostgreSQL/Express integration tests for boundary enforcement, CSRF, audited suspend/activate, overview, no-transcript checks, and RLS isolation. |
+
+### Verification results
+
+| Check | Result |
+| --- | --- |
+| `cd backend && npm run typecheck && npm run build` | **Passed**. |
+| `cd backend && DATABASE_URL=postgresql://onussync:onussync_local_dev@127.0.0.1:5433/onussync npm run db:verify` | **Passed** (`Verified 32 applied migration(s) across 34 file(s); pending=2, isolatedSchema=ok`). |
+| `cd backend && TEST_DATABASE_URL=... node --test tests/platform-admin.unit.test.mjs tests/platform-admin.integration.test.mjs` | **12/12 passed**. |
+| `cd backend && TEST_DATABASE_URL=... node --test tests/auth.integration.test.mjs tests/businesses.integration.test.mjs tests/security-rls-retention.integration.test.mjs` | **12/12 passed**. |
+
+### Limitations
+
+- Persistent local/remote databases have not had `0034` applied (`db:migrate` was not run outside isolated test schemas, per workflow).
+- No `super-admin/` frontend UI exists yet (deferred to Step `14.03`).
+
+**Step 14.02 status: verified locally.** Next proposed step: **Step `14.03`** (Minimal `super-admin/` UI for approved platform operations) upon user approval.
+
+## Phase 14 — Step 14.03: Minimal Super-Admin UI (`super-admin/`) (1 December 2026)
+
+### Approved scope
+
+Build a standalone Super-Admin frontend (`super-admin/`) connected exclusively to `/api/v1/platform/*` for platform-admin login/session verification/logout, overview health & usage stats, tenant directory & detail counts, audited suspend/activate confirmation modal, and platform audit logs, without modifying `backend/` or `dashboard/`.
+
+### Implemented
+
+| File | Change |
+| --- | --- |
+| `super-admin/` (`package.json`, `tsconfig*.json`, `vite.config.ts`, `index.html`, `.env.example`, `.gitignore`) | Scaffolded standalone Vite + React 19 + TypeScript app on port `5174` with `/api` dev proxy and centralized `packages/branding` integration. |
+| `super-admin/src/services/api-client.ts`, `super-admin/src/services/platform-api.ts`, `super-admin/src/types/platform.ts` | Implemented cookie + `X-CSRF-Token` client and typed wrappers strictly targeting `/api/v1/platform/*`. |
+| `super-admin/src/components/` (`LoginView`, `OverviewView`, `TenantsView`, `TenantActionModal`, `AuditLogsView`), `super-admin/src/App.tsx`, `super-admin/src/styles.css` | Implemented platform-admin login/logout, PostgreSQL/Redis/uptime/usage overview, searchable/filterable tenant directory & detail counts, reason-required confirmation modal for suspend/activate, and audit log viewer. |
+| `super-admin/tests/platform-api.test.mts` | Added unit & static security tests verifying `/api/v1/platform/*` routing, CSRF header on mutations, 401/429 handling, and absence of staff auth or transcript endpoint references. |
+
+### Verification results
+
+| Check | Result |
+| --- | --- |
+| `cd super-admin && npm run typecheck` | **Passed** (`tsc -b --noEmit`). |
+| `cd super-admin && npm run build` | **Passed** (`vite build`). |
+| `cd super-admin && npm test` | **2/2 passed** (`node --test tests/*.test.mts`). |
+
+### Limitations
+
+- Browser/DOM end-to-end rendering tests against a live backend were not added in this step (`platform-api.test.mts` covers API client, CSRF, error handling, and static endpoint isolation).
+
+**Step 14.03 status: verified locally.** Next proposed step: optional **Step `14.04`** or **Phase 15** upon explicit user approval.
+
 
 ## Dashboard UI redesign (visual only) (1 December 2026)
 

@@ -14,3 +14,19 @@ export function formatDateTime(value: string | null | undefined): string {
   return Number.isNaN(date.getTime()) ? value : date.toLocaleString();
 }
 
+/** Formats a byte count into B / KB / MB for display. */
+export function formatBytes(bytes: number): string {
+  if (bytes < 1024) {
+    return `${bytes} B`;
+  }
+  if (bytes < 1024 * 1024) {
+    return `${(bytes / 1024).toFixed(1)} KB`;
+  }
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+/** Formats integer minor currency units (cents) with currency code. */
+export function formatCurrencyCents(cents: number, currency = 'USD'): string {
+  return `${(cents / 100).toFixed(2)} ${currency}`;
+}
+

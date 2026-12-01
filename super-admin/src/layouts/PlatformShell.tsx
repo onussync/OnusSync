@@ -5,7 +5,16 @@ import type { PlatformUser } from '../types/platform.ts';
 import { formatDateTime } from '../utils/validation.ts';
 import './PlatformShell.css';
 
-export type PlatformSection = 'overview' | 'tenants' | 'audit-logs';
+export type PlatformSection =
+  | 'overview'
+  | 'tenants'
+  | 'assistants'
+  | 'knowledge-bases'
+  | 'widgets'
+  | 'ai-usage'
+  | 'billing'
+  | 'users'
+  | 'audit-logs';
 
 interface PlatformShellProps {
   branding: PublicBranding;
@@ -22,6 +31,12 @@ interface PlatformShellProps {
 const SECTION_TITLES: Record<PlatformSection, string> = {
   overview: 'Platform Overview',
   tenants: 'Tenant Directory',
+  assistants: 'AI Assistants',
+  'knowledge-bases': 'Knowledge Bases',
+  widgets: 'Widgets',
+  'ai-usage': 'AI Usage & Costs',
+  billing: 'Billing & Subscriptions',
+  users: 'Users & Access',
   'audit-logs': 'Platform Audit Logs',
 };
 

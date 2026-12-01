@@ -1,6 +1,6 @@
 import type { PoolClient } from 'pg';
 import { postgresPool } from '../../integrations/database/postgres.js';
-import type { BusinessRole, TenantContext } from '../../types/express.js';
+import type { BusinessRole, TenantContext, TenantStatus } from '../../types/express.js';
 import { HttpError } from '../../utils/http-error.js';
 import type {
   BusinessLocation,
@@ -128,8 +128,9 @@ export async function findVerifiedBusinessMembership(
     business_id: string;
     business_name: string;
     role: BusinessRole;
+    status: TenantStatus;
   }>(
-    `SELECT bm.id AS membership_id, bm.business_id, b.name AS business_name, bm.role
+    `SELECT bm.id AS membership_id, bm.business_id, b.name AS business_name, bm.role, b.status
      FROM business_members bm
      INNER JOIN businesses b ON b.id = bm.business_id
      WHERE bm.business_id = $1 AND bm.user_id = $2
@@ -148,6 +149,7 @@ export async function findVerifiedBusinessMembership(
     businessId: row.business_id,
     businessName: row.business_name,
     role: row.role,
+    status: row.status,
   };
 }
 

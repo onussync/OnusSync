@@ -8,6 +8,7 @@ import { businessesRouter } from '../modules/businesses/businesses.routes.js';
 import { healthRouter } from '../modules/health/health.routes.js';
 import { createInternalMcpRouter } from '../modules/mcp/mcp.routes.js';
 import { internalIngestionJobsRouter } from '../modules/ingestion-jobs/ingestion-jobs.routes.js';
+import { platformAdminRouter } from '../modules/platform-admin/platform-admin.routes.js';
 import { internalRetrievalRouter } from '../modules/retrieval/retrieval.routes.js';
 import { internalVectorCleanupRouter } from '../modules/vector-cleanup/vector-cleanup.routes.js';
 
@@ -18,6 +19,7 @@ apiRouter.use('/branding', brandingRouter);
 apiRouter.use('/ai', aiRouter);
 apiRouter.use('/auth', authRouter);
 apiRouter.use('/businesses', businessesRouter);
+apiRouter.use('/platform', platformAdminRouter);
 apiRouter.use('/internal/appointments', internalAppointmentsRouter);
 apiRouter.use('/internal/ingestion-jobs', internalIngestionJobsRouter);
 apiRouter.use('/internal/retrieval', internalRetrievalRouter);

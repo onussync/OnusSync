@@ -19,6 +19,11 @@ export function requireTenantMembership(allowedRoles?: readonly BusinessRole[]):
       return;
     }
 
+    if (membership.status === 'suspended') {
+      next(new HttpError(403, 'TENANT_SUSPENDED', 'This business account is currently suspended.'));
+      return;
+    }
+
     if (allowedRoles && !allowedRoles.includes(membership.role)) {
       next(new HttpError(403, 'INSUFFICIENT_PERMISSIONS', 'You do not have permission to perform this action.'));
       return;
