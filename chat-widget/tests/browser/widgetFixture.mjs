@@ -18,7 +18,7 @@ export const TOKEN_PREFIX = 'tok';
 const bundle = () => readFileSync(new URL('../../dist/onussync-widget.js', import.meta.url), 'utf8');
 
 // Hostile host styles: everything the page could do to restyle or hide the widget's internals.
-const HOST_PAGE = `<!doctype html>
+const hostPage = (scriptAttributes = '') => `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Sunrise Hotel</title>
 <style>
@@ -31,7 +31,7 @@ const HOST_PAGE = `<!doctype html>
   <h1>Sunrise Hotel</h1>
   <button class="osw-button" id="host-button">Host button</button>
   <p class="osw-text" id="host-text">Host paragraph</p>
-  <script src="/onussync-widget.js" data-installation-id="${INSTALLATION_ID}" data-api-base-url="${API}"></script>
+  <script src="/onussync-widget.js" data-installation-id="${INSTALLATION_ID}" data-api-base-url="${API}"${scriptAttributes}></script>
 </body></html>`;
 
 let browser;
@@ -72,7 +72,7 @@ function createMockApi() {
   function respond(content, consent) {
     if (content.includes('xss')) {
       return {
-        answer: '<img src=x onerror="window.__pwned=1"><script>window.__pwned=2</script> **not markdown**',
+        answer: '<img src=x onerror="window.__pwned=1"><script>window.__pwned=2</script> **safe bold** [evil](javascript:window.__pwned=4) [docs](https://docs.example/help)',
         citations: [{ sourceId: 'doc-1', title: '<b onclick="window.__pwned=3">Bold title</b>' }],
         actions: [],
       };
@@ -191,7 +191,8 @@ function createMockApi() {
 
 /**
  * Open the host page with the widget. Returns the page, the mock API, captured console output,
- * and helpers. `options.clock` installs Playwright's fake clock (for polling intervals).
+ * and helpers. `options.clock` installs Playwright's fake clock (for polling intervals);
+ * `options.scriptAttributes` adds raw attributes to the embed script tag (e.g. ' data-accent-color="#7c3aed"').
  */
 export async function widgetPage(t, options = {}) {
   const context = await browser.newContext({ viewport: options.viewport ?? { width: 1280, height: 800 } });
@@ -208,7 +209,7 @@ export async function widgetPage(t, options = {}) {
   await page.route(`${HOST}/**`, (route) => {
     const path = new URL(route.request().url()).pathname;
     if (path === '/onussync-widget.js') return route.fulfill({ contentType: 'text/javascript', body: bundle() });
-    return route.fulfill({ contentType: 'text/html', body: HOST_PAGE });
+    return route.fulfill({ contentType: 'text/html', body: hostPage(options.scriptAttributes) });
   });
 
   await page.goto(`${HOST}/`);

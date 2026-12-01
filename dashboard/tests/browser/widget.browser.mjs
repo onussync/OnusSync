@@ -310,3 +310,18 @@ test('existing template selection and save still work for an owner', async (t) =
   assert.deepEqual(patches, [{ method: 'PATCH', businessId: 'business-a', itemId: EXISTING_ID, csrf: 'browser-test-csrf', body: { template: 'minimal' } }]);
   assert.equal(await save.isDisabled(), true);
 });
+
+test('embed script: brand color and quick replies are added to the copied script', async (t) => {
+  const { page } = await widgetFixture(t, { initial: [installation('business-a')] });
+  await page.goto(`${baseUrl}/widget`);
+  const snippet = page.getByTestId('widget-embed-snippet');
+  await snippet.waitFor();
+  assert.doesNotMatch(await snippet.textContent(), /data-accent-color|data-quick-replies/);
+  await page.locator('#widget-accent-color').fill('#7c3aed');
+  await page.locator('#widget-quick-replies').fill('Track my order\nReturn policy');
+  const text = await snippet.textContent();
+  assert.match(text, /data-accent-color="#7c3aed"/);
+  assert.match(text, /data-quick-replies="Track my order\|Return policy">\n<\/script>$/);
+  await page.getByRole('button', { name: 'Reset' }).click();
+  assert.doesNotMatch(await snippet.textContent(), /data-accent-color/);
+});

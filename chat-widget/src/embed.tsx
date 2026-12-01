@@ -1,5 +1,6 @@
 import { createRoot } from 'react-dom/client';
 import { createWidgetApi } from './api/client.ts';
+import { parseAppearance } from './appearance.ts';
 import { ChatController } from './chat/controller.ts';
 import { browserSessionStore, createSessionStorage } from './chat/storage.ts';
 import { parseWidgetConfig } from './config.ts';
@@ -11,6 +12,10 @@ export interface MountOptions {
   apiBaseUrl: string;
   /** Element to attach the widget to; defaults to document.body. */
   container?: HTMLElement;
+  /** Optional brand colour (`#rrggbb` or `#rgb`); invalid values fall back to the template colour. */
+  accentColor?: string;
+  /** Optional suggested questions (up to 4, each up to 60 characters). */
+  quickReplies?: string[];
 }
 
 export interface MountedWidget {
@@ -26,6 +31,7 @@ const HOST_TAG = 'onussync-chat-widget';
  */
 export function mount(options: MountOptions): MountedWidget {
   const config = parseWidgetConfig(options);
+  const appearance = parseAppearance(options);
   const host = document.createElement(HOST_TAG);
   (options.container ?? document.body).appendChild(host);
 
@@ -44,7 +50,7 @@ export function mount(options: MountOptions): MountedWidget {
   controller.resumeIfStored();
 
   const root = createRoot(container);
-  root.render(<Widget controller={controller} />);
+  root.render(<Widget controller={controller} appearance={appearance} />);
 
   return {
     unmount() {
@@ -55,14 +61,20 @@ export function mount(options: MountOptions): MountedWidget {
   };
 }
 
-// Auto-mount for `<script src=".../onussync-widget.js" data-installation-id="..." data-api-base-url="...">`.
+// Auto-mount for `<script src=".../onussync-widget.js" data-installation-id="..." data-api-base-url="...">`,
+// with optional `data-accent-color="#7c3aed"` and `data-quick-replies="Track my order|Return policy"`.
 // A configuration problem is reported on the script element (data-onussync-error), not logged.
 const script = typeof document !== 'undefined' ? document.currentScript : null;
 
 if (script instanceof HTMLScriptElement && script.dataset.installationId !== undefined) {
   const start = () => {
     try {
-      mount({ installationId: script.dataset.installationId ?? '', apiBaseUrl: script.dataset.apiBaseUrl ?? '' });
+      mount({
+        installationId: script.dataset.installationId ?? '',
+        apiBaseUrl: script.dataset.apiBaseUrl ?? '',
+        accentColor: script.dataset.accentColor,
+        quickReplies: script.dataset.quickReplies?.split('|'),
+      });
     } catch (error) {
       script.dataset.onussyncError = error instanceof Error ? error.message : 'Widget failed to start.';
     }

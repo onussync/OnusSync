@@ -49,8 +49,11 @@ export function Composer({ disabled, busy, placeholder, textareaRef, onSend }: C
         onChange={(event) => setDraft(event.target.value)}
         onKeyDown={onKeyDown}
       />
-      <button type="submit" className="osw-button" disabled={disabled || busy || !draft.trim()}>
-        Send
+      <button type="submit" className="osw-send" disabled={disabled || busy || !draft.trim()}>
+        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false">
+          <path d="M3.4 20.4 21 12 3.4 3.6 3.4 10.2 15 12 3.4 13.8z" fill="currentColor" />
+        </svg>
+        <span className="osw-visually-hidden">Send</span>
       </button>
     </form>
   );

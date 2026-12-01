@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Alert } from '../../../components/ui/Alert';
 import { Badge } from '../../../components/ui/Badge';
 import { Button } from '../../../components/ui/Button';
-import { buildEmbedSnippet, type WidgetEmbedConfig } from '../embed';
+import { TextareaField } from '../../../components/ui/TextareaField';
+import { buildEmbedSnippet, MAX_QUICK_REPLIES, MAX_QUICK_REPLY_LENGTH, parseQuickRepliesInput, type WidgetEmbedConfig } from '../embed';
 import type { WidgetInstallation } from '../types';
 
 function CopyButton({ value, label }: { value: string; label: string }) {
@@ -43,8 +44,14 @@ interface InstallationDetailsProps {
   embedConfig: WidgetEmbedConfig;
 }
 
+const DEFAULT_ACCENT = '#0ea5e9';
+
 export function InstallationDetails({ installation, assistantName, embedConfig }: InstallationDetailsProps) {
-  const { snippet, missing } = buildEmbedSnippet(installation.id, embedConfig);
+  // Look-and-feel options are written into the embed script only; nothing is saved on the server.
+  const [accentColor, setAccentColor] = useState<string | null>(null);
+  const [quickRepliesText, setQuickRepliesText] = useState('');
+  const quickReplies = parseQuickRepliesInput(quickRepliesText);
+  const { snippet, missing } = buildEmbedSnippet(installation.id, embedConfig, { accentColor, quickReplies });
 
   return (
     <div className="widget-details">
@@ -82,9 +89,34 @@ export function InstallationDetails({ installation, assistantName, embedConfig }
         <div className="widget-details__embed-heading">
           <div>
             <h3 id={`widget-embed-${installation.id}`}>Embed script</h3>
-            <p>Add this tag to pages served from one of the allowed websites.</p>
+            <p>Add this tag to pages served from one of the allowed websites. Re-copy it after changing the brand color or quick replies.</p>
           </div>
           <CopyButton value={snippet} label="Copy embed script" />
+        </div>
+        <div className="widget-details__appearance">
+          <div className="ui-field">
+            <label htmlFor="widget-accent-color" className="ui-field__label">Brand color</label>
+            <div className="widget-details__color-row">
+              <input
+                id="widget-accent-color"
+                type="color"
+                className="widget-details__color"
+                value={accentColor ?? DEFAULT_ACCENT}
+                onChange={(event) => setAccentColor(event.target.value.toLowerCase())}
+              />
+              <code>{accentColor ?? 'Template default'}</code>
+              {accentColor && <Button variant="ghost" size="sm" onClick={() => setAccentColor(null)}>Reset</Button>}
+            </div>
+          </div>
+          <TextareaField
+            id="widget-quick-replies"
+            label="Quick replies"
+            rows={3}
+            value={quickRepliesText}
+            placeholder={'Track my order\nReturn policy'}
+            hint={`One per line, up to ${MAX_QUICK_REPLIES} (${MAX_QUICK_REPLY_LENGTH} characters each). Shown as tap-to-ask buttons before the visitor types.${quickReplies.length ? ` Using ${quickReplies.length}.` : ''}`}
+            onChange={(event) => setQuickRepliesText(event.target.value)}
+          />
         </div>
         <pre className="widget-details__snippet"><code data-testid="widget-embed-snippet">{snippet}</code></pre>
         {missing.length > 0 && (

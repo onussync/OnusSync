@@ -13,7 +13,17 @@ Embeddable visitor chat for OnusSync installations (Step 12.02). One self-contai
 ></script>
 ```
 
-or programmatically: `OnusSyncWidget.mount({ installationId, apiBaseUrl, container? })`, which
+Optional look-and-feel attributes (the dashboard's embed section can add them):
+
+| Attribute | Example | Effect |
+| --- | --- | --- |
+| `data-accent-color` | `"#7c3aed"` | Brand colour for the launcher, visitor bubbles, buttons and chips. Text colour is picked for contrast. Invalid values are ignored. |
+| `data-quick-replies` | `"Track my order\|Return policy"` | Up to 4 tap-to-ask suggestions (60 characters each) shown before the visitor writes. Defaults to generic suggestions. |
+
+Assistant and team replies support a small, safe Markdown subset (bold, italic, code, lists,
+http(s)/mailto/tel links); it is rendered as React nodes, never as HTML.
+
+or programmatically: `OnusSyncWidget.mount({ installationId, apiBaseUrl, container?, accentColor?, quickReplies? })`, which
 returns `{ unmount() }`. The page's origin must be on the installation's allowlist. A
 configuration error is written to the script tag's `data-onussync-error` attribute (nothing is
 logged to the console).

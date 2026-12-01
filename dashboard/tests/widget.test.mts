@@ -6,6 +6,7 @@ import type { UserMembershipSummary } from '../src/features/auth/types.ts';
 import { createWidgetInstallation, listWidgetInstallations } from '../src/features/widget/api.ts';
 import {
   buildEmbedSnippet,
+  parseQuickRepliesInput,
   WIDGET_API_BASE_URL_PLACEHOLDER,
   WIDGET_SCRIPT_URL_PLACEHOLDER,
 } from '../src/features/widget/embed.ts';
@@ -233,4 +234,26 @@ test('listWidgetInstallations verifies the tenant and every installation', async
   } finally {
     globalThis.fetch = originalFetch;
   }
+});
+
+test('embed appearance: brand colour and quick replies become data attributes; invalid input is dropped', () => {
+  const config = { scriptUrl: 'https://cdn.example.test/onussync-widget.js', apiBaseUrl: 'https://api.example.test' };
+  const { snippet } = buildEmbedSnippet(INSTALLATION_ID, config, {
+    accentColor: '#7C3AED', quickReplies: ['Track my order', ' Return | policy ', 'Track my order', '', 'x'.repeat(61), 'Hours', 'Parking', 'Fifth'],
+  });
+  assert.equal(snippet, [
+    '<script',
+    '  src="https://cdn.example.test/onussync-widget.js"',
+    `  data-installation-id="${INSTALLATION_ID}"`,
+    '  data-api-base-url="https://api.example.test"',
+    '  data-accent-color="#7c3aed"',
+    '  data-quick-replies="Track my order|Return policy|Hours|Parking">',
+    '</script>',
+  ].join('\n'));
+
+  const hostile = buildEmbedSnippet(INSTALLATION_ID, config, { accentColor: 'red" onload="x', quickReplies: ['"><script>alert(1)</script>'] }).snippet;
+  assert.ok(!hostile.includes('data-accent-color'));
+  assert.ok(hostile.includes('data-quick-replies="&quot;&gt;&lt;script&gt;alert(1)&lt;/script&gt;"'));
+  assert.equal(buildEmbedSnippet(INSTALLATION_ID, config, { accentColor: null, quickReplies: [] }).snippet, buildEmbedSnippet(INSTALLATION_ID, config).snippet);
+  assert.deepEqual(parseQuickRepliesInput('a\r\nb\n\n a  b \n'), ['a', 'b', 'a b']);
 });

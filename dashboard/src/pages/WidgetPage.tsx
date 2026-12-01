@@ -201,6 +201,7 @@ function WidgetWorkspace({ membership }: { membership: UserMembershipSummary }) 
                 {installations.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
               </SelectField>
               <InstallationDetails
+                key={selectedInstallation.id}
                 installation={selectedInstallation}
                 assistantName={assistantName(selectedInstallation.assistantId)}
                 embedConfig={embedConfig}

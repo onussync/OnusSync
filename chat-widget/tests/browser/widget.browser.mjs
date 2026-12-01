@@ -33,17 +33,26 @@ test('bootstrap on open, send and receive with citations; token never in URLs or
   assert.deepEqual(w.consoleLines, []);
 });
 
-test('AI and citation content is rendered as text: no HTML, no script execution', async (t) => {
+test('AI and citation content: HTML stays literal text, safe Markdown renders, unsafe links are dropped', async (t) => {
   const w = await widgetPage(t);
   await w.open();
   await w.send('show me xss');
-  await w.log.getByText('<img src=x onerror="window.__pwned=1"><script>window.__pwned=2</script> **not markdown**').waitFor();
+  const answer = w.log.locator('[data-role="assistant"]').last();
+  await answer.getByText('safe bold', { exact: true }).waitFor();
+  assert.match(await answer.locator('.osw-text').textContent(), /^<img src=x onerror="window.__pwned=1"><script>window.__pwned=2<\/script> safe bold \[evil\]\(javascript:window.__pwned=4\) docs$/);
   await w.log.getByText('<b onclick="window.__pwned=3">Bold title</b>').waitFor();
   const injected = await w.page.evaluate(() => {
     const root = document.querySelector('onussync-chat-widget').shadowRoot;
-    return { img: root.querySelectorAll('img').length, script: root.querySelectorAll('script').length, bold: root.querySelectorAll('b').length, pwned: window.__pwned ?? null };
+    const links = [...root.querySelectorAll('a')].map((a) => [a.textContent, a.getAttribute('href'), a.target, a.rel]);
+    return {
+      img: root.querySelectorAll('img').length, script: root.querySelectorAll('script').length, bold: root.querySelectorAll('b').length,
+      strong: [...root.querySelectorAll('strong')].map((el) => el.textContent), links, pwned: window.__pwned ?? null,
+    };
   });
-  assert.deepEqual(injected, { img: 0, script: 0, bold: 0, pwned: null });
+  assert.deepEqual(injected, {
+    img: 0, script: 0, bold: 0, strong: ['safe bold'],
+    links: [['docs', 'https://docs.example/help', '_blank', 'noopener noreferrer nofollow']], pwned: null,
+  });
 });
 
 test('loading state, server failure with Retry (same Idempotency-Key), and network failure', async (t) => {
@@ -177,7 +186,7 @@ test('handoff: request a person, write to the team, receive operator replies, un
   const w = await widgetPage(t, { clock: true });
   await w.open();
   await w.widget.getByRole('button', { name: 'Talk to a person' }).click();
-  await w.widget.getByRole('status').getByText('Waiting for a team member to join. You can keep writing.').waitFor();
+  await w.widget.getByRole('status').getByText(/Waiting for a team member to join\. You can keep writing\./).waitFor();
   assert.equal(await w.widget.getByRole('button', { name: 'Talk to a person' }).count(), 0);
   assert.equal(w.api.requestsTo('/handoff').length, 1);
 
@@ -245,4 +254,61 @@ test('mobile: the open panel fills a phone-sized viewport and stays usable', asy
   assert.ok(closeBox.width >= 44 && closeBox.height >= 44, 'touch target at least 44px');
   await w.send('hello from my phone');
   await w.log.getByText('Answer to: hello from my phone').waitFor();
+});
+
+test('header shows avatar initials and online presence; messages show a time', async (t) => {
+  const w = await widgetPage(t);
+  await w.open();
+  const header = w.widget.locator('.osw-header');
+  assert.equal((await header.locator('.osw-avatar').textContent()).trim(), 'SF');
+  await header.getByText('Online · replies instantly').waitFor();
+  await w.send('first question');
+  await w.log.getByText('Answer to: first question').waitFor();
+  const times = await w.log.locator('time.osw-time').evaluateAll((items) => items.map((item) => [item.getAttribute('datetime'), item.textContent]));
+  assert.ok(times.length >= 2, 'user and assistant messages carry a time');
+  for (const [iso, label] of times) {
+    assert.ok(!Number.isNaN(Date.parse(iso)), iso);
+    assert.match(label, /\d{1,2}[:.]\d{2}/);
+  }
+});
+
+test('quick replies: default suggestion sends a message and the chips disappear', async (t) => {
+  const w = await widgetPage(t);
+  await w.open();
+  const chips = w.widget.getByRole('group', { name: 'Suggested questions' });
+  await chips.getByRole('button', { name: 'What can you help me with?' }).click();
+  await w.log.getByText('Answer to: What can you help me with?').waitFor();
+  assert.equal(await chips.count(), 0);
+  assert.equal(w.api.requestsTo('/turns').length, 1);
+});
+
+test('embed options: data-quick-replies and data-accent-color customise the widget; invalid values are ignored', async (t) => {
+  const w = await widgetPage(t, { scriptAttributes: ' data-accent-color="#7c3aed" data-quick-replies="Track my order| Return policy |Track my order|"' });
+  await w.open();
+  const chips = w.widget.getByRole('group', { name: 'Suggested questions' });
+  assert.deepEqual(await chips.getByRole('button').allTextContents(), ['Track my order', 'Return policy']);
+  const colors = await w.page.evaluate(() => {
+    const root = document.querySelector('onussync-chat-widget').shadowRoot;
+    const launcher = getComputedStyle(root.querySelector('.osw-launcher'));
+    return { background: launcher.backgroundColor, color: launcher.color };
+  });
+  assert.deepEqual(colors, { background: 'rgb(124, 58, 237)', color: 'rgb(255, 255, 255)' }, 'white text has better contrast on violet');
+  await chips.getByRole('button', { name: 'Return policy' }).click();
+  await w.log.getByText('Answer to: Return policy').waitFor();
+
+  const fallback = await widgetPage(t, { scriptAttributes: ' data-accent-color="red; background:url(x)" data-quick-replies=""' });
+  const launcherBackground = await fallback.page.evaluate(() =>
+    getComputedStyle(document.querySelector('onussync-chat-widget').shadowRoot.querySelector('.osw-launcher')).backgroundColor);
+  assert.equal(launcherBackground, 'rgb(14, 165, 233)', 'invalid colour falls back to the template accent');
+});
+
+test('mobile: the launcher hides while the full-screen chat is open and returns on close', async (t) => {
+  const w = await widgetPage(t, { viewport: { width: 375, height: 700 } });
+  await w.open();
+  assert.equal(await w.launcher.isVisible(), false);
+  const sendBox = await w.widget.getByRole('button', { name: 'Send' }).boundingBox();
+  assert.ok(sendBox.width >= 44 && sendBox.height >= 44, 'send touch target at least 44px');
+  await w.widget.getByRole('button', { name: 'Close chat' }).click();
+  await w.launcher.waitFor();
+  assert.equal(await w.activeInWidget(), 'Chat with Sunrise Front Desk');
 });
