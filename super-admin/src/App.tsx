@@ -1,0 +1,156 @@
+import { useEffect, useState } from 'react';
+import { defaultBranding } from './config/branding.ts';
+import { AuditLogsView } from './features/audit-logs/AuditLogsView.tsx';
+import { LoginForm } from './features/auth/LoginForm.tsx';
+import { OverviewView } from './features/overview/OverviewView.tsx';
+import { TenantsView } from './features/tenants/TenantsView.tsx';
+import { useTheme } from './hooks/useTheme.ts';
+import { AuthLayout } from './layouts/AuthLayout.tsx';
+import { PlatformShell, type PlatformSection } from './layouts/PlatformShell.tsx';
+import { setCsrfToken, setUnauthorizedHandler } from './services/api-client.ts';
+import { fetchPlatformMe, logoutPlatformAdmin } from './services/platform-api.ts';
+import type { PlatformAuthSessionResponse, TenantStatus } from './types/platform.ts';
+
+export function App() {
+  const [session, setSession] = useState<PlatformAuthSessionResponse | null>(null);
+  const [bootstrapping, setBootstrapping] = useState(true);
+  const [sessionNotice, setSessionNotice] = useState<string | null>(null);
+  const [activeSection, setActiveSection] = useState<PlatformSection>('overview');
+  const [tenantStatusFilter, setTenantStatusFilter] = useState<TenantStatus | ''>('');
+  const [tenantFilterVersion, setTenantFilterVersion] = useState(0);
+  const [auditTargetId, setAuditTargetId] = useState('');
+  const [auditFilterVersion, setAuditFilterVersion] = useState(0);
+  const { preference: themePreference, updatePreference: updateThemePreference } = useTheme();
+
+  useEffect(() => {
+    setUnauthorizedHandler(() => {
+      setCsrfToken(null);
+      setSession(null);
+      setSessionNotice('Your platform admin session expired. Please sign in again.');
+    });
+
+    const controller = new AbortController();
+    async function restoreSession() {
+      try {
+        const me = await fetchPlatformMe({ signal: controller.signal });
+        if (!controller.signal.aborted) {
+          if (me.platformAdmin.status !== 'active') {
+            setCsrfToken(null);
+            setSession(null);
+            setSessionNotice('Platform administrator access is not active.');
+            return;
+          }
+          setCsrfToken(me.session.csrfToken);
+          setSession(me);
+          setSessionNotice(null);
+        }
+      } catch {
+        if (!controller.signal.aborted) {
+          setCsrfToken(null);
+          setSession(null);
+        }
+      } finally {
+        if (!controller.signal.aborted) {
+          setBootstrapping(false);
+        }
+      }
+    }
+
+    void restoreSession();
+    return () => {
+      controller.abort();
+      setUnauthorizedHandler(null);
+    };
+  }, []);
+
+  async function handleLogout() {
+    try {
+      await logoutPlatformAdmin();
+    } catch {
+      // Clear local session state even if the server session already expired.
+    } finally {
+      setCsrfToken(null);
+      setSession(null);
+      setSessionNotice(null);
+    }
+  }
+
+  if (bootstrapping) {
+    return (
+      <div
+        style={{
+          minHeight: '100vh',
+          display: 'grid',
+          placeItems: 'center',
+          color: 'var(--color-text-muted)',
+          fontSize: 'var(--text-sm)',
+        }}
+      >
+        Verifying platform admin session...
+      </div>
+    );
+  }
+
+  if (!session) {
+    return (
+      <AuthLayout
+        branding={defaultBranding}
+        themePreference={themePreference}
+        onSelectTheme={updateThemePreference}
+        title="Platform Administrator Sign In"
+        subtitle="Authenticate with your dedicated platform-admin credentials."
+      >
+        <LoginForm
+          sessionNotice={sessionNotice}
+          onSuccess={(nextSession) => {
+            setSessionNotice(null);
+            setSession(nextSession);
+          }}
+        />
+      </AuthLayout>
+    );
+  }
+
+  function handleOpenTenants(status: TenantStatus | '' = '') {
+    setTenantStatusFilter(status);
+    setTenantFilterVersion((prev) => prev + 1);
+    setActiveSection('tenants');
+  }
+
+  function handleOpenTenantAuditLogs(tenantId: string) {
+    setAuditTargetId(tenantId);
+    setAuditFilterVersion((prev) => prev + 1);
+    setActiveSection('audit-logs');
+  }
+
+  return (
+    <PlatformShell
+      branding={defaultBranding}
+      user={session.user}
+      sessionExpiresAt={session.session.expiresAt}
+      activeSection={activeSection}
+      onSelectSection={setActiveSection}
+      themePreference={themePreference}
+      onSelectTheme={updateThemePreference}
+      onSignOut={() => void handleLogout()}
+    >
+      {activeSection === 'overview' && <OverviewView onOpenTenants={handleOpenTenants} />}
+      {activeSection === 'tenants' && (
+        <TenantsView
+          key={`tenants-${tenantFilterVersion}`}
+          initialStatusFilter={tenantStatusFilter}
+          onViewAuditLogs={handleOpenTenantAuditLogs}
+        />
+      )}
+      {activeSection === 'audit-logs' && (
+        <AuditLogsView
+          key={`audit-${auditFilterVersion}`}
+          initialTargetId={auditTargetId}
+          onClearInitialTarget={() => setAuditTargetId('')}
+        />
+      )}
+    </PlatformShell>
+  );
+}
+
+export default App;
