@@ -3,6 +3,7 @@ import { Alert } from '../../../components/ui/Alert';
 import { Button } from '../../../components/ui/Button';
 import { Card, CardBody, CardHeader } from '../../../components/ui/Card';
 import { FormField } from '../../../components/ui/FormField';
+import { Icon, type IconName } from '../../../components/ui/Icons';
 import { Spinner } from '../../../components/ui/Spinner';
 import type { UserMembershipSummary } from '../../auth/types';
 import { formatAnalyticsError, getAnalyticsSummary } from '../api';
@@ -60,6 +61,37 @@ function MetricSection({ title, tiles }: { title: string; tiles: Tile[] }) {
   );
 }
 
+interface Kpi {
+  label: string;
+  value: number;
+  note: string;
+  icon: IconName;
+}
+
+/** Headline numbers shown above the detailed sections; derived from the same summary. */
+function KpiRow({ summary }: { summary: AnalyticsSummary }) {
+  const kpis: Kpi[] = [
+    { label: 'Conversations started', value: summary.conversations.started, note: `${formatCount(summary.conversations.handoffsRequested)} handoffs requested`, icon: 'message' },
+    { label: 'AI responses', value: summary.ai.responses, note: `${formatCount(summary.ai.grounded)} grounded`, icon: 'sparkles' },
+    { label: 'Leads captured', value: summary.leads.total, note: 'In selected range', icon: 'users' },
+    { label: 'Bookings created', value: summary.bookings.total, note: 'In selected range', icon: 'clock' },
+  ];
+  return (
+    <dl className="analytics-kpis" aria-label="Key metrics">
+      {kpis.map((kpi) => (
+        <div key={kpi.label} className="analytics-kpi">
+          <span className="analytics-kpi__icon" aria-hidden="true">
+            <Icon name={kpi.icon} size={16} />
+          </span>
+          <dt>{kpi.label}</dt>
+          <dd className="analytics-kpi__value">{formatCount(kpi.value)}</dd>
+          <dd className="analytics-kpi__note">{kpi.note}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
 function SummaryView({ summary }: { summary: AnalyticsSummary }) {
   const range = describeRange(summary.range);
   const { ai } = summary;
@@ -73,6 +105,7 @@ function SummaryView({ summary }: { summary: AnalyticsSummary }) {
         {range.from} to {range.to} ({summary.range.timezone}, inclusive) · Channels: {summary.filters.channels.join(', ') || 'none'} ·
         Generated {new Date(summary.generatedAt).toLocaleString()} · {summary.metricsVersion}
       </p>
+      <KpiRow summary={summary} />
       {isEmptySummary(summary) && (
         <Alert tone="info" title="No activity in this range">
           No conversations, AI responses, leads, bookings, or failures were recorded for this period.

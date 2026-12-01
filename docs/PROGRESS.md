@@ -2823,3 +2823,33 @@ Approved scope: configure one deployment target (Render + Vercel + Qdrant Cloud)
 
 **Phase 13 status: Steps 13.01–13.05 complete locally.** Next proposed step: user-led cloud provisioning (Render + Vercel + Qdrant Cloud) or optional Phase `14`/`15` / fixing the recorded `12.03` items upon approval.
 
+
+## Dashboard UI redesign (visual only) (1 December 2026)
+
+### Approved scope
+
+Visual refresh of `dashboard/`: design tokens, app shell, Overview page, and shared Card/Button/Badge styles. No new dependencies, no backend or API changes, no behaviour changes. Existing brand gradient kept.
+
+### Implemented
+
+- `styles/tokens.css`: softer light canvas, `--radius-xl`, `--shadow-hover`, translucent `--color-topbar` (light and dark).
+- `layouts/AppShell.css`: gradient indicator bar on the active nav link, muted nav icons, boxed user card, blurred translucent top bar, larger page title, truncated workspace pill, subtle brand glow behind content.
+- Overview: business details as tiles (two columns on phones); module cards lift on hover with an "Open" cue (`aria-hidden`, link names unchanged).
+- `AnalyticsSummaryPanel`: headline KPI row (conversations started, AI responses, leads, bookings) derived from the existing summary response — no extra request. Existing `.analytics-tile` sections unchanged.
+- `Card`, `Button`, `Badge`: radius, title weight, primary sheen, press feedback.
+
+### Verification results
+
+| Check | Result |
+| --- | --- |
+| `cd dashboard && npm run build` | **Passed** (pre-existing >500 kB chunk warning; 558 → 559 kB). |
+| `cd dashboard && npm run lint` | **Passed**. |
+| `cd dashboard && npm test` | **88/88 passed**. |
+| Mocked Chromium suites (`tests/browser/*.browser.mjs`) | **68/69 passed**. `proactive expiry re-verifies at expiresAt…` fails in the full parallel run **and on the baseline without these changes**; passes when run alone (2/2). Pre-existing timing flake. |
+| Overview screenshots 1440/390 × light/dark | Captured; no horizontal overflow. |
+
+### Limitations
+
+- Pending-approvals and recent-activity cards on Overview were not added (need new API calls; separate step).
+- Collapsible sidebar not implemented.
+- Individual page layouts not restructured; they change only through shared tokens/components.

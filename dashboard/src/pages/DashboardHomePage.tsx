@@ -181,6 +181,10 @@ export function DashboardHomePage() {
                   </Badge>
                 </div>
                 <p className="dashboard-home__module-desc">{item.description}</p>
+                <span className="dashboard-home__module-cta" aria-hidden="true">
+                  Open
+                  <Icon name="arrowRight" size={13} />
+                </span>
               </Link>
             ))}
           </div>
