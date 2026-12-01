@@ -156,7 +156,9 @@ test('formatApprovalError and formatConversationError surface clear 403/404/409 
     /expired/,
   );
   assert.match(
-    formatApprovalError(new ApiClientError({ status: 409, code: 'SLOT_CAPACITY_EXHAUSTED', message: 'raw' })),
+    // Step 11.03: the backend code is SLOT_CAPACITY_EXCEEDED (approvals.repository.ts); the
+    // earlier SLOT_CAPACITY_EXHAUSTED mapping never matched a real response.
+    formatApprovalError(new ApiClientError({ status: 409, code: 'SLOT_CAPACITY_EXCEEDED', message: 'raw' })),
     /capacity is full/,
   );
   assert.match(

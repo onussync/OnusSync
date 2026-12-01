@@ -13,64 +13,10 @@ import { TextareaField } from '../../../components/ui/TextareaField';
 import { ROUTES } from '../../../config/routes';
 import { useAuth } from '../../auth/useAuth';
 import type { UserMembershipSummary } from '../../auth/types';
-import { STATUSES, type ConversationStatus, type ToolExecutionSummary } from '../types';
+import type { ConversationStatus } from '../types';
+import { aiAvailability, selectableStatuses } from '../responseDetails';
 import { useConversation } from '../useConversation';
-
-interface StoredCitation {
-  sourceId: string;
-  chunkId: string;
-  title: string;
-}
-
-function parseToolExecutions(raw: unknown): ToolExecutionSummary[] {
-  if (typeof raw !== 'string' || !raw.trim()) return [];
-  try {
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    return parsed.filter(
-      (item): item is ToolExecutionSummary =>
-        typeof item === 'object' &&
-        item !== null &&
-        typeof item.toolName === 'string' &&
-        typeof item.status === 'string' &&
-        typeof item.message === 'string',
-    );
-  } catch {
-    return [];
-  }
-}
-
-function executionBadgeTone(item: ToolExecutionSummary) {
-  if (item.status === 'rejected' || item.status === 'failed') return 'danger';
-  if (item.bookingStatus === 'pending_approval') return 'warning';
-  if (item.status === 'recorded') return 'neutral';
-  return 'success';
-}
-
-function executionBadgeLabel(item: ToolExecutionSummary): string {
-  if (item.bookingStatus === 'pending_approval') return 'Pending Approval';
-  if (item.resourceType === 'human_handoff') return 'Human Handoff Proposed';
-  if (item.status === 'replayed') return 'Replayed';
-  return item.status;
-}
-
-function parseCitations(raw: unknown): StoredCitation[] {
-  if (typeof raw !== 'string' || !raw.trim()) return [];
-  try {
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    return parsed.filter(
-      (item): item is StoredCitation =>
-        typeof item === 'object' &&
-        item !== null &&
-        typeof item.sourceId === 'string' &&
-        typeof item.chunkId === 'string' &&
-        typeof item.title === 'string',
-    );
-  } catch {
-    return [];
-  }
-}
+import { MessageBubble } from './MessageBubble';
 
 function statusBadgeTone(status: ConversationStatus) {
   if (status === 'active') return 'success';
@@ -92,14 +38,29 @@ export function ConversationThread({ membership, id, onRemoved }: { membership: 
   const isAssignedToOther = Boolean(
     c?.assignedOperatorUserId && c.assignedOperatorUserId !== user?.id && membership.role !== 'owner',
   );
-  const canSubmitAi = Boolean(c && c.channel === 'playground' && c.status === 'active' && !hasSuspendedWorkflow);
+  const ai = c ? aiAvailability(c, thread.pendingApprovals.length) : null;
+  const canSubmitAi = Boolean(ai?.canSubmit);
 
   return <Card className="conversation-thread">
-    {thread.error && <CardBody><Alert tone="danger" title="Conversation request failed">{thread.error}{!c && <Button onClick={thread.retry}>Retry history</Button>}</Alert></CardBody>}
-    {!c ? !thread.error && <CardBody><Spinner label="Loading conversation" /></CardBody> : <>
+    {thread.error && <CardBody><Alert tone="danger" title="Conversation request failed">
+      {thread.turnFailure && <><strong>{thread.turnFailure.title}.</strong>{' '}</>}
+      <span>{thread.error}</span>
+      {thread.turnFailure && <span> Nothing was saved for this turn; your message is kept, and sending again reuses the same request key.</span>}
+      {!c && <Button onClick={thread.retry}>Retry history</Button>}
+    </Alert></CardBody>}
+    {!c || !ai ? !thread.error && <CardBody><Spinner label="Loading conversation" /></CardBody> : <>
       <CardHeader title={thread.version?.displayName ?? 'Conversation'} subtitle={thread.version ? `Assistant v${thread.version.versionNumber} · ${c.channel}` : `Bound version ${c.assistantVersionId} · ${c.channel}`} actions={<><Badge tone={statusBadgeTone(c.status)}>{c.status.replaceAll('_', ' ')}</Badge>{membership.role === 'owner' && <ActionMenu disabled={thread.busy} items={[{label:'Delete',onSelect:()=>setDestructive('delete')},{label:'Purge permanently',danger:true,onSelect:()=>setDestructive('purge')}]} />}</>} />
       <CardBody className="conversation-controls">
-        <SelectField id="conversation-status" label="Conversation status" disabled={thread.busy} value={c.status} onChange={e => void thread.changeStatus(e.target.value as ConversationStatus)}>{STATUSES.map(s => <option key={s} value={s}>{s.replaceAll('_', ' ')}</option>)}</SelectField>
+        <SelectField id="conversation-status" label="Conversation status" disabled={thread.busy} value={c.status} onChange={e => void thread.changeStatus(e.target.value as ConversationStatus)}>{selectableStatuses(c.status).map(s => <option key={s} value={s}>{s.replaceAll('_', ' ')}</option>)}</SelectField>
+        <p className="conversation-ai-state" data-ai-state={ai.state}>
+          <Badge tone={ai.state === 'active' || ai.state === 'not_playground' ? 'success' : 'warning'}>{ai.label}</Badge>
+          {ai.reason && <span>{ai.reason}</span>}
+        </p>
+        {!thread.approvalsVerified && (
+          <Alert tone="warning" title="Approval status could not be verified">
+            Pending booking approvals for this conversation could not be loaded. The server still blocks AI turns while an approval is pending. <Button variant="secondary" size="sm" disabled={thread.busy} onClick={thread.retry}>Reload conversation</Button>
+          </Alert>
+        )}
         {hasSuspendedWorkflow && (
           <Alert tone="warning" title="AI workflow suspended awaiting approval">
             {thread.pendingApprovals.map((pa) => (
@@ -120,7 +81,7 @@ export function ConversationThread({ membership, id, onRemoved }: { membership: 
                 ? `Assigned operator: ${c.assignedOperatorUserId === user?.id ? 'You' : c.assignedOperatorUserId}`
                 : 'Unassigned — accept handoff to take ownership.'}
             </div>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', marginTop: '0.5rem' }}>
+            <div className="conversation-handoff-actions">
               {c.status === 'pending_human' && (
                 <Button variant="secondary" disabled={thread.busy} onClick={() => void thread.acceptHandoff()}>
                   Accept Handoff
@@ -135,7 +96,7 @@ export function ConversationThread({ membership, id, onRemoved }: { membership: 
               </Button>
             </div>
             {isAssignedToOther && (
-              <p style={{ margin: '0.4rem 0 0' }}>
+              <p>
                 Only the assigned operator or an owner can send operator replies or return this conversation to AI.
               </p>
             )}
@@ -144,13 +105,7 @@ export function ConversationThread({ membership, id, onRemoved }: { membership: 
       </CardBody>
       <div className="conversation-messages" role="log" aria-label="Conversation messages" aria-live="polite">
         {!thread.messages.length && <div className="conversation-empty">No messages yet. Send a question to test this assistant.</div>}
-        {thread.messages.map(m => {
-          const citations = m.role === 'assistant' ? parseCitations(m.metadata.citationsJson) : [];
-          const executions = m.role === 'assistant' ? parseToolExecutions(m.metadata.toolExecutionsJson) : [];
-          const isAbstained = m.role === 'assistant' && m.metadata.aiStatus === 'abstained';
-          const isGrounded = m.role === 'assistant' && m.metadata.grounded === true;
-          return <article key={m.id} className={`conversation-bubble conversation-bubble--${m.role}`}><header><strong>{m.role === 'user' ? 'You' : m.role === 'assistant' ? 'Assistant' : m.role}</strong>{isGrounded && <Badge tone="success">Grounded</Badge>}{isAbstained && <Badge tone="warning">Abstained</Badge>}<time dateTime={m.createdAt}>{new Date(m.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</time></header><p>{m.content}</p>{citations.length > 0 && <div className="conversation-citations"><small><strong>Sources:</strong> {citations.map(cit => `${cit.title} (${cit.chunkId.slice(0, 8)})`).join(' · ')}</small></div>}{executions.length > 0 && <div className="conversation-citations" aria-label="Tool execution results">{executions.map((ex, idx) => <div key={`${ex.toolName}-${idx}`}><Badge tone={executionBadgeTone(ex)}>{executionBadgeLabel(ex)}</Badge> <small><strong>{ex.toolName}</strong>{ex.code ? ` (${ex.code})` : ''}: {ex.message}</small></div>)}</div>}{m.role === 'assistant' && <details className="conversation-metadata"><summary>Response details</summary><small>{['mode', 'model', 'promptVersion', 'aiStatus', 'grounded', 'inputTokens', 'outputTokens', 'totalTokens', 'latencyMs'].filter(k => m.metadata[k] !== undefined).map(k => `${k}: ${String(m.metadata[k])}`).join(' · ')}</small></details>}</article>;
-        })}
+        {thread.messages.map(m => <MessageBubble key={m.id} message={m} />)}
         {thread.busy && <p role="status" className="conversation-generating"><Spinner size="sm" />Working… waiting for the complete response.</p>}<div ref={end} />
       </div>
       <CardBody className="conversation-composer">
@@ -174,7 +129,7 @@ export function ConversationThread({ membership, id, onRemoved }: { membership: 
             </Button>
           </form>
         )}
-        <form onSubmit={e => { e.preventDefault(); void thread.send(); }}>
+        <form onSubmit={e => { e.preventDefault(); if (canSubmitAi) void thread.send(); }}>
         <div className="conversation-consent" style={{ display: 'grid', gap: '0.4rem', marginBottom: '0.6rem', fontSize: '0.85rem' }}>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '1rem' }}>
             <label style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
@@ -205,15 +160,7 @@ export function ConversationThread({ membership, id, onRemoved }: { membership: 
           }
         }} hint="Enter to send · Shift+Enter for a new line." />
         <Button type="submit" loading={thread.busy} disabled={!thread.text.trim() || !canSubmitAi} aria-label="Send message"><Icon name="send" size={18} /><span className="sr-only">Send message</span></Button>
-        {!canSubmitAi && (
-          <p>
-            {hasSuspendedWorkflow
-              ? 'AI turn submission is paused while a booking approval is pending.'
-              : c.status !== 'active'
-                ? `AI replies are disabled while conversation status is "${c.status.replaceAll('_', ' ')}".`
-                : 'AI turns are only supported in playground conversations.'}
-          </p>
-        )}
+        {!canSubmitAi && <p>{ai.reason}</p>}
       </form></CardBody>
     </>}
     <ConfirmDialog open={confirmReturnAi} title="Return conversation to AI?" description="This resolves the active human handoff and sets the conversation status back to active so AI turns can resume." confirmLabel="Return to AI" loading={thread.busy} errorMessage={thread.error} onCancel={() => setConfirmReturnAi(false)} onConfirm={() => { setConfirmReturnAi(false); void thread.returnToAi(); }} />

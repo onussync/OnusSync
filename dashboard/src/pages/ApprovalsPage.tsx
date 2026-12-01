@@ -16,19 +16,14 @@ import {
   type ApprovalRequest,
   type ApprovalStatus,
 } from '../features/approvals/types';
+import { describeApprovalStatus } from '../features/approvals/status';
+import type { UserMembershipSummary } from '../features/auth/types';
 import { useTenant } from '../features/businesses/useTenant';
 import { listBusinessLocations } from '../features/locations/api';
 import type { BusinessLocation } from '../features/locations/types';
 import { OperationsApi } from '../features/operations/api';
 import type { AppointmentResource, AppointmentSlot, BookingRequest } from '../features/operations/types';
 import './ApprovalsPage.css';
-
-function approvalTone(status: ApprovalStatus) {
-  if (status === 'pending') return 'warning';
-  if (status === 'approved') return 'success';
-  if (status === 'rejected' || status === 'expired' || status === 'cancelled') return 'danger';
-  return 'neutral';
-}
 
 function resumeTone(status: ApprovalRequest['resumeStatus']) {
   if (status === 'completed') return 'success';
@@ -37,13 +32,9 @@ function resumeTone(status: ApprovalRequest['resumeStatus']) {
   return 'neutral';
 }
 
-function isPastExpiry(expiresAt: string): boolean {
-  const ms = Date.parse(expiresAt);
-  return Number.isFinite(ms) && ms <= Date.now();
-}
-
-export function ApprovalsPage() {
-  const { activeMembership, activeBusinessId, isLoadingBusinesses } = useTenant();
+// Keyed by workspace (see ApprovalsPage below): switching business unmounts this component,
+// which aborts its requests, so a late approval result cannot appear in another workspace.
+function ApprovalsWorkspace({ membership }: { membership: UserMembershipSummary }) {
   const [searchParams, setSearchParams] = useSearchParams();
   const selectedId = searchParams.get('approval');
 
@@ -56,6 +47,15 @@ export function ApprovalsPage() {
   const locked = useRef(false);
   const approveKeyRef = useRef<{ approvalId: string; key: string } | null>(null);
 
+  const lifetime = useRef<AbortController | null>(null);
+  useEffect(() => {
+    const controller = new AbortController();
+    lifetime.current = controller;
+    return () => controller.abort();
+  }, []);
+
+  // loadError: the queue itself failed to load. error: a detail load or decision failed.
+  const [loadError, setLoadError] = useState('');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
 
@@ -76,9 +76,7 @@ export function ApprovalsPage() {
   const [revision, setRevision] = useState(0);
 
   useEffect(() => {
-    if (!activeMembership) return;
     const ctrl = new AbortController();
-    const membership = activeMembership;
 
     async function load() {
       setLoading(true);
@@ -107,10 +105,10 @@ export function ApprovalsPage() {
         setBookings(bookingList);
         setSlots(slotList);
         setResources(resList);
-        setError('');
+        setLoadError('');
       } catch (err) {
         if (!ctrl.signal.aborted) {
-          setError(formatApprovalError(err));
+          setLoadError(formatApprovalError(err));
         }
       } finally {
         if (!ctrl.signal.aborted) {
@@ -121,14 +119,13 @@ export function ApprovalsPage() {
 
     void load();
     return () => ctrl.abort();
-  }, [activeMembership, statusFilter, locationFilter, revision]);
+  }, [membership, statusFilter, locationFilter, revision]);
 
   useEffect(() => {
-    if (!activeMembership || !selectedId) {
+    if (!selectedId) {
       return;
     }
     const ctrl = new AbortController();
-    const membership = activeMembership;
     const targetId = selectedId;
 
     async function loadDetail() {
@@ -153,48 +150,48 @@ export function ApprovalsPage() {
 
     void loadDetail();
     return () => ctrl.abort();
-  }, [activeMembership, selectedId, revision]);
-
-  if (isLoadingBusinesses) return <Spinner label="Loading workspace" />;
-  if (!activeMembership || activeMembership.businessId !== activeBusinessId) {
-    return <Alert tone="info">Select a business workspace to review approval requests.</Alert>;
-  }
-
-  const membership = activeMembership;
+  }, [membership, selectedId, revision]);
 
   function selectApproval(id: string) {
+    if (busy) return;
     setNotice('');
     setError('');
+    setDialogMode(null);
+    setDecisionReason('');
     setSearchParams({ approval: id });
   }
 
   function refresh() {
     setError('');
+    setLoadError('');
     setRevision((n) => n + 1);
   }
 
+  // One decision at a time: the ref blocks a second call before React re-renders the
+  // disabled buttons, and every outcome reloads the persisted state from the server.
   async function runAction(fn: (api: ApprovalsApi) => Promise<void>) {
-    if (locked.current) return;
+    const ctrl = lifetime.current;
+    if (locked.current || !ctrl || ctrl.signal.aborted) return;
     locked.current = true;
     setBusy(true);
     setError('');
     setNotice('');
-    const ctrl = new AbortController();
     try {
       const api = new ApprovalsApi(membership, ctrl.signal);
       await fn(api);
-      setRevision((n) => n + 1);
     } catch (err) {
-      setError(formatApprovalError(err));
-      setRevision((n) => n + 1);
+      if (!ctrl.signal.aborted) setError(formatApprovalError(err));
     } finally {
       locked.current = false;
-      setBusy(false);
+      if (!ctrl.signal.aborted) {
+        setBusy(false);
+        setRevision((n) => n + 1);
+      }
     }
   }
 
   async function handleConfirmDecision() {
-    if (!detail || !dialogMode) return;
+    if (!detail || !dialogMode || !describeApprovalStatus(detail.approval).decidable) return;
     const approvalId = detail.approval.id;
     const reason = decisionReason.trim() || undefined;
 
@@ -237,11 +234,9 @@ export function ApprovalsPage() {
   const currentResource = currentBooking ? resourceMap.get(currentBooking.resourceId) : undefined;
   const currentLocation = currentApproval?.locationId ? locationMap.get(currentApproval.locationId) : undefined;
 
-  const isExpiredOnClient = currentApproval
-    ? currentApproval.status === 'expired' ||
-      (currentApproval.status === 'pending' && isPastExpiry(currentApproval.expiresAt))
-    : false;
-  const canDecide = Boolean(currentApproval && currentApproval.status === 'pending' && !isExpiredOnClient);
+  const currentView = currentApproval ? describeApprovalStatus(currentApproval) : null;
+  const isExpiredOnClient = currentView?.status === 'expired';
+  const canDecide = Boolean(currentView?.decidable);
   const canRetryResume = Boolean(
     currentApproval &&
       (currentApproval.status === 'approved' || currentApproval.status === 'rejected') &&
@@ -294,6 +289,14 @@ export function ApprovalsPage() {
         </CardBody>
       </Card>
 
+      {loadError && (
+        <Alert tone="danger" title="Unable to load approvals">
+          {loadError}{' '}
+          <Button variant="secondary" size="sm" disabled={loading} onClick={refresh}>
+            Retry
+          </Button>
+        </Alert>
+      )}
       {error && (
         <Alert tone="danger" title="Approval action error">
           {error}
@@ -307,7 +310,7 @@ export function ApprovalsPage() {
 
       {loading ? (
         <Spinner label="Loading approvals" />
-      ) : (
+      ) : loadError ? null : (
         <div className="approvals-workspace">
           <Card>
             <CardHeader title="Approval Queue" subtitle={`${approvals.length} shown`} />
@@ -318,7 +321,7 @@ export function ApprovalsPage() {
                 approvals.map((item) => {
                   const booking = bookingMap.get(item.targetResourceId);
                   const slot = booking ? slotMap.get(booking.slotId) : undefined;
-                  const expired = item.status === 'expired' || (item.status === 'pending' && isPastExpiry(item.expiresAt));
+                  const view = describeApprovalStatus(item);
                   return (
                     <button
                       key={item.id}
@@ -329,8 +332,8 @@ export function ApprovalsPage() {
                     >
                       <div className="approval-list-row">
                         <strong>{booking?.customerName ?? `Booking ${item.targetResourceId.slice(0, 8)}`}</strong>
-                        <Badge tone={expired ? 'danger' : approvalTone(item.status)}>
-                          {expired && item.status === 'pending' ? 'expired' : item.status}
+                        <Badge tone={view.tone} data-approval-status={view.status}>
+                          {view.label}
                         </Badge>
                       </div>
                       <span className="approval-meta-line">
@@ -373,7 +376,7 @@ export function ApprovalsPage() {
                     <div>
                       <dt>Status</dt>
                       <dd>
-                        <Badge tone={approvalTone(currentApproval.status)}>{currentApproval.status}</Badge>
+                        <Badge tone={currentView?.tone} data-approval-status={currentView?.status}>{currentView?.label}</Badge>
                       </dd>
                     </div>
                     <div>
@@ -522,7 +525,7 @@ export function ApprovalsPage() {
       )}
 
       <ConfirmDialog
-        open={dialogMode !== null}
+        open={dialogMode !== null && canDecide}
         title={dialogMode === 'approve' ? 'Approve and confirm booking?' : 'Reject booking request?'}
         description={
           dialogMode === 'approve'
@@ -530,7 +533,9 @@ export function ApprovalsPage() {
             : 'This will deny the pending booking request and resume any suspended AI workflow.'
         }
         confirmLabel={dialogMode === 'approve' ? 'Confirm approval' : 'Confirm rejection'}
+        confirmVariant={dialogMode === 'approve' ? 'primary' : 'danger'}
         loading={busy}
+        errorMessage={error || null}
         onCancel={() => {
           if (!busy) setDialogMode(null);
         }}
@@ -540,3 +545,11 @@ export function ApprovalsPage() {
   );
 }
 
+export function ApprovalsPage() {
+  const { activeMembership, activeBusinessId, isLoadingBusinesses } = useTenant();
+  if (isLoadingBusinesses) return <Spinner label="Loading workspace" />;
+  if (!activeMembership || activeMembership.businessId !== activeBusinessId) {
+    return <Alert tone="info">Select a business workspace to review approval requests.</Alert>;
+  }
+  return <ApprovalsWorkspace key={`${activeMembership.businessId}:${activeMembership.role}`} membership={activeMembership} />;
+}

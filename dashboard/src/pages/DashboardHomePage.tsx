@@ -6,6 +6,7 @@ import { Card, CardBody, CardHeader } from '../components/ui/Card';
 import { Icon } from '../components/ui/Icons';
 import { Spinner } from '../components/ui/Spinner';
 import { getVisibleNavItems, ROUTES } from '../config/routes';
+import { AnalyticsSummaryPanel } from '../features/analytics/components/AnalyticsSummaryPanel';
 import { useTenant } from '../features/businesses/useTenant';
 import './DashboardHomePage.css';
 
@@ -140,6 +141,13 @@ export function DashboardHomePage() {
             ) : null}
           </CardBody>
         </Card>
+      )}
+
+      {activeMembership && (
+        <AnalyticsSummaryPanel
+          key={`${activeMembership.businessId}:${activeMembership.role}`}
+          membership={activeMembership}
+        />
       )}
 
       <Card>

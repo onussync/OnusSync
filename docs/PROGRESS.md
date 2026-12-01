@@ -2261,3 +2261,75 @@ The browser suites ran against the already-running Vite dev server. They used th
 - Chromium only; no screen-reader audit.
 
 **Step 11.02 status: implemented and verified locally against mocked API responses.** Next proposed step: `11.03` (awaiting user approval).
+
+## Phase 11 — Step 11.03: Grounded staff playground, operator approval/handoff UI, and tenant analytics (1 December 2026)
+
+Scope: dashboard UI for the grounded staff playground (`FR-06`), operator approvals (`FR-10`), human handoff (`FR-13`), and the tenant analytics summary (`FR-14`), using only existing Node.js routes. Not in scope: Phase `12` visitor chat. No new dependency, endpoint, backend, AI-backend, migration, or shared-package change. No commit or push. `dashboard/src/pages/ConversationsPage.css` (pre-existing uncommitted one-line change) is byte-identical before and after (SHA-256 `bf5c7059…cf64f2`). Git: `main` is 5 commits ahead of `origin/main` (`7829579`, `1bbad8a`, `3c8c469`, `f0dd6ad`, `4f47d48` are local only, not pushed).
+
+### Inspection findings
+
+Contracts were read from `backend/src/modules/{conversations,approvals,analytics}` and `integrations/ai/ai-contract.ts` before any change:
+
+- Assistant messages persist `citationsJson` (JSON string of `{sourceId, chunkId, title}`; `sourceId` is the document ID; no chunk text), `requestId` (the correlation ID that the redacted LangSmith traces carry as `request_id`; no trace URL is stored), `aiStatus` (`completed` | `abstained`), and `grounded`. A failed turn returns an error (`AI_SERVICE_UNAVAILABLE` 503, `AI_SERVICE_TIMEOUT` 504, `AI_RATE_LIMITED` 429, `AI_SERVICE_*` 502) and persists nothing.
+- Approval error codes actually returned: `APPROVAL_EXPIRED`, `APPROVAL_ALREADY_DECIDED`, `BOOKING_NOT_PENDING`, `APPROVAL_ARGUMENT_MISMATCH`, `SLOT_CAPACITY_EXCEEDED`, `APPROVAL_NOT_DECIDED`, `APPROVAL_NOT_RESUMABLE`.
+- Handoff: accept needs a `pending` `conversation_handoffs` row (`HANDOFF_NOT_PENDING`, `HANDOFF_ALREADY_ACCEPTED`); return-to-AI is refused for `closed` and, in `human_active`, for anyone except the assigned operator or an owner (`HANDOFF_OWNED_BY_OTHER_OPERATOR`).
+- Analytics: as documented in Step 10.04 (cost and failed AI requests are `{available:false, value:null, reason}`; latency is `null` with an empty sample).
+
+Gaps found in the existing (Phase 08) dashboard UI, each confirmed by a test failing on the unchanged code:
+
+1. Citations were one joined text line; corrupted citation data silently disappeared; no trace reference; no distinction between AI-unavailable and other failed turns.
+2. `formatApprovalError` mapped `SLOT_CAPACITY_EXHAUSTED`, which the backend never sends (it sends `SLOT_CAPACITY_EXCEEDED`); `BOOKING_NOT_PENDING`, `APPROVAL_ARGUMENT_MISMATCH`, `APPROVAL_NOT_DECIDED`, `APPROVAL_NOT_RESUMABLE` were unmapped. The existing unit test asserted the wrong code; it now asserts the real one.
+3. Approvals: a queue load failure showed "No approval requests match the current filters" under the error; a successful reload after a failed decision cleared the decision error at once; the dialog did not show errors; the page was not scoped per workspace, so a late decision result could land after a business switch.
+4. Handoff: the "Conversation status" selector offered every status, so staff could move `human_active` → `active` through `PATCH` and bypass return-to-AI (see the backend defect below). A failed approvals lookup was treated as "no pending approval". 409 conflicts on accept left stale state on screen.
+5. The playground note still said RAG and tools were unavailable.
+6. No analytics UI.
+
+### Backend integration defect (reported, not fixed: outside the approved scope)
+
+`PATCH /api/v1/businesses/:businessId/conversations/:conversationId` (`updateTenantConversationStatus` → `updateConversationStatusForTenant`) accepts any status transition for owners and operators. Effects: `human_active` → `active` skips the assigned-operator/owner check of `handoff/return-to-ai` and leaves the `conversation_handoffs` row `accepted` and `assigned_operator_user_id` set; `active` → `pending_human` creates a handoff state with no handoff row, so `handoff/accept` then fails with `HANDOFF_NOT_PENDING`. The dashboard no longer offers these transitions (`selectableStatuses`), but the API still allows them. Suggested fix (separate approved step): restrict `PATCH` to `active` ↔ `closed` (plus `closed` from handoff states) and leave handoff transitions to the dedicated endpoints, with integration tests.
+
+### Implemented
+
+| File | Change |
+| --- | --- |
+| `src/features/conversations/responseDetails.ts` (new) | `parseCitations` (allowlisted fields, identifier-shaped IDs, dedupe by chunk, title flattened/capped at 200, max 20, counts unreadable entries, flags malformed JSON); `parseToolExecutions`; `traceReference` (identifier-shaped `requestId` only); `classifyAssistantResponse`; `aiAvailability`; `selectableStatuses`; `describeTurnFailure` |
+| `src/features/conversations/components/MessageBubble.tsx` + `.css` (new) | Response-state badge, abstention note, numbered "Sources" list, "Sources unavailable" fallback, tool results, "Response details" with trace reference and an allowlist of metadata keys. New CSS file, so `ConversationsPage.css` is untouched |
+| `src/features/conversations/components/ConversationThread.tsx` | Uses `MessageBubble`; explicit AI state badge (`data-ai-state`); guarded status selector; "Approval status could not be verified" warning; turn-failure title and "nothing was saved" hint (server message kept in its own element) |
+| `src/features/conversations/useConversation.ts` | `approvalsVerified` (a failed approvals lookup is reported, not treated as none; limit 100); `turnFailure`; 403/409 on any action reloads the conversation |
+| `src/features/conversations/api.ts` | Messages for `HANDOFF_OWNED_BY_OTHER_OPERATOR`, `HANDOFF_ALREADY_ACCEPTED`, `HANDOFF_NOT_PENDING`, `CONVERSATION_CLOSED` |
+| `src/pages/ConversationsPage.tsx` | Corrected "About this playground" note |
+| `src/features/approvals/status.ts` (new) | `describeApprovalStatus` / `isPastExpiry` |
+| `src/features/approvals/api.ts` | Error mapping uses the codes the backend returns |
+| `src/pages/ApprovalsPage.tsx` | Per-workspace `ApprovalsWorkspace` (keyed; requests aborted on unmount); separate load and decision errors; Retry on load failure with no false empty state; status labels; dialog shows errors and closes once not decidable; selection blocked while a decision is in flight |
+| `src/features/analytics/{types,api,dateRange}.ts` (new) | Contract types; strict `parseAnalyticsSummary` (tenant match, non-negative integer counts, valid optional metrics); `getAnalyticsSummary`; `formatAnalyticsError`; `defaultAnalyticsQuery` (last 30 UTC days), `validateAnalyticsRange`, `describeRange`, `isEmptySummary` |
+| `src/features/analytics/components/AnalyticsSummaryPanel.tsx` + `.css` (new) | Date range form, playground toggle, Refresh/Retry, empty state, sections for conversations, messages, AI responses, tokens and latency, leads, bookings, failures; "Unavailable" with the backend reason for cost, failed AI requests, and empty latency samples |
+| `src/pages/DashboardHomePage.tsx` | Mounts the analytics panel keyed by workspace and role |
+| `tests/grounded-playground.test.mts` (new, 8 tests), `tests/analytics.test.mts` (new, 5 tests), `tests/approvals-and-handoff.test.mts` (corrected code) | See below |
+| `tests/browser/operator-workflows.browser.mjs` (new, 14 tests) | Mocked Chromium suite; mocks answer from mutable server state/flags (StrictMode-safe), and only POSTs are counted |
+
+### Test results
+
+| Check | Result |
+| --- | --- |
+| `operator-workflows.browser.mjs` against the **unchanged** source (modified `src` files temporarily restored from `HEAD`, then restored from a backup) | 1 passed / 13 failed. The passing test (a foreign-tenant message list is rejected) covers behavior that already worked |
+| `npm run build` | Clean (existing > 500 kB chunk warning; bundle 537 kB) |
+| `npm run lint` | Clean |
+| `npm test` | **78 passed, 0 failed** (65 existing + 13 new) |
+| Mocked Chromium: `management` / `conversations` / `dashboard-ux` / `shell` / `staff` / `assistants` / `operator-workflows` | **11/11, 5/5, 7/7, 6/6, 13/13, 5/5, 14/14 passed** |
+| Screenshots (390 px dark overview and approvals; 1280 px analytics panel and grounded playground thread) | Inspected; no overflow |
+
+The first full run found one regression in the existing `conversations` suite: it looks for the server message as its own text element, and the new failure prefix had merged them. The message is now rendered in its own element; the existing test was not changed.
+
+New browser coverage: citation list with a payload carrying extra `text` and a foreign `businessId` (neither rendered), no source-document links, trace reference shown, non-identifier trace value shown as "Unavailable", corrupted citations → "Sources unavailable"; foreign-tenant message list rejected; AI-unavailable vs failed turn with the same idempotency key on retry; handoff accept → return-to-AI with AI state following the backend and no `active` option during handoff; accept conflict (`409 HANDOFF_ALREADY_ACCEPTED`) reloads to `human_active` owned by another operator, with Return to AI and operator reply disabled for an operator; pending approval pauses AI; failed approvals lookup is reported; six approval states labelled; approve sent once under a double-click with an `Idempotency-Key`, then confirmed; reject conflict (`409 APPROVAL_ALREADY_DECIDED`) shows the persisted state and closes the dialog; past-expiry pending request cannot be approved; queue 500/403 → Retry, no empty state; analytics metrics, "Unavailable" cost/failed AI requests, no `$`, invalid range not sent, server `INVALID_DATE_RANGE` shown and stale numbers hidden, empty dataset, playground toggle, 403, foreign-tenant summary rejected, late response from the previous workspace discarded; responsive layout at 1440/768/390 px in both themes.
+
+### Limitations and pending
+
+- Live suites (`*.live.mjs`) were **not run**: `TEST_DATABASE_URL` is unset and the backend was not running. Integration is verified against mocked responses whose shapes were taken from the backend source, not against a live API.
+- The Vite dev server for the browser suites was started for this step (`npx vite --host 127.0.0.1 --port 5173 --strictPort`); nothing was installed.
+- Pending approvals for a conversation come from the business-wide pending list (limit 100) filtered in the browser; the backend has no `conversationId` filter. With more than 100 pending approvals one could be missed in the banner; the backend still blocks the AI turn (`409 CONVERSATION_PENDING_APPROVAL`), after which the screen reloads.
+- Citations show title and short chunk ID only; they do not link to the document (by design). Trace contents are not viewable from the dashboard; the request ID must be looked up in LangSmith by someone with workspace access (live export itself is still unverified from `10.01`).
+- Analytics uses UTC days (as the API does); no business-timezone boundaries, time series, or per-location filter. Bundle size warning unchanged (no code splitting).
+- Backend `PATCH` status defect above remains open.
+- Chromium only; no screen-reader audit.
+
+**Step 11.03 status: implemented and verified locally against mocked API responses.** Next proposed step: Phase `12` — `12.01` (awaiting user approval), or first a separately approved backend fix for the status `PATCH` defect.

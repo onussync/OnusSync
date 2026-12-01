@@ -64,15 +64,18 @@ export function formatApprovalError(error: unknown): string {
     if (error.code === 'APPROVAL_EXPIRED') {
       return 'This approval request has expired and can no longer be approved. Refresh to view the updated status.';
     }
-    if (error.code === 'SLOT_CAPACITY_EXHAUSTED' || error.code === 'SLOT_NOT_AVAILABLE') {
+    // Codes below are the ones the approvals service actually returns (backend/src/modules/approvals).
+    if (error.code === 'SLOT_CAPACITY_EXCEEDED') {
       return 'Slot capacity is full or no longer available. The booking could not be confirmed.';
     }
-    if (
-      error.code === 'APPROVAL_ALREADY_DECIDED' ||
-      error.code === 'APPROVAL_NOT_PENDING' ||
-      error.code === 'IDEMPOTENCY_KEY_REUSED'
-    ) {
-      return 'This approval request was already decided. Refreshing will show the latest persisted state.';
+    if (error.code === 'APPROVAL_ALREADY_DECIDED' || error.code === 'BOOKING_NOT_PENDING') {
+      return 'This approval request was already decided. The latest persisted state has been reloaded.';
+    }
+    if (error.code === 'APPROVAL_ARGUMENT_MISMATCH') {
+      return 'The booking changed after this approval was requested, so it cannot be approved as-is.';
+    }
+    if (error.code === 'APPROVAL_NOT_DECIDED' || error.code === 'APPROVAL_NOT_RESUMABLE') {
+      return 'This approval has no suspended AI workflow to resume.';
     }
     if (error.code === 'CONVERSATION_TURN_IN_PROGRESS') {
       return 'A conversation turn is currently running. Retry workflow resume once the turn finishes.';

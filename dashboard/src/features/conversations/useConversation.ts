@@ -4,7 +4,9 @@ import { assistantRequest } from '../assistants/api';
 import type { AssistantVersion } from '../assistants/types';
 import { ApprovalsApi } from '../approvals/api';
 import type { ApprovalRequest } from '../approvals/types';
+import { ApiClientError } from '../../services/api/client.ts';
 import { ConversationApi, formatConversationError } from './api';
+import { describeTurnFailure, type TurnFailureKind } from './responseDetails';
 import { logicalRequest, validateMessage } from './validation';
 import type { Conversation, Message, TurnConsentPayload, TurnConsentScope } from './types';
 
@@ -13,6 +15,9 @@ export function useConversation(membership: UserMembershipSummary, id: string) {
   const [version, setVersion] = useState<AssistantVersion | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
   const [pendingApprovals, setPendingApprovals] = useState<ApprovalRequest[]>([]);
+  // false = the approvals request failed, so a pending approval can be neither confirmed nor ruled out.
+  const [approvalsVerified, setApprovalsVerified] = useState(true);
+  const [turnFailure, setTurnFailure] = useState<{ kind: TurnFailureKind; title: string } | null>(null);
   const [text, setText] = useState('');
   const [operatorText, setOperatorText] = useState('');
   const [grantLeadConsent, setGrantLeadConsent] = useState(false);
@@ -37,13 +42,14 @@ export function useConversation(membership: UserMembershipSummary, id: string) {
         const [c, m, approvalsRes] = await Promise.all([
           api.conversation(id),
           api.messages(id),
-          approvalsApi.listApprovals({ status: 'pending', limit: 50 }).catch(() => ({ approvals: [], total: 0 })),
+          approvalsApi.listApprovals({ status: 'pending', limit: 100 }).catch(() => null),
         ]);
         const history = await assistantRequest(membership, controller.signal, 'versions', c.assistantId);
         if (controller.signal.aborted) return;
         setConversation(c);
         setMessages(m);
-        setPendingApprovals(approvalsRes.approvals.filter((a) => a.conversationId === id));
+        setPendingApprovals(approvalsRes ? approvalsRes.approvals.filter((a) => a.conversationId === id) : []);
+        setApprovalsVerified(approvalsRes !== null);
         if ('versions' in history) {
           setVersion(history.versions.find((v) => v.id === c.assistantVersionId) ?? null);
         }
@@ -56,16 +62,23 @@ export function useConversation(membership: UserMembershipSummary, id: string) {
     return () => controller.abort();
   }, [membership, id, revision]);
 
-  async function perform(operation: (api: ConversationApi) => Promise<void>) {
+  async function perform(operation: (api: ConversationApi) => Promise<void>, onFailure?: (error: unknown) => void) {
     const scope = active.current;
     if (!scope || locked.current) return;
     locked.current = true;
     setBusy(true);
     setError('');
+    setTurnFailure(null);
     try {
       await operation(scope.api);
     } catch (e) {
-      if (!scope.signal.aborted) setError(formatConversationError(e));
+      if (!scope.signal.aborted) {
+        setError(formatConversationError(e));
+        onFailure?.(e);
+        // 403/409 mean the screen is out of date (status, ownership, or approval changed
+        // elsewhere). Reload the conversation so it shows what the backend reports.
+        if (e instanceof ApiClientError && (e.status === 409 || e.status === 403)) setRevision((n) => n + 1);
+      }
     } finally {
       locked.current = false;
       if (!scope.signal.aborted) setBusy(false);
@@ -101,7 +114,7 @@ export function useConversation(membership: UserMembershipSummary, id: string) {
       setGrantLeadConsent(false);
       setGrantBookingConsent(false);
       setRevision((n) => n + 1);
-    });
+    }, (e) => setTurnFailure(describeTurnFailure(e)));
   }
 
   async function sendOperatorReply() {
@@ -125,6 +138,7 @@ export function useConversation(membership: UserMembershipSummary, id: string) {
 
   function retry() {
     setError('');
+    setTurnFailure(null);
     setConversation(null);
     setRevision((n) => n + 1);
   }
@@ -134,6 +148,8 @@ export function useConversation(membership: UserMembershipSummary, id: string) {
     version,
     messages,
     pendingApprovals,
+    approvalsVerified,
+    turnFailure,
     text,
     setText,
     operatorText,

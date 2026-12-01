@@ -12,6 +12,9 @@ export function isConversation(v: unknown, businessId: string): v is Conversatio
 
 export function formatConversationError(error: unknown): string {
   if (error instanceof ApiClientError) {
+    if (error.code === 'HANDOFF_OWNED_BY_OTHER_OPERATOR') {
+      return 'Only the assigned operator or a business owner can reply to or return this conversation.';
+    }
     if (error.status === 403) {
       return 'You do not have permission for this conversation or handoff action.';
     }
@@ -27,6 +30,16 @@ export function formatConversationError(error: unknown): string {
     if (error.code === 'CONVERSATION_TURN_IN_PROGRESS') {
       return 'Another turn is currently in progress. Wait a moment and retry.';
     }
+    if (error.code === 'HANDOFF_ALREADY_ACCEPTED') {
+      return 'Another operator already accepted this handoff. The latest conversation state has been reloaded.';
+    }
+    if (error.code === 'HANDOFF_NOT_PENDING') {
+      return 'There is no pending handoff request for this conversation. The latest conversation state has been reloaded.';
+    }
+    if (error.code === 'CONVERSATION_CLOSED') {
+      return 'This conversation is closed, so handoff actions are not available.';
+    }
+    // AI_* messages from the backend are generic by design (no provider details), so they are shown as-is.
     return error.message;
   }
   return error instanceof Error ? error.message : 'Request failed. Retry safely.';
