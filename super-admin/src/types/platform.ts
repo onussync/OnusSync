@@ -134,6 +134,29 @@ export interface PlatformTenantDetail extends PlatformTenantSummary {
   bookingCount: number;
 }
 
+export interface PlatformAccountInvitation {
+  id: string;
+  businessId: string;
+  userId: string;
+  email: string;
+  displayName: string;
+  role: 'owner' | 'operator';
+  invitationType: 'business_owner' | 'staff';
+  status: 'pending' | 'accepted' | 'revoked' | 'expired';
+  deliveryStatus: 'pending' | 'sent' | 'failed';
+  expiresAt: string;
+  acceptedAt: string | null;
+  revokedAt: string | null;
+  createdAt: string;
+}
+
+export interface PlatformAccountDetails {
+  business: { id: string; name: string; status: TenantStatus; createdAt: string; suspendedAt: string | null };
+  owner: { id: string; displayName: string | null; email: string | null } | null;
+  invitations: PlatformAccountInvitation[];
+  accountHistory: Array<{ id: string; action: string; actorUserId: string; actorName: string; targetType: string; targetId: string | null; createdAt: string }>;
+}
+
 export interface PaginationMeta {
   total: number;
   limit: number;

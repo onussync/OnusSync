@@ -205,6 +205,14 @@ test('live migrations and core tenant schema', { skip: !databaseUrl, timeout: 45
       ORDER BY tablename, indexname
     `, [schema]);
     assert.deepEqual(indexes.rows, [
+      { tablename: 'account_audit_events', indexname: 'account_audit_events_business_created_idx' },
+      { tablename: 'account_audit_events', indexname: 'account_audit_events_pkey' },
+      { tablename: 'account_audit_events', indexname: 'account_audit_events_target_idx' },
+      { tablename: 'account_invitations', indexname: 'account_invitations_business_created_idx' },
+      { tablename: 'account_invitations', indexname: 'account_invitations_email_status_idx' },
+      { tablename: 'account_invitations', indexname: 'account_invitations_one_pending_per_membership_idx' },
+      { tablename: 'account_invitations', indexname: 'account_invitations_pkey' },
+      { tablename: 'account_invitations', indexname: 'account_invitations_token_hash_key' },
       { tablename: 'appointment_resources', indexname: 'appointment_resources_business_id_unique' },
       { tablename: 'appointment_resources', indexname: 'appointment_resources_business_name_unique' },
       { tablename: 'appointment_resources', indexname: 'appointment_resources_pkey' },
@@ -254,6 +262,7 @@ test('live migrations and core tenant schema', { skip: !databaseUrl, timeout: 45
       { tablename: 'business_locations', indexname: 'business_locations_business_name_unique' },
       { tablename: 'business_locations', indexname: 'business_locations_pkey' },
       { tablename: 'business_members', indexname: 'business_members_business_id_unique' },
+      { tablename: 'business_members', indexname: 'business_members_business_status_idx' },
       { tablename: 'business_members', indexname: 'business_members_business_user_unique' },
       { tablename: 'business_members', indexname: 'business_members_pkey' },
       { tablename: 'business_members', indexname: 'business_members_user_id_idx' },

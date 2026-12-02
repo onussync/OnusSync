@@ -84,9 +84,9 @@ const definitions: CategoryDefinition[] = [
     readOnly('defaultSessionLimits', 'Default session limits', 'Visitor session limits use environment variables.', `${env.widgetSessionTtlSeconds}s; ${env.widgetSessionMaxConversations} conversations; ${env.widgetSessionMaxTurns} turns`, 'Environment-managed; restart required after environment changes.'),
     readOnly('allowedDefaultWidgetFeatures', 'Allowed default widget features', 'Feature availability is defined by the widget API.', 'API-defined', 'No runtime feature allowlist exists.'),
   ] },
-  { id: 'email-notifications', label: 'Email & Notifications', description: 'No email delivery provider is currently configured in the business backend.', settings: [
-    readOnly('emailNotificationAvailability', 'Email notification availability', 'Delivery provider configuration status.', 'Not configured', 'No email delivery integration exists; no delivery is claimed.'),
-    readOnly('senderDisplayName', 'Sender display name', 'Email sender identity.', 'Not configured', 'No email delivery integration exists.'),
+  { id: 'email-notifications', label: 'Email & Notifications', description: 'Account invitation email delivery is configured through environment-managed provider credentials.', settings: [
+    readOnly('emailNotificationAvailability', 'Email notification availability', 'Account invitation email provider configuration status.', env.accountInvitationEmailApiKey && env.accountInvitationEmailFrom ? 'Configured' : 'Not configured', 'Account invitations only; general platform, billing, and security notifications are not delivered.'),
+    readOnly('senderDisplayName', 'Invitation sender identity', 'Sender identity used for account invitation emails.', env.accountInvitationEmailFrom || 'Not configured', 'Environment-managed; secret provider credentials are never shown.'),
     readOnly('supportReplyToAddress', 'Support/reply-to address', 'Email reply-to configuration.', 'Not configured', 'No email delivery integration exists.'),
     readOnly('platformNotificationPreferences', 'Platform notifications', 'Notification preferences are not backed by delivery workers.', 'Unavailable', 'No platform notification service exists.'),
     readOnly('securityAlertPreferences', 'Security alerts', 'Security alert preferences are not backed by delivery workers.', 'Unavailable', 'No notification delivery service exists.'),

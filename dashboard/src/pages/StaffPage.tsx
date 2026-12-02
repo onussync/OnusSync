@@ -1,3 +1,4 @@
+import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { Alert } from '../components/ui/Alert';
 import { Badge } from '../components/ui/Badge';
@@ -5,6 +6,8 @@ import { Button } from '../components/ui/Button';
 import { Card, CardBody, CardHeader } from '../components/ui/Card';
 import { Icon } from '../components/ui/Icons';
 import { Spinner } from '../components/ui/Spinner';
+import { FormField } from '../components/ui/FormField';
+import { SelectField } from '../components/ui/SelectField';
 import { ROUTES } from '../config/routes';
 import type { UserMembershipSummary } from '../features/auth/types';
 import { useAuth } from '../features/auth/useAuth';
@@ -14,6 +17,9 @@ import { StaffDirectory } from '../features/staff/components/StaffDirectory';
 import { StaffSummary } from '../features/staff/components/StaffSummary';
 import { canViewStaff } from '../features/staff/permissions';
 import { useStaff } from '../features/staff/useStaff';
+import { inviteBusinessStaff, resendBusinessStaffInvitation, revokeBusinessStaffInvitation, setBusinessStaffActive } from '../features/staff/api';
+import type { StaffMember } from '../features/staff/types';
+import { ApiClientError } from '../services/api/client';
 import './StaffPage.css';
 
 function AccessDenied() {
@@ -31,6 +37,53 @@ function AccessDenied() {
 
 function OwnerStaffWorkspace({ membership, userId }: { membership: UserMembershipSummary; userId: string }) {
   const { state, retry } = useStaff(membership);
+  const [displayName, setDisplayName] = useState('');
+  const [email, setEmail] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [notice, setNotice] = useState<{ tone: 'success' | 'warning' | 'danger'; text: string } | null>(null);
+
+  async function handleInvite(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setSubmitting(true);
+    setNotice(null);
+    try {
+      const result = await inviteBusinessStaff(membership, { displayName, email, role: 'operator' });
+      setDisplayName('');
+      setEmail('');
+      setNotice({
+        tone: result.invitation.deliveryStatus === 'sent' ? 'success' : 'warning',
+        text: result.invitation.deliveryStatus === 'sent'
+          ? `Invitation sent to ${result.invitation.email}.`
+          : 'The account is recorded, but email delivery is not configured or failed. Configure delivery, then resend the invitation.',
+      });
+      retry();
+    } catch (error) {
+      setNotice({ tone: 'danger', text: error instanceof ApiClientError ? error.message : 'Unable to create the staff invitation.' });
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function handleMemberAction(member: StaffMember, action: 'resend' | 'revoke-invitation' | 'activate' | 'deactivate') {
+    if (action === 'revoke-invitation' && !window.confirm(`Revoke the invitation for ${member.email}?`)) return;
+    if (action === 'deactivate' && !window.confirm(`Remove ${member.displayName}'s access and revoke their active sessions?`)) return;
+    setNotice(null);
+    try {
+      if (action === 'resend' && member.invitation) {
+        const result = await resendBusinessStaffInvitation(membership, member.invitation.id);
+        setNotice({ tone: result.invitation.deliveryStatus === 'sent' ? 'success' : 'warning', text: result.invitation.deliveryStatus === 'sent' ? `Invitation resent to ${member.email}.` : 'Email delivery failed. Configure delivery and try again.' });
+      } else if (action === 'revoke-invitation' && member.invitation) {
+        await revokeBusinessStaffInvitation(membership, member.invitation.id);
+        setNotice({ tone: 'success', text: `Invitation for ${member.email} was revoked.` });
+      } else {
+        const result = await setBusinessStaffActive(membership, member.membershipId, action === 'activate');
+        setNotice({ tone: 'success', text: action === 'deactivate' ? `Access removed. ${result.revokedSessions} active session(s) revoked.` : `Access restored for ${member.email}.` });
+      }
+      retry();
+    } catch (error) {
+      setNotice({ tone: 'danger', text: error instanceof ApiClientError ? error.message : 'Unable to update this staff account.' });
+    }
+  }
   if (state.kind === 'forbidden') return <AccessDenied />;
   if (state.kind === 'unauthenticated') {
     return <Alert tone="warning" title="Session expired">Please sign in again to view staff.</Alert>;
@@ -54,6 +107,21 @@ function OwnerStaffWorkspace({ membership, userId }: { membership: UserMembershi
       </Card>
 
       <StaffSummary members={members} />
+
+      <Card>
+        <CardHeader title="Invite staff" subtitle={`Add an operator to ${membership.businessName}. Owners and Super Admins cannot be assigned from this form.`} />
+        <CardBody>
+          <form className="staff-invite-form" onSubmit={(event) => void handleInvite(event)}>
+            <FormField id="staff-invite-name" label="Name" autoComplete="name" required maxLength={120} value={displayName} onChange={(event) => setDisplayName(event.target.value)} disabled={submitting} />
+            <FormField id="staff-invite-email" label="Email" type="email" autoComplete="email" required maxLength={254} value={email} onChange={(event) => setEmail(event.target.value)} disabled={submitting} />
+            <SelectField id="staff-invite-role" label="Role" value="operator" disabled>
+              <option value="operator">Operator</option>
+            </SelectField>
+            <Button type="submit" disabled={submitting || state.kind === 'loading'}>{submitting ? 'Sending…' : 'Send invitation'}</Button>
+          </form>
+          {notice && <Alert tone={notice.tone} title={notice.tone === 'danger' ? 'Invitation action failed' : undefined}>{notice.text}</Alert>}
+        </CardBody>
+      </Card>
 
       <Card aria-busy={state.kind === 'loading'}>
         <CardHeader
@@ -86,11 +154,11 @@ function OwnerStaffWorkspace({ membership, userId }: { membership: UserMembershi
             <p>No memberships were returned for this business. Refresh to check again.</p>
           </CardBody>
         ) : members ? (
-          <StaffDirectory members={members} businessName={membership.businessName} currentUserId={userId} />
+          <StaffDirectory members={members} businessName={membership.businessName} currentUserId={userId} onMemberAction={(member, action) => void handleMemberAction(member, action)} />
         ) : null}
         <CardBody className="staff-page__footnote">
           <Icon name="eye" size={17} />
-          <p>This directory is read-only. Invitations, member removal, and role changes are not available yet.</p>
+          <p>Only operators can be managed here. Business ownership and billing permissions remain owner controlled.</p>
         </CardBody>
       </Card>
 

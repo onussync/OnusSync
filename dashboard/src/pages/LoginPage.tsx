@@ -2,6 +2,7 @@ import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { Spinner } from '../components/ui/Spinner';
 import { ROUTES } from '../config/routes';
 import { LoginForm } from '../features/auth/components/LoginForm';
+import { AcceptInvitationForm } from '../features/auth/components/AcceptInvitationForm';
 import { useAuth } from '../features/auth/useAuth';
 import type { ThemePreference } from '../hooks/useTheme';
 import { AuthLayout } from '../layouts/AuthLayout';
@@ -43,6 +44,7 @@ export function LoginPage({
   const location = useLocation();
   const navigate = useNavigate();
   const destination = resolvePostLoginPath(location.state);
+  const acceptingInvitation = new URLSearchParams(location.hash.replace(/^#/, '')).has('token');
 
   if (status === 'loading') {
     return (
@@ -56,7 +58,7 @@ export function LoginPage({
     );
   }
 
-  if (status === 'authenticated') {
+  if (status === 'authenticated' && !acceptingInvitation) {
     return <Navigate to={destination} replace />;
   }
 
@@ -65,10 +67,10 @@ export function LoginPage({
       branding={branding}
       themePreference={themePreference}
       onSelectTheme={onSelectTheme}
-      title="Welcome back"
-      subtitle={`Sign in to manage your ${branding.productName} business workspace.`}
+      title={acceptingInvitation ? 'Activate your account' : 'Welcome back'}
+      subtitle={acceptingInvitation ? 'Set a password to accept your secure invitation.' : `Sign in to manage your ${branding.productName} business workspace.`}
     >
-      <LoginForm onSuccess={() => navigate(destination, { replace: true })} />
+      {acceptingInvitation ? <AcceptInvitationForm /> : <LoginForm onSuccess={() => navigate(destination, { replace: true })} />}
     </AuthLayout>
   );
 }

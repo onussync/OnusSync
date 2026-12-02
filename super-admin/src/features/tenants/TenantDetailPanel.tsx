@@ -8,6 +8,7 @@ import type {
 } from '../../types/platform.ts';
 import { isAbortError } from '../../utils/pagination.ts';
 import { formatDateTime } from '../../utils/validation.ts';
+import { BusinessAccountPanel } from '../accounts/BusinessAccountPanel.tsx';
 
 interface TenantDetailPanelProps {
   tenant: PlatformTenantDetail | null;
@@ -190,6 +191,8 @@ export function TenantDetailPanel({
               </div>
             </div>
           </div>
+
+          <BusinessAccountPanel businessId={tenant.id} />
 
           <div className="sa-detail-section">
             <div className="sa-toolbar" style={{ justifyContent: 'space-between', marginBottom: 10 }}>

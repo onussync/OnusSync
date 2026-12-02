@@ -19,6 +19,7 @@ import {
 } from '../../utils/pagination.ts';
 import { TenantActionModal } from './TenantActionModal.tsx';
 import { TenantDetailPanel } from './TenantDetailPanel.tsx';
+import { CreateBusinessOwnerForm } from '../accounts/CreateBusinessOwnerForm.tsx';
 
 const PAGE_LIMIT = 50;
 
@@ -40,6 +41,7 @@ export function TenantsView({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [actionBanner, setActionBanner] = useState<string | null>(null);
+  const [createBusinessOpen, setCreateBusinessOpen] = useState(false);
 
   const [selectedTenant, setSelectedTenant] = useState<PlatformTenantDetail | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
@@ -210,8 +212,23 @@ export function TenantsView({
             Aggregate tenant counts and lifecycle controls (no transcript or PII access)
           </div>
         </div>
-        <div style={{ fontSize: 13, color: 'var(--color-text-muted)' }}>Total matching: {total}</div>
+        <div className="sa-row-actions">
+          <button type="button" className="sa-btn primary" onClick={() => setCreateBusinessOpen((value) => !value)}>
+            {createBusinessOpen ? 'Close create form' : 'Create business + owner'}
+          </button>
+          <div style={{ fontSize: 13, color: 'var(--color-text-muted)' }}>Total matching: {total}</div>
+        </div>
       </div>
+
+      {createBusinessOpen && <CreateBusinessOwnerForm
+        onCancel={() => setCreateBusinessOpen(false)}
+        onCreated={(businessId, message) => {
+          setCreateBusinessOpen(false);
+          setActionBanner(message);
+          void loadTenants();
+          void handleInspectTenant(businessId);
+        }}
+      />}
 
       {actionBanner && (
         <div className="sa-alert success" role="status">

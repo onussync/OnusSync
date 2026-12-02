@@ -65,7 +65,7 @@ export async function listUserMemberships(userId: string): Promise<UserMembershi
     `SELECT bm.id AS membership_id, bm.business_id, b.name AS business_name, bm.role
      FROM business_members bm
      INNER JOIN businesses b ON b.id = bm.business_id
-     WHERE bm.user_id = $1
+     WHERE bm.user_id = $1 AND bm.status = 'active'
      ORDER BY b.created_at ASC, b.id ASC`,
     [userId],
   );

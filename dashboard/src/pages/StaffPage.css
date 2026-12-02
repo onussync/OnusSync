@@ -127,6 +127,19 @@
 
 .staff-page__footnote svg { flex-shrink: 0; }
 
+.staff-invite-form {
+  display: grid;
+  grid-template-columns: minmax(160px, 1fr) minmax(200px, 1fr) minmax(140px, 0.7fr) auto;
+  align-items: end;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+}
+.staff-invite-form .ui-field { min-width: 0; }
+@media (max-width: 760px) {
+  .staff-invite-form { grid-template-columns: 1fr; }
+  .staff-invite-form > button { width: 100%; }
+}
+
 @media (max-width: 1100px) {
   .staff-page__metric-icon { display: none; }
 }

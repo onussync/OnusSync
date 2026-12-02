@@ -39,6 +39,8 @@ const webhookDefaults = {
   mobileAuthChallengesPerDevicePerHour: 60, mobileAuthChallengesPerAppPerHour: 6000,
   mobileMessageRateLimitMax: 10, mobileApiRateLimitMax: 120,
   mobileMaxConversationsPerUser: 100, mobileMaxMessagesPerConversation: 400,
+  accountInvitationEmailApiKey: '', accountInvitationEmailFrom: '',
+  accountInvitationBaseUrl: 'http://localhost:5173/login',
 };
 
 test('unspecified optional settings receive safe development defaults', () => {
@@ -113,6 +115,25 @@ test('invalid ports and runtime modes fail validation', () => {
   assert.throws(() => validateEnv({ NODE_ENV: 'staging' }), /NODE_ENV must be development, test, or production/);
 });
 
+test('invitation delivery configuration validates sender, API-key pairing, and safe dashboard URLs', () => {
+  const configured = validateEnv({
+    ACCOUNT_INVITATION_EMAIL_API_KEY: 'provider-key',
+    ACCOUNT_INVITATION_EMAIL_FROM: 'OnusSync <invite@example.test>',
+    ACCOUNT_INVITATION_BASE_URL: 'https://dashboard.example.test/login',
+  });
+  assert.equal(configured.accountInvitationEmailApiKey, 'provider-key');
+  assert.equal(configured.accountInvitationEmailFrom, 'OnusSync <invite@example.test>');
+  assert.equal(configured.accountInvitationBaseUrl, 'https://dashboard.example.test/login');
+  assert.throws(() => validateEnv({ ACCOUNT_INVITATION_EMAIL_API_KEY: 'provider-key' }), /EMAIL_FROM is required/);
+  assert.throws(() => validateEnv({ ACCOUNT_INVITATION_EMAIL_FROM: 'invite@example.test\r\nBcc: attacker@example.test' }), /valid sender address/);
+  for (const ACCOUNT_INVITATION_BASE_URL of [
+    'javascript:alert(1)', 'https://user:pass@example.test/login',
+    'https://example.test/login?token=leak', 'https://example.test/login#token=leak',
+  ]) {
+    assert.throws(() => validateEnv({ ACCOUNT_INVITATION_BASE_URL }), /valid HTTP\(S\) URL/);
+  }
+});
+
 test('wildcards, opaque origins, credentials, and URL paths cannot enter the allowlist', () => {
   for (const CORS_ORIGIN of [
     '', '*', 'null', 'not-a-url', 'ftp://example.com', 'https://user:password@example.com',
@@ -126,6 +147,7 @@ test('wildcards, opaque origins, credentials, and URL paths cannot enter the all
 test('the trackable example contains valid non-secret configuration', () => {
   const example = parse(readFileSync(new URL('../.env.example', import.meta.url)));
   assert.deepEqual(Object.keys(example).sort(), [
+    'ACCOUNT_INVITATION_BASE_URL', 'ACCOUNT_INVITATION_EMAIL_API_KEY', 'ACCOUNT_INVITATION_EMAIL_FROM',
     'AI_INPUT_COST_MICROS_PER_MILLION_TOKENS', 'AI_INTERNAL_AUTH_AUDIENCE', 'AI_INTERNAL_AUTH_ISSUER', 'AI_INTERNAL_AUTH_SECRET',
     'AI_INTERNAL_AUTH_TOKEN_TTL_SECONDS', 'AI_OUTPUT_COST_MICROS_PER_MILLION_TOKENS', 'AI_SERVICE_TIMEOUT_MS', 'AI_SERVICE_URL',
     'AUTH_LOGIN_LOCKOUT_MS', 'AUTH_LOGIN_MAX_ATTEMPTS', 'AUTH_LOGIN_WINDOW_MS', 'AUTH_SESSION_TTL_MS',

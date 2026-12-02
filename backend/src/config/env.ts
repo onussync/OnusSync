@@ -107,6 +107,30 @@ export function validateEnv(values: NodeJS.ProcessEnv) {
 
   const databaseUrl = values.DATABASE_URL ?? '';
 
+  const accountInvitationEmailApiKey = values.ACCOUNT_INVITATION_EMAIL_API_KEY?.trim() ?? '';
+  const accountInvitationEmailFrom = values.ACCOUNT_INVITATION_EMAIL_FROM?.trim() ?? '';
+  if (accountInvitationEmailApiKey && !accountInvitationEmailFrom) {
+    throw new Error('ACCOUNT_INVITATION_EMAIL_FROM is required when email delivery is configured.');
+  }
+  const invitationSenderAddress = /<([^<>]+)>/.exec(accountInvitationEmailFrom)?.[1] ?? accountInvitationEmailFrom;
+  if (
+    accountInvitationEmailFrom.length > 254 || /[\r\n]/.test(accountInvitationEmailFrom) ||
+    (accountInvitationEmailFrom !== '' && !/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(invitationSenderAddress))
+  ) {
+    throw new Error('ACCOUNT_INVITATION_EMAIL_FROM must be a valid sender address.');
+  }
+  const accountInvitationBaseUrlValue = values.ACCOUNT_INVITATION_BASE_URL ?? 'http://localhost:5173/login';
+  let accountInvitationBaseUrl: string;
+  try {
+    const url = new URL(accountInvitationBaseUrlValue);
+    if ((url.protocol !== 'http:' && url.protocol !== 'https:') || url.username || url.password || url.search || url.hash) {
+      throw new Error('Invalid URL.');
+    }
+    accountInvitationBaseUrl = url.toString();
+  } catch {
+    throw new Error('ACCOUNT_INVITATION_BASE_URL must be a valid HTTP(S) URL without credentials, query, or fragment.');
+  }
+
   try {
     const url = new URL(databaseUrl);
 
@@ -282,6 +306,7 @@ export function validateEnv(values: NodeJS.ProcessEnv) {
     mobileAuthChallengesPerDevicePerHour, mobileAuthChallengesPerAppPerHour,
     mobileMessageRateLimitMax, mobileApiRateLimitMax, mobileMaxConversationsPerUser, mobileMaxMessagesPerConversation,
     aiInputCostMicrosPerMillionTokens, aiOutputCostMicrosPerMillionTokens,
+    accountInvitationEmailApiKey, accountInvitationEmailFrom, accountInvitationBaseUrl,
   } as const;
 }
 

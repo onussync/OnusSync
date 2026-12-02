@@ -14,6 +14,7 @@ const owner: UserMembershipSummary = {
 const member: StaffMember = {
   membershipId: 'membership-a', userId: 'user-a', displayName: 'Avery Stone',
   email: 'avery@example.test', role: 'owner', createdAt: '2026-11-27T00:00:00.000Z',
+  activatedAt: '2026-11-27T00:00:00.000Z', status: 'active', invitation: null,
 };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
   status, headers: { 'Content-Type': 'application/json' },
@@ -64,13 +65,13 @@ test('staff API makes tenant-scoped credentialed GET requests with the cancellat
   globalThis.fetch = async (input, init) => {
     requests.push({ url: String(input), init });
     const businessId = String(input).includes('business-b') ? 'business-b' : 'business-a';
-    return json({ businessId, members: [member] });
+    return json({ businessId, staff: [member] });
   };
   const controller = new AbortController();
   assert.deepEqual(await listBusinessMembers(owner, controller.signal), { businessId: 'business-a', members: [member] });
   await listBusinessMembers({ ...owner, businessId: 'business-b' }, controller.signal);
-  assert.ok(requests[0].url.endsWith('/api/v1/businesses/business-a/members'));
-  assert.ok(requests[1].url.endsWith('/api/v1/businesses/business-b/members'));
+  assert.ok(requests[0].url.endsWith('/api/v1/businesses/business-a/staff'));
+  assert.ok(requests[1].url.endsWith('/api/v1/businesses/business-b/staff'));
   assert.equal(requests[0].init?.method, 'GET');
   assert.equal(requests[0].init?.credentials, 'include');
   assert.equal(requests[0].init?.signal, controller.signal);
@@ -109,21 +110,21 @@ test('staff API rejects a late response after abort even if the transport ignore
   const controller = new AbortController();
   const pending = listBusinessMembers(owner, controller.signal);
   controller.abort();
-  deferred.resolve(json({ businessId: owner.businessId, members: [member] }));
+  deferred.resolve(json({ businessId: owner.businessId, staff: [member] }));
   await assert.rejects(() => pending, { name: 'AbortError' });
 });
 
 test('staff API accepts an empty directory', async (t) => {
   const originalFetch = globalThis.fetch;
   t.after(() => { globalThis.fetch = originalFetch; });
-  globalThis.fetch = async () => json({ businessId: owner.businessId, members: [] });
+  globalThis.fetch = async () => json({ businessId: owner.businessId, staff: [] });
   assert.deepEqual((await listBusinessMembers(owner, new AbortController().signal)).members, []);
 });
 
 test('staff API rejects a response for another tenant before returning its members', async (t) => {
   const originalFetch = globalThis.fetch;
   t.after(() => { globalThis.fetch = originalFetch; });
-  globalThis.fetch = async () => json({ businessId: 'foreign-business', members: [member] });
+  globalThis.fetch = async () => json({ businessId: 'foreign-business', staff: [member] });
   await assert.rejects(() => listBusinessMembers(owner, new AbortController().signal),
     (error: unknown) => error instanceof ApiClientError && error.code === 'INVALID_STAFF_RESPONSE');
 });
@@ -131,13 +132,35 @@ test('staff API rejects a response for another tenant before returning its membe
 test('staff API validates untrusted response shapes and member roles', async (t) => {
   const originalFetch = globalThis.fetch;
   t.after(() => { globalThis.fetch = originalFetch; });
-  for (const body of [null, {}, { businessId: owner.businessId, members: null },
-    ...[{ ...member, role: 'admin' }, { ...member, email: null }, { ...member, createdAt: 'invalid' }, null]
-      .map((value) => ({ businessId: owner.businessId, members: [value] }))]) {
+  for (const body of [null, {}, { businessId: owner.businessId, staff: null },
+    ...[{ ...member, role: 'admin' }, { ...member, email: null }, { ...member, createdAt: 'invalid' }, { ...member, status: 'admin' }, null]
+      .map((value) => ({ businessId: owner.businessId, staff: [value] }))]) {
     globalThis.fetch = async () => json(body);
     await assert.rejects(() => listBusinessMembers(owner, new AbortController().signal),
       (error: unknown) => error instanceof ApiClientError && error.code === 'INVALID_STAFF_RESPONSE');
   }
+});
+
+test('staff invitation and membership controls use tenant-scoped CSRF protected endpoints', async (t) => {
+  const originalFetch = globalThis.fetch;
+  t.after(() => { globalThis.fetch = originalFetch; setCsrfToken(null); });
+  setCsrfToken('staff-csrf');
+  const requests: Array<{ url: string; init?: RequestInit }> = [];
+  globalThis.fetch = async (input, init) => {
+    requests.push({ url: String(input), init });
+    return json({ invitation: { id: 'invite-1', email: 'new@example.test', status: 'pending', deliveryStatus: 'sent', expiresAt: '2026-12-04T00:00:00.000Z' }, status: 'inactive', revokedSessions: 2 });
+  };
+  const { inviteBusinessStaff, resendBusinessStaffInvitation, revokeBusinessStaffInvitation, setBusinessStaffActive } = await import('../src/features/staff/api.ts');
+  await inviteBusinessStaff(owner, { displayName: 'New Staff', email: 'new@example.test', role: 'operator' });
+  await resendBusinessStaffInvitation(owner, 'invite-1');
+  await revokeBusinessStaffInvitation(owner, 'invite-1');
+  await setBusinessStaffActive(owner, 'membership-1', false);
+  assert.ok(requests[0].url.endsWith('/businesses/business-a/staff/invitations'));
+  assert.equal(JSON.parse(String(requests[0].init?.body)).role, 'operator');
+  assert.ok(requests[1].url.endsWith('/staff/invitations/invite-1/resend'));
+  assert.ok(requests[2].url.endsWith('/staff/invitations/invite-1/revoke'));
+  assert.ok(requests[3].url.endsWith('/staff/membership-1/deactivate'));
+  assert.equal(new Headers(requests[3].init?.headers).get('X-CSRF-Token'), 'staff-csrf');
 });
 
 test('staff 401 responses invoke existing session expiry and clear the CSRF token', async (t) => {

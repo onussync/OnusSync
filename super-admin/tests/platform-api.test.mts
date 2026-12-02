@@ -9,14 +9,18 @@ import {
 } from '../src/services/api-client.ts';
 import {
   activatePlatformTenant,
+  createPlatformBusinessAccount,
   fetchPlatformAuditLogs,
   fetchPlatformMe,
   fetchPlatformOverview,
   fetchPlatformTenantDetail,
+  fetchPlatformAccountDetails,
   fetchPlatformTenants,
   loginPlatformAdmin,
   logoutPlatformAdmin,
   suspendPlatformTenant,
+  resendPlatformAccountInvitation,
+  revokePlatformAccountInvitation,
 } from '../src/services/platform-api.ts';
 
 function collectTsFiles(dir: string): string[] {
@@ -131,6 +135,40 @@ test('platform-api targets /api/v1/platform/*, sends CSRF on mutations, and hand
     globalThis.fetch = originalFetch;
     setCsrfToken(null);
     setUnauthorizedHandler(null);
+  }
+});
+
+test('Super Admin account APIs create businesses and manage owner invitation status using platform CSRF', async () => {
+  const originalFetch = globalThis.fetch;
+  const calls: Array<{ url: string; method: string; csrf: string | null; body?: string }> = [];
+  try {
+    setCsrfToken('account-csrf');
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const headers = new Headers(init?.headers);
+      calls.push({ url: String(input), method: init?.method ?? 'GET', csrf: headers.get('X-CSRF-Token'), body: typeof init?.body === 'string' ? init.body : undefined });
+      return new Response(JSON.stringify({ ok: true }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    }) as typeof fetch;
+
+    await createPlatformBusinessAccount({ businessName: 'Northwind', ownerName: 'Owner One', ownerEmail: 'owner@example.test' });
+    await fetchPlatformAccountDetails('business-1');
+    await resendPlatformAccountInvitation('business-1', 'invite-1');
+    await revokePlatformAccountInvitation('business-1', 'invite-1');
+
+    assert.deepEqual(calls.map((call) => call.url), [
+      '/api/v1/platform/accounts',
+      '/api/v1/platform/accounts/business-1',
+      '/api/v1/platform/accounts/business-1/invitations/invite-1/resend',
+      '/api/v1/platform/accounts/business-1/invitations/invite-1/revoke',
+    ]);
+    assert.equal(calls[0].method, 'POST');
+    assert.equal(calls[0].csrf, 'account-csrf');
+    assert.equal(calls[0].body, JSON.stringify({ businessName: 'Northwind', ownerName: 'Owner One', ownerEmail: 'owner@example.test' }));
+    assert.equal(calls[1].method, 'GET');
+    assert.equal(calls[1].csrf, null);
+    assert.ok(calls.slice(2).every((call) => call.method === 'POST' && call.csrf === 'account-csrf'));
+  } finally {
+    globalThis.fetch = originalFetch;
+    setCsrfToken(null);
   }
 });
 

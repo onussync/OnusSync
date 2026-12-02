@@ -133,7 +133,7 @@ export async function findVerifiedBusinessMembership(
     `SELECT bm.id AS membership_id, bm.business_id, b.name AS business_name, bm.role, b.status
      FROM business_members bm
      INNER JOIN businesses b ON b.id = bm.business_id
-     WHERE bm.business_id = $1 AND bm.user_id = $2
+     WHERE bm.business_id = $1 AND bm.user_id = $2 AND bm.status = 'active'
      LIMIT 1`,
     [businessId, userId],
   );

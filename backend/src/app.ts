@@ -5,6 +5,7 @@ import { errorHandler } from './middlewares/error-handler.js';
 import { notFound } from './middlewares/not-found.js';
 import { requestIdMiddleware } from './middlewares/request-id.js';
 import { widgetPublicRouter } from './modules/widget/widget.routes.js';
+import { accountStaffRouter, invitationPublicRouter, platformAccountsRouter } from './modules/account-onboarding/account-onboarding.routes.js';
 import { apiRouter } from './routes/index.js';
 import { HttpError } from './utils/http-error.js';
 
@@ -34,5 +35,9 @@ app.use(cors({
 
 app.use(express.json({ limit: '100kb' }));
 app.use('/api/v1', apiRouter);
+// Account onboarding is mounted beside existing auth/tenant systems and reuses their guards.
+app.use('/api/v1/onboarding', invitationPublicRouter);
+app.use('/api/v1/businesses', accountStaffRouter);
+app.use('/api/v1/platform/accounts', platformAccountsRouter);
 app.use(notFound);
 app.use(errorHandler);

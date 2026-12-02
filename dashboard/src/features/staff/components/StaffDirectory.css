@@ -113,6 +113,22 @@
   color: var(--color-text-muted);
 }
 
+.staff-status { text-transform: capitalize; font-weight: 600; }
+.staff-status--active { color: var(--color-success); }
+.staff-status--pending { color: var(--color-warning); }
+.staff-status--inactive { color: var(--color-danger); }
+.staff-actions { display: flex; gap: var(--space-2); }
+.staff-table td button {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  color: var(--color-text);
+  padding: 5px 8px;
+  font: inherit;
+  cursor: pointer;
+}
+.staff-table td button:hover { border-color: var(--color-accent); }
+
 @media (max-width: 640px) {
   .staff-table th,
   .staff-table td {

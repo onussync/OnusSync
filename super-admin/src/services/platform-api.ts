@@ -22,6 +22,8 @@ import type {
   PlatformAssistantsResponse,
   PlatformAuditLogsResponse,
   PlatformAuthSessionResponse,
+  PlatformAccountDetails,
+  PlatformAccountInvitation,
   PlatformBillingInvoicesResponse,
   PlatformBillingOverviewResponse,
   PlatformBillingPaymentsResponse,
@@ -61,6 +63,33 @@ import type {
   TenantSubscriptionRecord,
 } from '../types/platform.ts';
 import { apiRequest } from './api-client.ts';
+
+export function createPlatformBusinessAccount(input: { businessName: string; ownerName: string; ownerEmail: string }) {
+  return apiRequest<{
+    business: { id: string; name: string; createdAt: string };
+    owner: { id: string; email: string; displayName: string };
+    invitation: PlatformAccountInvitation;
+    deliveryConfigured: boolean;
+  }>('/platform/accounts', { method: 'POST', body: input });
+}
+
+export function fetchPlatformAccountDetails(businessId: string, options?: { signal?: AbortSignal }) {
+  return apiRequest<PlatformAccountDetails>(`/platform/accounts/${encodeURIComponent(businessId)}`, { signal: options?.signal });
+}
+
+export function resendPlatformAccountInvitation(businessId: string, invitationId: string) {
+  return apiRequest<{ invitation: PlatformAccountInvitation; deliveryConfigured: boolean }>(
+    `/platform/accounts/${encodeURIComponent(businessId)}/invitations/${encodeURIComponent(invitationId)}/resend`,
+    { method: 'POST' },
+  );
+}
+
+export function revokePlatformAccountInvitation(businessId: string, invitationId: string) {
+  return apiRequest<{ invitationId: string; status: 'revoked' }>(
+    `/platform/accounts/${encodeURIComponent(businessId)}/invitations/${encodeURIComponent(invitationId)}/revoke`,
+    { method: 'POST' },
+  );
+}
 
 export function fetchPlatformSettings(options?: { signal?: AbortSignal }) {
   return apiRequest<PlatformSettingsResponse>('/platform/settings', { signal: options?.signal });
