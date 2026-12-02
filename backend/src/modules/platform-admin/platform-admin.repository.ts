@@ -238,6 +238,8 @@ export async function transitionTenantStatusWithAudit(params: {
       throw new HttpError(409, 'TENANT_ALREADY_ACTIVE', 'Tenant is already active.');
     }
 
+    let revokedVisitorSessionCount = 0;
+
     if (params.targetStatus === 'suspended') {
       await client.query(
         `UPDATE businesses
@@ -248,6 +250,16 @@ export async function transitionTenantStatusWithAudit(params: {
          WHERE id = $1`,
         [params.businessId, params.reason],
       );
+
+      // Mobile 02: cut off live public widget sessions in the same transaction. Reactivation
+      // does not restore them; visitors start a new session.
+      const revoked = await client.query(
+        `UPDATE visitor_sessions
+         SET revoked_at = CURRENT_TIMESTAMP
+         WHERE business_id = $1 AND revoked_at IS NULL AND expires_at > CURRENT_TIMESTAMP`,
+        [params.businessId],
+      );
+      revokedVisitorSessionCount = revoked.rowCount ?? 0;
     } else {
       await client.query(
         `UPDATE businesses
@@ -283,6 +295,7 @@ export async function transitionTenantStatusWithAudit(params: {
         JSON.stringify({
           previousStatus: existing.status,
           newStatus: params.targetStatus,
+          ...(params.targetStatus === 'suspended' ? { revokedVisitorSessionCount } : {}),
         }),
         params.requestId,
       ],

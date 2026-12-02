@@ -10,6 +10,12 @@ import { isRedisEnabled } from '../../integrations/redis/redis.js';
 import type { AuthContext, TenantContext } from '../../types/express.js';
 import { HttpError } from '../../utils/http-error.js';
 import { findAssistantVersionForTenant } from '../assistants/assistants.repository.js';
+import {
+  recordAiTokenUsage,
+  releaseAiRequest,
+  reserveAiRequest,
+  type AiUsageReservation,
+} from '../entitlements/entitlements.repository.js';
 import type { ApprovedToolId, KnowledgeScope } from '../assistants/assistants.types.js';
 import { validateRetrievalCandidates } from '../retrieval/retrieval.repository.js';
 import { getBusinessKnowledgeEpoch } from '../vector-cleanup/vector-cleanup.repository.js';
@@ -336,7 +342,15 @@ export async function runConversationTurn(params: {
     );
   }
 
+  // Mobile 02: tenant suspension, subscription status, and plan AI limits are enforced here,
+  // server-side, for every channel. Reserved after the lease so a rejected concurrent turn on
+  // the same conversation never consumes quota.
+  let usageReservation: AiUsageReservation | null = null;
+  let usageSettled = false;
+
   try {
+    usageReservation = await reserveAiRequest(tenant.businessId);
+
     const contextMessages = await findRecentTurnContextMessages(
       tenant.businessId,
       conversation.id,
@@ -441,6 +455,13 @@ export async function runConversationTurn(params: {
       },
     });
     const aiResponse = cachedTurnResult.response;
+
+    // The AI service answered: the request stays counted. Cache hits consumed no model tokens.
+    usageSettled = true;
+    if (usageReservation !== null) {
+      const servedFromCache = cachedTurnResult.cacheHit || aiResponse.cache?.layer === 'semantic';
+      await recordAiTokenUsage(usageReservation, servedFromCache ? 0 : aiResponse.usage.totalTokens);
+    }
 
     const stillActive = await findActiveConversationForTenant(tenant.businessId, conversation.id);
     if (!stillActive || stillActive.status !== 'active') {
@@ -567,6 +588,12 @@ export async function runConversationTurn(params: {
       toolExecutions,
       created: persisted.created,
     };
+  } catch (error) {
+    // Failed before the AI service answered (AI unavailable, timeout): refund the request.
+    if (usageReservation !== null && !usageSettled) {
+      await releaseAiRequest(usageReservation).catch(() => undefined);
+    }
+    throw error;
   } finally {
     await releaseConversationTurnLease(
       tenant.businessId,

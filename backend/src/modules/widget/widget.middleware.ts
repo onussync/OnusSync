@@ -1,6 +1,7 @@
 import type { NextFunction, Request, Response } from 'express';
 import { HttpError } from '../../utils/http-error.js';
 import { hashToken } from '../../utils/tokens.js';
+import { tenantSuspendedError } from '../entitlements/entitlements.policy.js';
 import { findVisitorSessionByTokenHash } from './widget.repository.js';
 import { normalizeOrigin, parseVisitorBearerToken } from './widget.validation.js';
 
@@ -63,6 +64,13 @@ export async function requireVisitorSession(req: Request, res: Response, next: N
   }
 
   const session = await findVisitorSessionByTokenHash(hashToken(token));
+
+  // Mobile 02: a suspended tenant's sessions are refused with the same code staff routes use,
+  // checked before revocation so the widget can show "unavailable" instead of re-bootstrapping.
+  if (session && !session.businessActive) {
+    next(tenantSuspendedError());
+    return;
+  }
 
   if (!session || session.revoked || !session.installationActive) {
     next(new HttpError(401, 'VISITOR_SESSION_INVALID', 'The visitor session is not valid.'));

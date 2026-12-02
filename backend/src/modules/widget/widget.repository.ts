@@ -1,9 +1,13 @@
 import type { PoolClient } from 'pg';
 import { env } from '../../config/env.js';
-import { postgresPool } from '../../integrations/database/postgres.js';
+import { postgresPool, queryWithTenantScope } from '../../integrations/database/postgres.js';
 import { HttpError } from '../../utils/http-error.js';
 import type { AssistantTone, KnowledgeScope } from '../assistants/assistants.types.js';
 import type { WeeklyOpeningHours } from '../businesses/businesses.types.js';
+import {
+  assertTenantServiceAvailable,
+  assertWidgetInstallationCapacity,
+} from '../entitlements/entitlements.repository.js';
 import type {
   ConversationStatus,
   MessageMetadata,
@@ -137,20 +141,25 @@ export async function createWidgetInstallationForTenant(
     throw new HttpError(404, 'ASSISTANT_NOT_FOUND', 'Assistant not found.');
   }
 
-  const result = await postgresPool.query<WidgetInstallationRow>(
+  return runInTransaction(async (client) => {
+    // Mobile 02: a new installation is active, so it must fit the plan's widget_limit.
+    await assertWidgetInstallationCapacity(client, businessId, null);
+
+    const result = await client.query<WidgetInstallationRow>(
       `INSERT INTO widget_installations (business_id, assistant_id, name, allowed_origins, created_by_user_id)
-     VALUES ($1, $2, $3, $4::text[], $5)
-     RETURNING ${INSTALLATION_COLUMNS}`,
-    [businessId, input.assistantId, input.name, input.allowedOrigins, userId],
-  );
+       VALUES ($1, $2, $3, $4::text[], $5)
+       RETURNING ${INSTALLATION_COLUMNS}`,
+      [businessId, input.assistantId, input.name, input.allowedOrigins, userId],
+    );
 
-  const row = result.rows[0];
+    const row = result.rows[0];
 
-  if (!row) {
-    throw new Error('Failed to create widget installation.');
-  }
+    if (!row) {
+      throw new Error('Failed to create widget installation.');
+    }
 
-  return mapInstallationRow(row);
+    return mapInstallationRow(row);
+  });
 }
 
 /**
@@ -183,6 +192,11 @@ export async function updateWidgetInstallationForTenant(
 
     if (!current.rows[0]) {
       return null;
+    }
+
+    // Mobile 02: re-enabling a disabled installation must fit the plan's widget_limit.
+    if (input.status === 'active' && current.rows[0].status !== 'active') {
+      await assertWidgetInstallationCapacity(client, businessId, installationId);
     }
 
     const templateSet = input.template === undefined ? '' : ', template = $6';
@@ -272,6 +286,10 @@ export async function createVisitorSession(params: {
       throw new HttpError(403, 'WIDGET_ORIGIN_DENIED', 'This website is not allowed to use the widget.');
     }
 
+    // Mobile 02: suspended tenants and inactive subscriptions get no new visitor sessions.
+    // Checked after the origin so only allowlisted sites learn the tenant's state.
+    await assertTenantServiceAvailable(client, installation.business_id);
+
     const versionResult = await client.query<{
       display_name: string;
       description: string | null;
@@ -353,6 +371,7 @@ export interface VisitorSessionLookup {
   revoked: boolean;
   installationActive: boolean;
   allowedOrigins: string[];
+  businessActive: boolean;
 }
 
 /** Look a session up by token hash. Expiry is evaluated by the database clock. */
@@ -368,14 +387,16 @@ export async function findVisitorSessionByTokenHash(tokenHash: string): Promise<
     revoked: boolean;
     installation_status: WidgetInstallationStatus;
     allowed_origins: string[];
+    business_status: string;
   }>(
     `SELECT vs.id, vs.business_id, vs.installation_id, wi.assistant_id, vs.origin, vs.expires_at,
             vs.expires_at <= CURRENT_TIMESTAMP AS expired,
             vs.revoked_at IS NOT NULL AS revoked,
-            wi.status AS installation_status, wi.allowed_origins
+            wi.status AS installation_status, wi.allowed_origins, b.status AS business_status
      FROM visitor_sessions vs
      JOIN widget_installations wi
        ON wi.business_id = vs.business_id AND wi.id = vs.installation_id
+     JOIN businesses b ON b.id = vs.business_id
      WHERE vs.token_hash = $1
      LIMIT 1`,
     [tokenHash],
@@ -398,6 +419,7 @@ export async function findVisitorSessionByTokenHash(tokenHash: string): Promise<
     revoked: row.revoked,
     installationActive: row.installation_status === 'active',
     allowedOrigins: row.allowed_origins,
+    businessActive: row.business_status === 'active',
   };
 }
 
@@ -549,7 +571,8 @@ export async function findVisitorOwnedConversation(
   sessionId: string,
   conversationId: string,
 ): Promise<VisitorConversationRecord | null> {
-  const result = await postgresPool.query<VisitorConversationRow>(
+  const result = await queryWithTenantScope<VisitorConversationRow>(
+    businessId,
     `SELECT id, status, created_at, last_message_at
      FROM conversations
      WHERE business_id = $1 AND id = $2 AND visitor_session_id = $3
@@ -577,7 +600,7 @@ export async function listVisitorMessages(
   conversationId: string,
   query: VisitorMessagesQuery,
 ): Promise<{ messages: VisitorMessageRecord[]; hasMore: boolean }> {
-  const result = await postgresPool.query<{
+  const result = await queryWithTenantScope<{
     id: string;
     sequence_number: number;
     role: MessageRole;
@@ -585,6 +608,7 @@ export async function listVisitorMessages(
     metadata: MessageMetadata;
     created_at: Date;
   }>(
+    businessId,
     `SELECT id, sequence_number, role, content, metadata, created_at
      FROM conversation_messages
      WHERE business_id = $1 AND conversation_id = $2

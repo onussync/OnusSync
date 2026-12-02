@@ -207,6 +207,11 @@ export function validateEnv(values: NodeJS.ProcessEnv) {
     3_600_000,
   );
 
+  // Mobile 02: opt-in runtime RLS pilot. When true, selected read paths run through
+  // runWithTenantRls (SET LOCAL ROLE onussync_tenant_app + app.current_business_id). Requires the
+  // connecting database user to be allowed to SET ROLE onussync_tenant_app.
+  const tenantRlsRuntimeEnabled = booleanFlag(values, 'TENANT_RLS_RUNTIME_ENABLED', false);
+
   return {
     port, host, nodeEnv, corsOrigins, aiServiceUrl, aiServiceTimeoutMs,
     aiInternalAuthSecret, aiInternalAuthTokenTtlSeconds, aiInternalAuthIssuer, aiInternalAuthAudience,
@@ -226,6 +231,7 @@ export function validateEnv(values: NodeJS.ProcessEnv) {
     webhookLeaseSeconds, webhookWorkerPollIntervalMs, webhookWorkerBatchSize,
     webhookAllowLoopbackTargets, webhookSecretRotationGraceSeconds,
     retentionWorkerEnabled, retentionWorkerPollIntervalMs,
+    tenantRlsRuntimeEnabled,
   } as const;
 }
 

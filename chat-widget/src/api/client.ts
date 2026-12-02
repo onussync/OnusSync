@@ -42,6 +42,16 @@ export function isSessionError(error: unknown): boolean {
   return error instanceof WidgetApiError && error.status === 401 && SESSION_ERROR_CODES.has(error.code);
 }
 
+const SERVICE_BLOCKED_CODES = new Set(['TENANT_SUSPENDED', 'SUBSCRIPTION_INACTIVE']);
+
+/**
+ * True when the business cannot serve chat at all (suspended tenant or inactive subscription).
+ * Every call will fail the same way until staff act, so background work such as polling stops.
+ */
+export function isServiceBlockedError(error: unknown): boolean {
+  return error instanceof WidgetApiError && error.status === 403 && SERVICE_BLOCKED_CODES.has(error.code);
+}
+
 export interface WidgetApiOptions {
   apiBaseUrl: string;
   fetchImpl?: typeof fetch;

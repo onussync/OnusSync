@@ -295,3 +295,45 @@ test('idempotency keys are UUID v4 even without crypto.randomUUID (plain-HTTP ho
   for (const key of keys) assert.match(key, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
   assert.equal(randomUuid({ getRandomValues: insecure.getRandomValues, randomUUID: () => 'native' }), 'native');
 });
+
+test('tenant and billing errors (Mobile 02) show a clear message and are never retryable', async () => {
+  const unavailable = 'Chat is temporarily unavailable. Please contact the business directly.';
+  const limited = 'The assistant cannot answer more questions right now. Please try again later or contact the business directly.';
+  for (const [status, code, text] of [
+    [403, 'TENANT_SUSPENDED', unavailable],
+    [403, 'SUBSCRIPTION_INACTIVE', unavailable],
+    [429, 'PLAN_AI_REQUEST_LIMIT_EXCEEDED', limited],
+    [429, 'PLAN_AI_TOKEN_LIMIT_EXCEEDED', limited],
+    [403, 'PLAN_WIDGET_LIMIT_EXCEEDED', 'Chat is not available on this website right now.'],
+  ] as const) {
+    const { controller, fake } = createController();
+    await controller.start();
+    fake.once('sendTurn', () => { throw httpError(status, code); });
+    await controller.send('hello');
+    assert.deepEqual(controller.getState().error, { message: text, retryable: false, operation: 'send' }, code);
+    assert.equal(fake.callsTo('sendTurn').length, 1, `${code}: no automatic resend`);
+    assert.equal(fake.callsTo('createSession').length, 1, `${code}: no session re-bootstrap`);
+  }
+
+  const blocked = createController();
+  blocked.fake.once('createSession', () => { throw httpError(403, 'TENANT_SUSPENDED'); });
+  await blocked.controller.start();
+  assert.deepEqual(blocked.controller.getState().error, { message: unavailable, retryable: false, operation: 'start' });
+});
+
+test('a suspended tenant stops background polling instead of retrying every tick', async () => {
+  const { controller, fake, clock } = createController();
+  await controller.start();
+  await controller.requestHandoff();
+  assert.deepEqual(clock.active(), [4000], 'handoff polling is running');
+
+  fake.once('getConversation', () => { throw httpError(403, 'TENANT_SUSPENDED'); });
+  await controller.poll();
+  assert.deepEqual(clock.active(), [], 'polling stopped');
+  assert.equal(controller.getState().error?.retryable, false);
+  assert.equal(controller.getState().error?.message, 'Chat is temporarily unavailable. Please contact the business directly.');
+
+  // Later state changes do not silently restart polling.
+  await controller.requestHandoff();
+  assert.deepEqual(clock.active(), [], 'polling stays off until the widget starts again');
+});

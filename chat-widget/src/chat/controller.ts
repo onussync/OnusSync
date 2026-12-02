@@ -1,4 +1,4 @@
-import { isSessionError, WidgetApiError, type WidgetApi } from '../api/client.ts';
+import { isServiceBlockedError, isSessionError, WidgetApiError, type WidgetApi } from '../api/client.ts';
 import type {
   AssistantProfile,
   BusinessHoursInfo,
@@ -117,6 +117,8 @@ export class ChatController {
   private pollHandle: unknown = null;
   private pollIntervalMs = 0;
   private pollInFlight = false;
+  /** Set when the business cannot serve chat; polling stays off until the next start(). */
+  private serviceBlocked = false;
   private open = false;
   private disposed = false;
   private starting: Promise<void> | null = null;
@@ -183,6 +185,7 @@ export class ChatController {
   }
 
   private async runStart(): Promise<void> {
+    this.serviceBlocked = false;
     this.update({ status: 'starting', error: null });
 
     try {
@@ -482,7 +485,7 @@ export class ChatController {
     const shouldPoll = Boolean(this.session?.conversationId) && (handoff || this.state.awaitingBookingDecision);
     const interval = handoff ? this.deps.handoffPollMs : this.deps.bookingPollMs;
 
-    if (!shouldPoll || this.disposed) {
+    if (!shouldPoll || this.disposed || this.serviceBlocked) {
       this.stopPolling();
       return;
     }
@@ -527,7 +530,14 @@ export class ChatController {
         awaitingBookingDecision: this.state.awaitingBookingDecision && !fresh.some((message) => message.role === 'assistant'),
       });
     } catch (error) {
-      if (isSessionError(error)) this.resetSession(SESSION_ENDED_NOTICE);
+      if (isSessionError(error)) {
+        this.resetSession(SESSION_ENDED_NOTICE);
+      } else if (isServiceBlockedError(error)) {
+        // Suspended tenant or inactive subscription: stop polling instead of retrying every
+        // tick, and tell the visitor once.
+        this.serviceBlocked = true;
+        this.update({ error: { ...this.friendly(error), operation: 'send' } });
+      }
       // Other polling failures are transient: the next tick tries again.
     } finally {
       this.pollInFlight = false;

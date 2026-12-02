@@ -1,4 +1,4 @@
-import { Pool, type PoolClient } from 'pg';
+import { Pool, type PoolClient, type QueryResult, type QueryResultRow } from 'pg';
 import { env } from '../../config/env.js';
 import { HttpError } from '../../utils/http-error.js';
 
@@ -54,6 +54,23 @@ export async function runWithTenantRls<T>(
   } finally {
     client.release();
   }
+}
+
+/**
+ * Mobile 02 RLS pilot: run one tenant-scoped query under runtime RLS when
+ * TENANT_RLS_RUNTIME_ENABLED is true, otherwise on the shared pool exactly as before. Callers
+ * must still filter by business_id; RLS is defense in depth, not the primary check.
+ */
+export function queryWithTenantScope<R extends QueryResultRow>(
+  businessId: string,
+  text: string,
+  values: unknown[],
+): Promise<QueryResult<R>> {
+  if (!env.tenantRlsRuntimeEnabled) {
+    return postgresPool.query<R>(text, values);
+  }
+
+  return runWithTenantRls(businessId, (client) => client.query<R>(text, values));
 }
 
 let closing: Promise<void> | undefined;

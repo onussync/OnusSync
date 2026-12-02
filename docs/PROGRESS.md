@@ -2,6 +2,32 @@
 
 Last updated: 30 November 2026 (Asia/Kolkata). This record separates repository work, verification, and learning. Planned architecture does not imply implemented functionality.
 
+## Mobile 02 — Tenant entitlements and runtime RLS pilot (2 December 2026)
+
+### Implemented
+
+- Migration `0037_create_tenant_ai_usage_periods.sql`: one usage row per tenant subscription billing period (`ai_request_count`, `ai_token_count`), tenant RLS policy and grants like `0032`. Plans and subscriptions stay in `0035`; this table only meters usage.
+- Backend module `backend/src/modules/entitlements/`: `entitlements.policy.ts` (pure decisions: tenant suspension, subscription status, trial/period/grace window, widget limit) and `entitlements.repository.ts` (current-subscription lookup, atomic AI request reservation, token recording, refund, widget installation capacity).
+- Enforcement in `conversations.service.ts`: every AI turn reserves one request with a conditional upsert before calling the AI service, records tokens afterward (none for cache hits), and refunds the request if the AI service never answered. Limits return `PLAN_AI_REQUEST_LIMIT_EXCEEDED` / `PLAN_AI_TOKEN_LIMIT_EXCEEDED` (429).
+- Widget: new and re-enabled installations respect `widget_limit`; suspended tenants and inactive subscriptions get no new visitor sessions; existing sessions of a suspended tenant are refused (`TENANT_SUSPENDED`) and revoked in the same transaction as the suspension. The chat widget shows non-retryable messages and stops polling.
+- Opt-in runtime RLS pilot: `queryWithTenantScope` in `postgres.ts` and `TENANT_RLS_RUNTIME_ENABLED` (default `false`, documented in `backend/.env.example`). When enabled, the widget visitor conversation and message reads run under `runWithTenantRls`.
+- Tests: `entitlements.unit.test.mjs`, `tenant-enforcement.integration.test.mjs` (concurrency, refunds, token limit, lapsed subscription, tenant isolation, widget limit, suspension), and widget controller tests.
+
+### Verification status
+
+- Checked on an archive of the staged tree (HEAD plus only the Mobile 02 changes), against the local Docker test database `127.0.0.1:5434/onussync_test` only; Neon was not contacted.
+- Backend build passed. `entitlements.unit`, `env`, and `tenant-enforcement.integration` tests: 29/29 passed.
+- `verify-migrations` against the local test database: chain `0001`–`0037` verified in an isolated schema (`isolatedSchema=ok`, 37 files). It reports 0 applied migrations because that database keeps no persistent `schema_migrations`.
+- `chat-widget` controller tests 16/16 and `tsc --noEmit` passed.
+- Full backend suite on the same archive: 245 passed, 35 failed, 2 skipped. The unmodified HEAD archive in the same environment gave 231 passed, 35 failed, 2 skipped with an identical set of failing tests, so Mobile 02 added no failures. Those failures were not diagnosed individually (the archive has no `.env`, `.git`, or documentation tree, and no Redis/AI worker).
+
+### Limitations
+
+- The `0037` checksum recorded on Neon was not compared with the local file (no Neon access in this step). `schema_migrations` checksums were not synchronized.
+- The token limit is checked against recorded usage, so in-flight turns can exceed it by their own token usage. The request limit is exact.
+- Runtime RLS is a pilot on a few read paths only; all other queries still run as the database owner with explicit `business_id` filters.
+- Tenants with no subscription are not metered.
+
 ## Phase 00 status
 
 | Step | Scope | Completion | Verification evidence | Learning status |

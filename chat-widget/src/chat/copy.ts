@@ -71,6 +71,19 @@ export function describeError(error: WidgetApiError): FriendlyError {
     case 'WIDGET_ASSISTANT_UNAVAILABLE':
     case 'PUBLIC_KNOWLEDGE_UNAVAILABLE':
       return { message: 'Chat is not available on this website right now.', retryable: false };
+    // Tenant or billing state (Mobile 02). Retrying cannot help, and billing details stay
+    // server-side: visitors only learn that chat is unavailable.
+    case 'TENANT_SUSPENDED':
+    case 'SUBSCRIPTION_INACTIVE':
+      return { message: 'Chat is temporarily unavailable. Please contact the business directly.', retryable: false };
+    case 'PLAN_AI_REQUEST_LIMIT_EXCEEDED':
+    case 'PLAN_AI_TOKEN_LIMIT_EXCEEDED':
+      return {
+        message: 'The assistant cannot answer more questions right now. Please try again later or contact the business directly.',
+        retryable: false,
+      };
+    case 'PLAN_WIDGET_LIMIT_EXCEEDED':
+      return { message: 'Chat is not available on this website right now.', retryable: false };
     case 'CONVERSATION_CLOSED':
       return { message: 'This conversation has been closed.', retryable: false };
     case 'VALIDATION_ERROR':

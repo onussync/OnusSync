@@ -30,6 +30,7 @@ const webhookDefaults = {
   webhookRetryMaxSeconds: 3600, webhookLeaseSeconds: 60, webhookWorkerPollIntervalMs: 5000,
   webhookWorkerBatchSize: 10, webhookAllowLoopbackTargets: false, webhookSecretRotationGraceSeconds: 86_400,
   retentionWorkerEnabled: false, retentionWorkerPollIntervalMs: 60_000,
+  tenantRlsRuntimeEnabled: false,
 };
 
 test('unspecified optional settings receive safe development defaults', () => {
@@ -125,6 +126,7 @@ test('the trackable example contains valid non-secret configuration', () => {
     'REDIS_RATE_LIMIT_ENABLED', 'REDIS_RATE_LIMIT_FAIL_CLOSED',
     'REDIS_RATE_LIMIT_LOGIN_MAX', 'REDIS_RATE_LIMIT_LOGIN_WINDOW_SECONDS',
     'REDIS_SINGLEFLIGHT_LOCK_TTL_SECONDS', 'REDIS_SINGLEFLIGHT_WAIT_MS', 'REDIS_URL',
+    'TENANT_RLS_RUNTIME_ENABLED',
     'WEBHOOK_ALLOW_LOOPBACK_TARGETS', 'WEBHOOK_DELIVERY_TIMEOUT_MS', 'WEBHOOK_LEASE_SECONDS',
     'WEBHOOK_MAX_ATTEMPTS', 'WEBHOOK_RETRY_BASE_SECONDS', 'WEBHOOK_RETRY_MAX_SECONDS',
     'WEBHOOK_SECRET_ENCRYPTION_KEY', 'WEBHOOK_SECRET_ENCRYPTION_KEY_VERSION',
