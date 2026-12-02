@@ -2060,3 +2060,63 @@ test('Q. Platform Settings: categories, validation, audited save/reset, history,
   assert.equal(width <= 390, true, `Expected no horizontal overflow at 390px, got ${width}px`);
   assert.equal(requests.some((request) => request.path === '/platform/settings/billing/history'), true);
 });
+
+test('Layout width: main content uses full available width on desktop and stays overflow-free across breakpoints', async (t) => {
+  const { page } = await createSuperAdminFixture(t, { authenticated: true });
+
+  await page.getByRole('heading', { name: 'Platform Overview', level: 2 }).waitFor();
+
+  const measureLayout = () =>
+    page.locator('html').evaluate((root) => {
+      const doc = root.ownerDocument;
+      const win = doc.defaultView;
+      const sidebar = doc.querySelector('.platform-shell__sidebar');
+      const main = doc.querySelector('.platform-shell__main');
+      const content = main?.firstElementChild;
+      return {
+        innerWidth: win?.innerWidth ?? 0,
+        scrollWidth: root.scrollWidth,
+        sidebarWidth: sidebar ? Math.round(sidebar.getBoundingClientRect().width) : 0,
+        mainWidth: main ? Math.round(main.getBoundingClientRect().width) : 0,
+        contentWidth: content ? Math.round(content.getBoundingClientRect().width) : 0,
+      };
+    });
+
+  // 1440px desktop: sidebar 260px, main uses remaining 1180px
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const desktop1440 = await measureLayout();
+  assert.equal(desktop1440.sidebarWidth, 260);
+  assert.equal(desktop1440.mainWidth, 1180);
+  assert.equal(desktop1440.contentWidth, 1132);
+  assert.ok(desktop1440.scrollWidth <= desktop1440.innerWidth, `1440px overflow: ${desktop1440.scrollWidth} > ${desktop1440.innerWidth}`);
+
+  // 1920px desktop: sidebar 260px, main uses remaining 1660px (no 1200px cap)
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  const desktop1920 = await measureLayout();
+  assert.equal(desktop1920.sidebarWidth, 260);
+  assert.equal(desktop1920.mainWidth, 1660);
+  assert.equal(desktop1920.contentWidth, 1612);
+  assert.ok(desktop1920.scrollWidth <= desktop1920.innerWidth, `1920px overflow: ${desktop1920.scrollWidth} > ${desktop1920.innerWidth}`);
+
+  // 768px tablet: drawer sidebar, main uses full 768px
+  await page.setViewportSize({ width: 768, height: 1024 });
+  const tablet768 = await measureLayout();
+  assert.equal(tablet768.mainWidth, 768);
+  assert.ok(tablet768.scrollWidth <= tablet768.innerWidth, `768px overflow: ${tablet768.scrollWidth} > ${tablet768.innerWidth}`);
+
+  // 375px mobile: drawer sidebar, main uses full 375px with zero horizontal overflow
+  await page.setViewportSize({ width: 375, height: 812 });
+  const mobile375 = await measureLayout();
+  assert.equal(mobile375.mainWidth, 375);
+  assert.ok(mobile375.scrollWidth <= mobile375.innerWidth, `375px overflow: ${mobile375.scrollWidth} > ${mobile375.innerWidth}`);
+
+  // Verify AI Usage view at 375px also has zero horizontal overflow
+  await page.getByRole('button', { name: 'Open navigation menu' }).click();
+  await page.getByRole('button', { name: 'AI Usage & Costs' }).click();
+  await page.getByRole('heading', { name: 'AI Usage & Costs', level: 2 }).waitFor();
+  const mobileAiUsage = await measureLayout();
+  assert.ok(
+    mobileAiUsage.scrollWidth <= mobileAiUsage.innerWidth,
+    `375px AI Usage overflow: ${mobileAiUsage.scrollWidth} > ${mobileAiUsage.innerWidth}`,
+  );
+});
