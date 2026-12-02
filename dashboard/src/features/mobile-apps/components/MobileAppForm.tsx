@@ -3,9 +3,16 @@ import { Alert } from '../../../components/ui/Alert';
 import { Button } from '../../../components/ui/Button';
 import { FormField } from '../../../components/ui/FormField';
 import { SelectField } from '../../../components/ui/SelectField';
+import { TextareaField } from '../../../components/ui/TextareaField';
 import type { Assistant } from '../../assistants/types.ts';
 import { getAssistantLabel } from '../../widget/validation.ts';
-import type { MobileAppConfig, MobileAppFormErrors, MobileAppFormValues } from '../types.ts';
+import {
+  MOBILE_UI_LANGUAGES,
+  MOBILE_UI_MODES,
+  MOBILE_UI_THEMES,
+  type MobileAppFormErrors,
+  type MobileAppFormValues,
+} from '../types.ts';
 import { ANDROID_PACKAGE_EXAMPLE, MAX_MOBILE_APP_NAME_LENGTH } from '../validation.ts';
 
 export type AssistantOptions =
@@ -24,7 +31,7 @@ interface MobileAppFormProps {
   onCancel: () => void;
 }
 
-const CONFIG_OPTIONS: { key: keyof MobileAppConfig; label: string; hint: string }[] = [
+const CONFIG_OPTIONS: { key: 'allowAnonymousUsers' | 'requireDeviceIntegrity'; label: string; hint: string }[] = [
   {
     key: 'allowAnonymousUsers',
     label: 'Allow anonymous users',
@@ -122,6 +129,120 @@ export function MobileAppForm({
             <span><strong>{option.label}</strong><small>{option.hint}</small></span>
           </label>
         ))}
+      </fieldset>
+
+      <fieldset className="mobile-app-form__options">
+        <legend>Chat UI Configuration</legend>
+        <SelectField
+          id={id('ui-mode')}
+          label="Chat UI mode"
+          value={values.config.ui.mode}
+          onChange={(event) => setValues({
+            ...values,
+            config: { ...values.config, ui: { ...values.config.ui, mode: event.target.value as MobileAppFormValues['config']['ui']['mode'] } },
+          })}
+        >
+          {MOBILE_UI_MODES.map((m) => (
+            <option key={m} value={m}>{m === 'prebuilt' ? 'Prebuilt UI' : m === 'customizable' ? 'Customizable UI' : 'Headless SDK'}</option>
+          ))}
+        </SelectField>
+        <SelectField
+          id={id('ui-theme')}
+          label="Theme"
+          value={values.config.ui.theme}
+          onChange={(event) => setValues({
+            ...values,
+            config: { ...values.config, ui: { ...values.config.ui, theme: event.target.value as MobileAppFormValues['config']['ui']['theme'] } },
+          })}
+        >
+          {MOBILE_UI_THEMES.map((t) => (
+            <option key={t} value={t}>{t === 'light' ? 'Light' : 'Dark'}</option>
+          ))}
+        </SelectField>
+        <SelectField
+          id={id('ui-language')}
+          label="Language"
+          value={values.config.ui.language}
+          onChange={(event) => setValues({
+            ...values,
+            config: { ...values.config, ui: { ...values.config.ui, language: event.target.value as MobileAppFormValues['config']['ui']['language'] } },
+          })}
+        >
+          {MOBILE_UI_LANGUAGES.map((l) => (
+            <option key={l} value={l}>{l === 'en' ? 'English (en)' : 'Tamil (ta)'}</option>
+          ))}
+        </SelectField>
+        <FormField
+          id={id('ui-primary')}
+          label="Primary brand color"
+          value={values.config.ui.primaryColor}
+          placeholder="#1A56DB"
+          error={errors.primaryColor}
+          onChange={(event) => setValues({ ...values, config: { ...values.config, ui: { ...values.config.ui, primaryColor: event.target.value } } })}
+        />
+        <FormField
+          id={id('ui-secondary')}
+          label="Secondary brand color"
+          value={values.config.ui.secondaryColor}
+          placeholder="#0F766E"
+          error={errors.secondaryColor}
+          onChange={(event) => setValues({ ...values, config: { ...values.config, ui: { ...values.config.ui, secondaryColor: event.target.value } } })}
+        />
+        <FormField
+          id={id('ui-logo')}
+          label="Business logo URL"
+          value={values.config.ui.logoUrl}
+          placeholder="https://example.com/logo.png"
+          error={errors.logoUrl}
+          onChange={(event) => setValues({ ...values, config: { ...values.config, ui: { ...values.config.ui, logoUrl: event.target.value } } })}
+        />
+        <FormField
+          id={id('ui-title')}
+          label="Chat header title"
+          value={values.config.ui.headerTitle}
+          maxLength={80}
+          error={errors.headerTitle}
+          onChange={(event) => setValues({ ...values, config: { ...values.config, ui: { ...values.config.ui, headerTitle: event.target.value } } })}
+        />
+        <TextareaField
+          id={id('ui-welcome')}
+          label="Welcome message"
+          value={values.config.ui.welcomeMessage}
+          maxLength={500}
+          error={errors.welcomeMessage}
+          onChange={(event) => setValues({ ...values, config: { ...values.config, ui: { ...values.config.ui, welcomeMessage: event.target.value } } })}
+        />
+        <TextareaField
+          id={id('ui-questions')}
+          label="Suggested questions (one per line, max 6)"
+          value={values.config.ui.suggestedQuestionsText}
+          error={errors.suggestedQuestions}
+          onChange={(event) => setValues({ ...values, config: { ...values.config, ui: { ...values.config.ui, suggestedQuestionsText: event.target.value } } })}
+        />
+        <FormField
+          id={id('ui-placeholder')}
+          label="Composer placeholder"
+          value={values.config.ui.composerPlaceholder}
+          maxLength={120}
+          error={errors.composerPlaceholder}
+          onChange={(event) => setValues({ ...values, config: { ...values.config, ui: { ...values.config.ui, composerPlaceholder: event.target.value } } })}
+        />
+        <FormField
+          id={id('ui-radius')}
+          label="Composer border radius (0–32 px)"
+          value={values.config.ui.composerBorderRadius}
+          error={errors.composerBorderRadius}
+          onChange={(event) => setValues({ ...values, config: { ...values.config, ui: { ...values.config.ui, composerBorderRadius: event.target.value } } })}
+        />
+        <label className="mobile-app-form__check" htmlFor={id('ui-handoff')}>
+          <input
+            id={id('ui-handoff')}
+            type="checkbox"
+            checked={values.config.ui.showHandoff}
+            onChange={(event) => setValues({ ...values, config: { ...values.config, ui: { ...values.config.ui, showHandoff: event.target.checked } } })}
+          />
+          <span><strong>Show human handoff button</strong><small>Allow customers to request a human agent from the chat UI.</small></span>
+        </label>
       </fieldset>
 
       {requestError && <Alert tone="danger">{requestError}</Alert>}

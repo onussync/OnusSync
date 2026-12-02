@@ -43,6 +43,21 @@ function validateValue(category: PlatformSettingCategory, key: string, value: un
     if (key === 'maintenanceMessage' && (trimmed.length < 1 || trimmed.length > 500)) {
       throw new HttpError(400, 'INVALID_SETTING_VALUE', 'Maintenance announcement must be 1–500 characters.');
     }
+    if (key === 'mobileUiDefaultMode' && !['prebuilt', 'customizable', 'headless'].includes(trimmed)) {
+      throw new HttpError(400, 'INVALID_SETTING_VALUE', 'Mobile UI default mode must be prebuilt, customizable, or headless.');
+    }
+    if (key === 'mobileUiDefaultTheme' && !['light', 'dark'].includes(trimmed)) {
+      throw new HttpError(400, 'INVALID_SETTING_VALUE', 'Mobile UI default theme must be light or dark.');
+    }
+    if ((key === 'mobileUiDefaultPrimaryColor' || key === 'mobileUiDefaultSecondaryColor') && !/^#[0-9A-Fa-f]{6}$/.test(trimmed)) {
+      throw new HttpError(400, 'INVALID_SETTING_VALUE', 'Color must be a 6-digit hex code such as #1A56DB.');
+    }
+    if (key === 'mobileUiDefaultLanguage' && !['en', 'ta'].includes(trimmed)) {
+      throw new HttpError(400, 'INVALID_SETTING_VALUE', 'Mobile UI default language must be en or ta.');
+    }
+    if (key === 'mobileUiDefaultHeaderTitle' && (trimmed.length < 1 || trimmed.length > 80)) {
+      throw new HttpError(400, 'INVALID_SETTING_VALUE', 'Mobile UI default header title must be 1–80 characters.');
+    }
     return trimmed;
   }
 

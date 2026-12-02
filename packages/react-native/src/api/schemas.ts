@@ -11,6 +11,7 @@ import type {
   Message,
   MessagePage,
   MessageRole,
+  RemoteUiConfig,
 } from '../types';
 
 // Hand-written response validators. Every server response is treated as untrusted input: shapes,
@@ -326,4 +327,37 @@ export function parseUnlinkResult(raw: unknown): { unlinked: boolean } {
   if (body.identified !== false) fail('identified', 'expected false');
 
   return { unlinked: boolean(body.unlinked, 'unlinked') };
+}
+
+// ---- Remote UI Config ----------------------------------------------------------------------------
+
+const HEX_COLOR = /^#[0-9A-Fa-f]{6}$/;
+
+export function parseRemoteUiConfig(raw: unknown): RemoteUiConfig {
+  const body = object(raw, 'response');
+  const ui = object(body.ui, 'ui');
+  const composer = object(ui.composer ?? {}, 'ui.composer');
+
+  const logoUrl = ui.logoUrl === null || ui.logoUrl === undefined ? null : string(ui.logoUrl, 'ui.logoUrl', 500);
+  const borderRadiusRaw = composer.borderRadius ?? 12;
+  const borderRadius = integer(borderRadiusRaw, 'ui.composer.borderRadius', 0);
+
+  return {
+    mode: oneOf<'prebuilt' | 'customizable' | 'headless'>(ui.mode, 'ui.mode', ['prebuilt', 'customizable', 'headless']),
+    theme: oneOf<'light' | 'dark'>(ui.theme, 'ui.theme', ['light', 'dark']),
+    primaryColor: matching(ui.primaryColor, 'ui.primaryColor', HEX_COLOR),
+    secondaryColor: matching(ui.secondaryColor, 'ui.secondaryColor', HEX_COLOR),
+    logoUrl,
+    headerTitle: nonEmpty(ui.headerTitle, 'ui.headerTitle', 80),
+    welcomeMessage: string(ui.welcomeMessage ?? '', 'ui.welcomeMessage', 500),
+    language: oneOf<'en' | 'ta'>(ui.language, 'ui.language', ['en', 'ta']),
+    showHandoff: boolean(ui.showHandoff, 'ui.showHandoff'),
+    suggestedQuestions: array(ui.suggestedQuestions ?? [], 'ui.suggestedQuestions', 6).map((q, i) =>
+      nonEmpty(q, `ui.suggestedQuestions[${i}]`, 120),
+    ),
+    composer: {
+      placeholder: string(composer.placeholder ?? '', 'ui.composer.placeholder', 120),
+      borderRadius: Math.min(32, borderRadius),
+    },
+  };
 }

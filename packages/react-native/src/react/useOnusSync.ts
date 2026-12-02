@@ -1,7 +1,7 @@
 import { useCallback, useContext, useMemo, useSyncExternalStore } from 'react';
 import type { LogoutOptions, OnusSyncClient } from '../client';
 import { OnusSyncError } from '../errors';
-import type { IdentityAssertionProvider, IdentityLinkResult, OnusSyncState } from '../types';
+import type { IdentityAssertionProvider, IdentityLinkResult, OnusSyncState, RemoteUiConfig } from '../types';
 import { OnusSyncContext } from './context';
 
 export interface UseOnusSync {
@@ -12,9 +12,13 @@ export interface UseOnusSync {
   isInitializing: boolean;
   /** Linked to a verified customer? Null until known. */
   isIdentified: boolean | null;
+  /** Remote UI configuration fetched for this publicAppId, or null if unavailable. */
+  uiConfig: RemoteUiConfig | null;
   error: OnusSyncError | null;
   /** (Re)run initialization, for example from a "Retry" button after `status === 'error'`. */
   initialize: () => Promise<OnusSyncState>;
+  /** Fetch the latest remote UI configuration for this publicAppId. */
+  refreshUiConfig: () => Promise<RemoteUiConfig | null>;
   linkCustomer: (provider: IdentityAssertionProvider) => Promise<IdentityLinkResult>;
   unlinkCustomer: () => Promise<void>;
   logout: (options?: LogoutOptions) => Promise<void>;
@@ -27,6 +31,7 @@ const NO_CLIENT_STATE: OnusSyncState = {
   deviceRegistered: false,
   hasSession: false,
   identified: null,
+  uiConfig: null,
   error: null,
 };
 
@@ -59,8 +64,10 @@ export function useOnusSync(): UseOnusSync {
       isReady: state.status === 'ready',
       isInitializing: state.status === 'initializing',
       isIdentified: state.identified,
+      uiConfig: state.uiConfig,
       error: client ? state.error : configError,
       initialize: async () => requireClient().initialize(),
+      refreshUiConfig: async () => requireClient().refreshUiConfig(),
       linkCustomer: async (provider) => requireClient().identity.link(provider),
       unlinkCustomer: async () => {
         await requireClient().identity.unlink();

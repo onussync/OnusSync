@@ -3568,3 +3568,36 @@ export async function findPlatformAiUsageTenantDetail(
     byModel,
   };
 }
+
+export async function listPlatformMobileApps() {
+  const result = await postgresPool.query<{
+    id: string;
+    business_id: string;
+    business_name: string;
+    public_app_id: string;
+    name: string;
+    android_package_name: string;
+    status: string;
+    config: unknown;
+    updated_at: Date;
+  }>(
+    `SELECT a.id, a.business_id, b.name AS business_name, a.public_app_id, a.name,
+            a.android_package_name, a.status, a.config, a.updated_at
+       FROM mobile_apps a
+       JOIN businesses b ON b.id = a.business_id
+      ORDER BY a.updated_at DESC, a.id DESC
+      LIMIT 200`,
+  );
+
+  return result.rows.map((row) => ({
+    id: row.id,
+    businessId: row.business_id,
+    businessName: row.business_name,
+    publicAppId: row.public_app_id,
+    name: row.name,
+    androidPackageName: row.android_package_name,
+    status: row.status,
+    config: row.config,
+    updatedAt: row.updated_at.toISOString(),
+  }));
+}

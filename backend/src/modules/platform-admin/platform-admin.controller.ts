@@ -11,6 +11,9 @@ import {
 import { logoutStaff } from '../auth/auth.service.js';
 import { validateLoginInput, validateUuid } from '../auth/auth.validation.js';
 import {
+  listPlatformMobileApps,
+} from './platform-admin.repository.js';
+import {
   activatePlatformTenant,
   addPlatformUserMembership,
   disablePlatformAssistantPublicAccess,
@@ -451,6 +454,12 @@ export async function aiUsageProvidersHandler(req: Request, res: Response): Prom
   const result = await getPlatformAiUsageProviders(scope);
   res.set('Cache-Control', 'no-store');
   res.status(200).json(result);
+}
+
+export async function listPlatformMobileAppsHandler(_req: Request, res: Response): Promise<void> {
+  const mobileApps = await listPlatformMobileApps();
+  res.set('Cache-Control', 'no-store');
+  res.status(200).json({ mobileApps });
 }
 
 export { env };

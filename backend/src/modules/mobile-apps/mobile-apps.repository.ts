@@ -240,7 +240,25 @@ export async function updateMobileAppForTenant(
     }
 
     const currentConfig = normalizeStoredConfig(row.config);
-    const nextConfig: MobileAppConfig = { ...currentConfig, ...(input.config ?? {}) };
+    const mergedUi = input.config?.ui
+      ? {
+          ...(currentConfig.ui ?? {}),
+          ...input.config.ui,
+          ...(currentConfig.ui?.composer || input.config.ui.composer
+            ? {
+                composer: {
+                  ...(currentConfig.ui?.composer ?? {}),
+                  ...(input.config.ui.composer ?? {}),
+                },
+              }
+            : {}),
+        }
+      : currentConfig.ui;
+    const nextConfig: MobileAppConfig = {
+      allowAnonymousUsers: input.config?.allowAnonymousUsers ?? currentConfig.allowAnonymousUsers,
+      requireDeviceIntegrity: input.config?.requireDeviceIntegrity ?? currentConfig.requireDeviceIntegrity,
+      ...(mergedUi ? { ui: mergedUi } : {}),
+    };
     const changes: Record<string, { from: unknown; to: unknown }> = {};
 
     if (input.name !== undefined && input.name !== row.name) {
@@ -252,10 +270,14 @@ export async function updateMobileAppForTenant(
       changes.assistantId = { from: row.assistant_id, to: input.assistantId };
     }
 
-    for (const key of Object.keys(nextConfig) as (keyof MobileAppConfig)[]) {
-      if (nextConfig[key] !== currentConfig[key]) {
-        changes[`config.${key}`] = { from: currentConfig[key], to: nextConfig[key] };
-      }
+    if (nextConfig.allowAnonymousUsers !== currentConfig.allowAnonymousUsers) {
+      changes['config.allowAnonymousUsers'] = { from: currentConfig.allowAnonymousUsers, to: nextConfig.allowAnonymousUsers };
+    }
+    if (nextConfig.requireDeviceIntegrity !== currentConfig.requireDeviceIntegrity) {
+      changes['config.requireDeviceIntegrity'] = { from: currentConfig.requireDeviceIntegrity, to: nextConfig.requireDeviceIntegrity };
+    }
+    if (JSON.stringify(nextConfig.ui ?? null) !== JSON.stringify(currentConfig.ui ?? null)) {
+      changes['config.ui'] = { from: currentConfig.ui ?? null, to: nextConfig.ui ?? null };
     }
 
     // A request that changes nothing is not written and not audited.

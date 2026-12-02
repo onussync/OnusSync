@@ -77,8 +77,15 @@ const definitions: CategoryDefinition[] = [
     readOnly('aiResponseLimits', 'AI response limits', 'Limits are enforced by the AI backend and assistant configuration.', 'Service-managed', 'No global runtime limit setting is supported.'),
     readOnly('globalAiAvailability', 'Global AI availability', 'AI calls depend on AI service health and assistant state.', 'Service-managed', 'No global AI kill switch is implemented.'),
   ] },
-  { id: 'widget', label: 'Widget', description: 'Global widget availability affects all public widget requests, including active sessions.', settings: [
+  { id: 'widget', label: 'Widget', description: 'Global widget and mobile UI defaults.', settings: [
     editable('widgetAvailabilityEnabled', 'Widget availability', 'When disabled, widget endpoints return 503. Existing sessions are unusable during the disable window and remain valid until their normal expiry if re-enabled.', 'boolean', true),
+    editable('mobileUiDefaultMode', 'Mobile UI default mode', 'Default integration mode for mobile apps (prebuilt, customizable, headless).', 'string', 'prebuilt'),
+    editable('mobileUiDefaultTheme', 'Mobile UI default theme', 'Default color theme for mobile chat UI (light or dark).', 'string', 'light'),
+    editable('mobileUiDefaultPrimaryColor', 'Mobile UI default primary color', 'Default 6-digit hex primary color for mobile chat UI.', 'string', '#1A56DB'),
+    editable('mobileUiDefaultSecondaryColor', 'Mobile UI default secondary color', 'Default 6-digit hex secondary color for mobile chat UI.', 'string', '#0F766E'),
+    editable('mobileUiDefaultLanguage', 'Mobile UI default language', 'Default UI language for mobile chat UI (en or ta).', 'string', 'en'),
+    editable('mobileUiDefaultHeaderTitle', 'Mobile UI default header title', 'Default chat header title for mobile apps.', 'string', 'Support Chat'),
+    editable('mobileUiDefaultShowHandoff', 'Mobile UI default handoff visibility', 'Default visibility for human handoff controls in mobile apps.', 'boolean', true),
     readOnly('defaultWidgetTheme', 'Default widget theme', 'Theme is stored on each installation/template.', 'Installation-specific', 'Tenant widget configuration is preserved.'),
     readOnly('defaultWelcomeBehavior', 'Default welcome behavior', 'Welcome behavior is configured by assistant and widget templates.', 'Installation-specific', 'No global default consumer exists.'),
     readOnly('defaultSessionLimits', 'Default session limits', 'Visitor session limits use environment variables.', `${env.widgetSessionTtlSeconds}s; ${env.widgetSessionMaxConversations} conversations; ${env.widgetSessionMaxTurns} turns`, 'Environment-managed; restart required after environment changes.'),
@@ -326,3 +333,25 @@ export async function resetPlatformSettingsCategory(category: PlatformSettingCat
 }
 
 export const PLATFORM_SETTINGS_CACHE_TTL_MS = RUNTIME_CACHE_TTL_MS;
+
+export async function getMobileUiPlatformDefaults() {
+  const [mode, theme, primaryColor, secondaryColor, language, headerTitle, showHandoff] = await Promise.all([
+    getRuntimePlatformSetting<string>('widget', 'mobileUiDefaultMode'),
+    getRuntimePlatformSetting<string>('widget', 'mobileUiDefaultTheme'),
+    getRuntimePlatformSetting<string>('widget', 'mobileUiDefaultPrimaryColor'),
+    getRuntimePlatformSetting<string>('widget', 'mobileUiDefaultSecondaryColor'),
+    getRuntimePlatformSetting<string>('widget', 'mobileUiDefaultLanguage'),
+    getRuntimePlatformSetting<string>('widget', 'mobileUiDefaultHeaderTitle'),
+    getRuntimePlatformSetting<boolean>('widget', 'mobileUiDefaultShowHandoff'),
+  ]);
+
+  return {
+    mode: mode === 'customizable' || mode === 'headless' ? mode : 'prebuilt',
+    theme: theme === 'dark' ? 'dark' : 'light',
+    primaryColor,
+    secondaryColor,
+    language: language === 'ta' ? 'ta' : 'en',
+    headerTitle,
+    showHandoff,
+  } as const;
+}

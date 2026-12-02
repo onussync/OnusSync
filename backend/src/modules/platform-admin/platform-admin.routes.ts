@@ -28,6 +28,7 @@ import {
   listAssistantsHandler,
   listAuditLogsHandler,
   listKnowledgeBasesHandler,
+  listPlatformMobileAppsHandler,
   listTenantsHandler,
   listUsersHandler,
   listWidgetsHandler,
@@ -78,6 +79,7 @@ platformAdminRouter.post(
   retryKnowledgeDocumentVersionHandler,
 );
 platformAdminRouter.get('/widgets', listWidgetsHandler);
+platformAdminRouter.get('/mobile-apps', listPlatformMobileAppsHandler);
 platformAdminRouter.get('/widgets/:installationId', getWidgetDetailHandler);
 platformAdminRouter.post('/widgets/:installationId/disable', disableWidgetHandler);
 platformAdminRouter.post('/widgets/:installationId/enable', enableWidgetHandler);

@@ -10,6 +10,7 @@ import {
   parseLogoutAll,
   parseMessagePage,
   parseNonce,
+  parseRemoteUiConfig,
   parseSendResult,
   parseSessionList,
   parseUnlinkResult,
@@ -29,6 +30,7 @@ import type {
   MessagePage,
   OnusSyncCallbacks,
   OnusSyncState,
+  RemoteUiConfig,
   SendMessageOptions,
   SendMessageResult,
   SessionEndReason,
@@ -73,12 +75,14 @@ export class OnusSyncClient {
   private transport: HttpTransport | null = null;
   private manager: SessionManager | null = null;
   private initializing: Promise<OnusSyncState> | null = null;
+  private uiConfigFlight: Promise<RemoteUiConfig | null> | null = null;
   private readonly listeners = new Set<() => void>();
   private state: OnusSyncState = {
     status: 'uninitialized',
     deviceRegistered: false,
     hasSession: false,
     identified: null,
+    uiConfig: null,
     error: null,
   };
 
@@ -152,14 +156,41 @@ export class OnusSyncClient {
       throw this.fail(error, true);
     }
 
-    // Best effort: lets the UI show "signed in" immediately. Failure here is not an init failure.
-    try {
-      await this.identity.getStatus();
-    } catch {
-      // state.identified stays null
-    }
+    // Best effort: lets the UI show "signed in" and remote UI config immediately. Failure here is not an init failure.
+    await Promise.all([
+      this.identity.getStatus().catch(() => undefined),
+      this.refreshUiConfig().catch(() => null),
+    ]);
 
     return this.state;
+  }
+
+  /**
+   * Fetch the latest remote UI configuration for this `publicAppId`. Safe to call anytime;
+   * concurrent calls share one request. Returns `null` and preserves existing/local defaults if unavailable.
+   */
+  async refreshUiConfig(): Promise<RemoteUiConfig | null> {
+    if (this.uiConfigFlight) return this.uiConfigFlight;
+
+    this.uiConfigFlight = (async () => {
+      try {
+        const uiConfig = await this.requireTransport().request({
+          method: 'GET',
+          path: '/config',
+          query: { publicAppId: this.config.publicAppId },
+          retry: 'safe',
+          parse: parseRemoteUiConfig,
+        });
+        this.setState({ uiConfig });
+        return uiConfig;
+      } catch {
+        return this.state.uiConfig;
+      } finally {
+        this.uiConfigFlight = null;
+      }
+    })();
+
+    return this.uiConfigFlight;
   }
 
   /** @internal */

@@ -138,6 +138,23 @@ export type OnusSyncStatus =
   /** Initialization failed (for example offline on first launch). Call `initialize()` again. */
   | 'error';
 
+export interface RemoteUiConfig {
+  mode: 'prebuilt' | 'customizable' | 'headless';
+  theme: 'light' | 'dark';
+  primaryColor: string;
+  secondaryColor: string;
+  logoUrl: string | null;
+  headerTitle: string;
+  welcomeMessage: string;
+  language: 'en' | 'ta';
+  showHandoff: boolean;
+  suggestedQuestions: string[];
+  composer: {
+    placeholder: string;
+    borderRadius: number;
+  };
+}
+
 export interface OnusSyncState {
   status: OnusSyncStatus;
   /** True once this installation holds a registered device identity. */
@@ -146,6 +163,8 @@ export interface OnusSyncState {
   hasSession: boolean;
   /** Whether the device is linked to a verified customer. Null until known. */
   identified: boolean | null;
+  /** Remote UI configuration fetched for this publicAppId, or null if unavailable. */
+  uiConfig: RemoteUiConfig | null;
   error: OnusSyncError | null;
 }
 

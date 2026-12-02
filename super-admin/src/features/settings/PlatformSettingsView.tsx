@@ -48,6 +48,12 @@ function validateDraft(settings: PlatformSettingItem[], draft: Record<string, st
     if (setting.key === 'maintenanceMessage' && (typeof value !== 'string' || value.trim().length < 1 || value.trim().length > 500)) {
       return 'Maintenance announcement must be 1–500 characters.';
     }
+    if ((setting.key === 'mobileUiDefaultPrimaryColor' || setting.key === 'mobileUiDefaultSecondaryColor') && (typeof value !== 'string' || !/^#[0-9A-Fa-f]{6}$/.test(value.trim()))) {
+      return 'Brand colors must be 6-digit hex codes (e.g. #1A56DB).';
+    }
+    if (setting.key === 'mobileUiDefaultHeaderTitle' && (typeof value !== 'string' || value.trim().length < 1 || value.trim().length > 80)) {
+      return 'Mobile UI default header title must be 1–80 characters.';
+    }
   }
   return null;
 }
@@ -94,6 +100,21 @@ function SettingEditor({
           />
           {value === true ? 'Enabled' : 'Disabled'}
         </label>
+      ) : setting.key === 'mobileUiDefaultMode' || setting.key === 'mobileUiDefaultTheme' || setting.key === 'mobileUiDefaultLanguage' ? (
+        <select
+          id={`setting-${setting.key}`}
+          className="sa-input"
+          value={String(value)}
+          onChange={(event) => onChange(event.target.value)}
+        >
+          {(setting.key === 'mobileUiDefaultMode'
+            ? ['prebuilt', 'customizable', 'headless']
+            : setting.key === 'mobileUiDefaultTheme'
+              ? ['light', 'dark']
+              : ['en', 'ta']).map((opt) => (
+            <option key={opt} value={opt}>{opt}</option>
+          ))}
+        </select>
       ) : (
         <input
           id={`setting-${setting.key}`}

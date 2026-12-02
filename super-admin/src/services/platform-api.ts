@@ -982,4 +982,35 @@ export function fetchPlatformInfrastructureHistory(
   );
 }
 
+export interface PlatformMobileAppOverview {
+  id: string;
+  businessId: string;
+  businessName: string;
+  publicAppId: string;
+  name: string;
+  androidPackageName: string;
+  status: string;
+  config: {
+    allowAnonymousUsers?: boolean;
+    requireDeviceIntegrity?: boolean;
+    ui?: {
+      mode?: string;
+      theme?: string;
+      primaryColor?: string;
+      secondaryColor?: string;
+      language?: string;
+      headerTitle?: string;
+      showHandoff?: boolean;
+    };
+  };
+  updatedAt: string;
+}
+
+export function fetchPlatformMobileApps(options?: { signal?: AbortSignal }) {
+  return apiRequest<{ mobileApps: PlatformMobileAppOverview[] }>(
+    '/platform/mobile-apps',
+    { signal: options?.signal },
+  );
+}
+
 

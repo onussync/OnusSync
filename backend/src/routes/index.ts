@@ -9,6 +9,7 @@ import { healthRouter } from '../modules/health/health.routes.js';
 import { createInternalMcpRouter } from '../modules/mcp/mcp.routes.js';
 import { internalIngestionJobsRouter } from '../modules/ingestion-jobs/ingestion-jobs.routes.js';
 import { mobileAuthRouter } from '../modules/mobile-auth/mobile-auth.routes.js';
+import { mobileConfigRouter } from '../modules/mobile-config/mobile-config.routes.js';
 import { mobileConversationsRouter } from '../modules/mobile-conversations/mobile-conversations.routes.js';
 import { mobileIdentityRouter } from '../modules/mobile-identity/mobile-identity.routes.js';
 import { mobileInstallationsRouter } from '../modules/mobile-installations/mobile-installations.routes.js';
@@ -25,6 +26,7 @@ apiRouter.use('/auth', authRouter);
 apiRouter.use('/businesses', businessesRouter);
 // Public Android installation registration (Mobile 05): no staff session; authorized by public
 // app ID plus device proof of possession.
+apiRouter.use('/mobile/config', mobileConfigRouter);
 apiRouter.use('/mobile/installations', mobileInstallationsRouter);
 // Mobile 06: device authentication and session management (challenge + proof of possession,
 // then opaque access/refresh tokens).

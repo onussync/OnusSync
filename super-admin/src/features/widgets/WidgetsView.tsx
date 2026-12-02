@@ -3,9 +3,11 @@ import { ApiClientError } from '../../services/api-client.ts';
 import {
   disablePlatformWidget,
   enablePlatformWidget,
+  fetchPlatformMobileApps,
   fetchPlatformTenants,
   fetchPlatformWidgetDetail,
   fetchPlatformWidgets,
+  type PlatformMobileAppOverview,
 } from '../../services/platform-api.ts';
 import type {
   PlatformTenantSummary,
@@ -45,6 +47,7 @@ export function WidgetsView({ onViewAuditLogs }: WidgetsViewProps) {
   const [actionBanner, setActionBanner] = useState<string | null>(null);
 
   const [tenants, setTenants] = useState<PlatformTenantSummary[]>([]);
+  const [mobileApps, setMobileApps] = useState<PlatformMobileAppOverview[]>([]);
   const [selectedWidget, setSelectedWidget] = useState<PlatformWidgetDetail | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState<string | null>(null);
@@ -126,6 +129,16 @@ export function WidgetsView({ onViewAuditLogs }: WidgetsViewProps) {
       controller.abort();
       detailControllerRef.current?.abort();
     };
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    fetchPlatformMobileApps({ signal: controller.signal })
+      .then((res) => {
+        if (!controller.signal.aborted) setMobileApps(res.mobileApps);
+      })
+      .catch(() => undefined);
+    return () => controller.abort();
   }, []);
 
   async function handleInspectWidget(installationId: string) {
@@ -214,6 +227,16 @@ export function WidgetsView({ onViewAuditLogs }: WidgetsViewProps) {
   const startItem = total === 0 ? 0 : offset + 1;
   const endItem = Math.min(total, offset + widgets.length);
   const hasFilters = Boolean(appliedSearch || businessIdFilter || statusFilter || healthFilter);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    fetchPlatformMobileApps({ signal: controller.signal })
+      .then((res) => {
+        if (!controller.signal.aborted) setMobileApps(res.mobileApps);
+      })
+      .catch(() => undefined);
+    return () => controller.abort();
+  }, []);
 
   return (
     <div className="sa-stack">
@@ -458,6 +481,44 @@ export function WidgetsView({ onViewAuditLogs }: WidgetsViewProps) {
           onConfirm={handleConfirmModal}
         />
       )}
+
+      <section className="sa-card" style={{ marginTop: 24 }}>
+        <h2 style={{ margin: '0 0 12px' }}>Tenant Mobile Apps UI Overview</h2>
+        {mobileApps.length === 0 ? (
+          <p style={{ color: 'var(--color-text-muted)', margin: 0 }}>No registered mobile apps yet.</p>
+        ) : (
+          <div style={{ overflowX: 'auto' }}>
+            <table className="sa-table">
+              <thead>
+                <tr>
+                  <th>Business</th>
+                  <th>App</th>
+                  <th>Mode</th>
+                  <th>Theme</th>
+                  <th>Language</th>
+                  <th>Header Title</th>
+                  <th>Handoff</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {mobileApps.map((app) => (
+                  <tr key={app.id}>
+                    <td>{app.businessName}</td>
+                    <td>{app.name}</td>
+                    <td>{app.config.ui?.mode ?? 'prebuilt'}</td>
+                    <td>{app.config.ui?.theme ?? 'light'}</td>
+                    <td>{app.config.ui?.language ?? 'en'}</td>
+                    <td>{app.config.ui?.headerTitle ?? 'Support Chat'}</td>
+                    <td>{app.config.ui?.showHandoff !== false ? 'Shown' : 'Hidden'}</td>
+                    <td>{app.status}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
     </div>
   );
 }
