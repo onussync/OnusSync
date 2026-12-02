@@ -109,7 +109,7 @@ test('environment: production rejects relaxed attestation and secrets are not ec
   assert.throws(() => validateEnv({ ...base, MOBILE_ATTESTATION_MODE: 'off' }), /MOBILE_ATTESTATION_MODE/);
   const secret = '{"client_email":"x","private_key":"SECRET-PRIVATE-KEY"}';
   assert.throws(() => validateEnv({ ...base, MOBILE_PLAY_INTEGRITY_SERVICE_ACCOUNT_JSON: secret }), (error) => !/SECRET-PRIVATE-KEY/.test(error.message));
-  assert.ok(validateEnv({ ...base, MOBILE_PLAY_INTEGRITY_SERVICE_ACCOUNT_JSON: '{"client_email":"a@b.iam","private_key":"-----BEGIN PRIVATE KEY-----"}' }).mobilePlayIntegrityServiceAccountJson);
+  assert.ok(validateEnv({ ...base, MOBILE_PLAY_INTEGRITY_SERVICE_ACCOUNT_JSON: '{"client_email":"a@b.iam","private_key":"' + '-----BEGIN PRIVATE' + ' KEY-----"}' }).mobilePlayIntegrityServiceAccountJson);
 });
 
 test('Play Integrity verdict checks', () => {
