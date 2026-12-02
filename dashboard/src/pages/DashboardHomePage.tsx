@@ -3,8 +3,10 @@ import { Alert } from '../components/ui/Alert';
 import { Badge } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
 import { Card, CardBody, CardHeader } from '../components/ui/Card';
+import { EmptyState } from '../components/ui/EmptyState';
 import { Icon } from '../components/ui/Icons';
-import { Spinner } from '../components/ui/Spinner';
+import { PageHeader } from '../components/ui/PageHeader';
+import { Skeleton } from '../components/ui/Skeleton';
 import { getVisibleNavItems, ROUTES } from '../config/routes';
 import { AnalyticsSummaryPanel } from '../features/analytics/components/AnalyticsSummaryPanel';
 import { UsageByChannelPanel } from '../features/usage/components/UsageByChannelPanel';
@@ -24,12 +26,40 @@ export function DashboardHomePage() {
     profileError,
   } = useTenant();
 
-  const workspaceModules = getVisibleNavItems(activeMembership?.role).filter(
-    (item) => item.section !== 'system' && item.path !== ROUTES.overview,
+  const quickShortcuts = getVisibleNavItems(activeMembership?.role).filter(
+    (item) => item.path !== ROUTES.overview && item.path !== ROUTES.diagnostics,
   );
 
   return (
     <div className="dashboard-home">
+      <PageHeader
+        eyebrow="Workspace overview"
+        title={activeBusiness?.name ?? activeMembership?.businessName ?? 'Welcome to OnusSync'}
+        subtitle={
+          activeBusiness?.description ??
+          (activeMembership
+            ? 'Monitor live conversations, pending approvals, AI usage, and workspace configuration.'
+            : 'Create or select a business workspace to get started.')
+        }
+        actions={
+          activeMembership ? (
+            <>
+              <Badge tone={activeMembership.role === 'owner' ? 'info' : 'neutral'}>
+                {activeMembership.role === 'owner' ? 'Owner' : 'Operator'}
+              </Badge>
+              <Button variant="secondary" size="sm" onClick={() => navigate(ROUTES.knowledge)}>
+                <Icon name="fileText" size={14} />
+                <span>Knowledge Base</span>
+              </Button>
+              <Button size="sm" onClick={() => navigate(ROUTES.conversations)}>
+                <Icon name="message" size={14} />
+                <span>Open Inbox</span>
+              </Button>
+            </>
+          ) : undefined
+        }
+      />
+
       {businessesError && (
         <Alert tone="danger" title="Unable to load workspaces">
           {businessesError}
@@ -45,59 +75,56 @@ export function DashboardHomePage() {
       {isLoadingBusinesses && businesses.length === 0 ? (
         <Card>
           <CardBody>
-            <div className="dashboard-home__loading">
-              <Spinner size="md" label="Loading workspaces" />
-              <span>Loading your business workspaces...</span>
+            <div className="ui-skeleton-stack">
+              <Skeleton width="35%" height={20} />
+              <Skeleton width="65%" height={14} />
+              <div className="dashboard-home__meta">
+                <Skeleton height={54} />
+                <Skeleton height={54} />
+                <Skeleton height={54} />
+                <Skeleton height={54} />
+              </div>
             </div>
           </CardBody>
         </Card>
       ) : !activeMembership ? (
         <Card accent>
-          <CardHeader
-            title="Create your first business workspace"
-            subtitle="You are signed in, and you can initialize a business workspace in seconds."
-            actions={
-              <Button onClick={() => navigate(`${ROUTES.businesses}?mode=create`)}>
-                <span>Create business</span>
-                <Icon name="arrowRight" size={15} />
-              </Button>
-            }
-          />
           <CardBody>
-            <p className="dashboard-home__value">
-              Configure your business profile, operating hours, locations, and AI assistants in
-              one isolated tenant workspace.
-            </p>
+            <EmptyState
+              icon="building"
+              title="Create your first business workspace"
+              description="Configure your business profile, operating hours, locations, and AI assistants in one isolated tenant workspace."
+              action={
+                <Button onClick={() => navigate(`${ROUTES.businesses}?mode=create`)}>
+                  <span>Create business</span>
+                  <Icon name="arrowRight" size={15} />
+                </Button>
+              }
+            />
           </CardBody>
         </Card>
       ) : (
         <Card accent>
           <CardHeader
-            title={activeBusiness?.name ?? activeMembership.businessName}
-            subtitle={
-              activeBusiness?.description ??
-              'Active business workspace configuration and verified details.'
-            }
+            title="Workspace configuration"
+            subtitle="Active business defaults for hours, timezone, and conversation retention."
             actions={
-              <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)' }}>
-                <Badge tone={activeMembership.role === 'owner' ? 'info' : 'neutral'}>
-                  {activeMembership.role === 'owner' ? 'Owner' : 'Operator'}
-                </Badge>
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => navigate(ROUTES.businesses)}
-                >
-                  {activeMembership.role === 'owner' ? 'Manage profile' : 'View profile'}
-                </Button>
-              </div>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => navigate(ROUTES.businesses)}
+              >
+                {activeMembership.role === 'owner' ? 'Manage profile' : 'View profile'}
+              </Button>
             }
           />
           <CardBody>
             {isLoadingProfile && !activeBusiness ? (
-              <div className="dashboard-home__loading">
-                <Spinner size="sm" label="Loading business profile" />
-                <span>Loading business details...</span>
+              <div className="dashboard-home__meta">
+                <Skeleton height={52} />
+                <Skeleton height={52} />
+                <Skeleton height={52} />
+                <Skeleton height={52} />
               </div>
             ) : activeBusiness ? (
               <div className="dashboard-home__meta">
@@ -108,21 +135,9 @@ export function DashboardHomePage() {
                   </span>
                 </div>
                 <div className="dashboard-home__field">
-                  <span className="dashboard-home__label">Contact Email</span>
+                  <span className="dashboard-home__label">Weekly Hours</span>
                   <span className="dashboard-home__value">
-                    {activeBusiness.contactEmail ?? 'Not configured'}
-                  </span>
-                </div>
-                <div className="dashboard-home__field">
-                  <span className="dashboard-home__label">Contact Phone</span>
-                  <span className="dashboard-home__value">
-                    {activeBusiness.contactPhone ?? 'Not configured'}
-                  </span>
-                </div>
-                <div className="dashboard-home__field">
-                  <span className="dashboard-home__label">Website</span>
-                  <span className="dashboard-home__value">
-                    {activeBusiness.websiteUrl ?? 'Not configured'}
+                    {activeBusiness.openingHours ? '7-day schedule active' : 'Not configured'}
                   </span>
                 </div>
                 <div className="dashboard-home__field">
@@ -134,9 +149,9 @@ export function DashboardHomePage() {
                   </span>
                 </div>
                 <div className="dashboard-home__field">
-                  <span className="dashboard-home__label">Weekly Hours</span>
+                  <span className="dashboard-home__label">Contact Email</span>
                   <span className="dashboard-home__value">
-                    {activeBusiness.openingHours ? '7-day schedule active' : 'Not configured'}
+                    {activeBusiness.contactEmail ?? 'Not configured'}
                   </span>
                 </div>
               </div>
@@ -168,8 +183,8 @@ export function DashboardHomePage() {
 
       <Card>
         <CardHeader
-          title="Workspace Capabilities"
-          subtitle="Manage your business profile, locations, team access, AI assistants, and conversations."
+          title="Quick shortcuts"
+          subtitle="Jump directly to workspace tools and channel integrations."
           actions={
             <Button
               variant="ghost"
@@ -182,25 +197,14 @@ export function DashboardHomePage() {
           }
         />
         <CardBody>
-          <div className="dashboard-home__modules">
-            {workspaceModules.map((item) => (
-              <Link key={item.path} to={item.path} className="dashboard-home__module-card">
-                <div className="dashboard-home__module-top">
-                  <div className="dashboard-home__module-heading">
-                    <span className="dashboard-home__module-icon" aria-hidden="true">
-                      <Icon name={item.icon} size={16} />
-                    </span>
-                    <span className="dashboard-home__module-title">{item.label}</span>
-                  </div>
-                  <Badge tone={item.implemented ? 'success' : 'neutral'}>
-                    {item.implemented ? 'Active' : 'Coming soon'}
-                  </Badge>
-                </div>
-                <p className="dashboard-home__module-desc">{item.description}</p>
-                <span className="dashboard-home__module-cta" aria-hidden="true">
-                  Open
-                  <Icon name="arrowRight" size={13} />
+          <div className="dashboard-home__shortcuts">
+            {quickShortcuts.map((item) => (
+              <Link key={item.path} to={item.path} className="dashboard-home__shortcut">
+                <span className="dashboard-home__shortcut-icon" aria-hidden="true">
+                  <Icon name={item.icon} size={15} />
                 </span>
+                <span className="dashboard-home__shortcut-label">{item.label}</span>
+                <Icon name="arrowRight" size={13} className="dashboard-home__shortcut-arrow" />
               </Link>
             ))}
           </div>

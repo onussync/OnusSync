@@ -4,7 +4,10 @@ import { Alert } from '../components/ui/Alert';
 import { Badge } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
 import { Card, CardBody, CardHeader } from '../components/ui/Card';
+import { EmptyState } from '../components/ui/EmptyState';
 import { FormField } from '../components/ui/FormField';
+import { Icon } from '../components/ui/Icons';
+import { PageHeader } from '../components/ui/PageHeader';
 import { SelectField } from '../components/ui/SelectField';
 import { Spinner } from '../components/ui/Spinner';
 import { useAuth } from '../features/auth/useAuth';
@@ -135,24 +138,27 @@ function KnowledgeWorkspace({ membership }: { membership: UserMembershipSummary 
 
   return (
     <div className="knowledge-page">
-      <header className="knowledge-page-header">
-        <div>
-          <h2>Knowledge Base</h2>
-          <p className="knowledge-subtitle">
-            Manage TXT and Markdown documents, visibility, versions, ingestion jobs, and chunks for{' '}
+      <PageHeader
+        eyebrow="AI & Knowledge"
+        title="Knowledge Base"
+        subtitle={
+          <>
+            Manage TXT and Markdown documents, visibility, versions, and indexing for{' '}
             <strong>{membership.businessName}</strong>.
-          </p>
-        </div>
-        <Button variant="secondary" size="sm" onClick={refreshList}>
-          Refresh
-        </Button>
-      </header>
+          </>
+        }
+        actions={
+          <Button variant="secondary" size="sm" onClick={refreshList}>
+            <Icon name="refresh" size={14} />
+            <span>Refresh</span>
+          </Button>
+        }
+      />
 
-      <Alert tone="info" title="Ingestion & vector indexing pipeline (Phase 06)">
+      <Alert tone="info" title="Automatic vector indexing">
         Documents move from <strong>uploaded</strong> → <strong>processing</strong> →{' '}
-        <strong>ready</strong> after the Python ingestion worker chunks text, generates Gemini
-        embeddings, and indexes vectors in Qdrant. Replacements keep the previous{' '}
-        <strong>ready</strong> version active until the new version finishes indexing.
+        <strong>ready</strong> as text is chunked and indexed for AI retrieval. Replacements keep
+        the previous <strong>ready</strong> version active until the new version finishes indexing.
       </Alert>
 
       {bannerMessage && (
@@ -291,15 +297,23 @@ function KnowledgeWorkspace({ membership }: { membership: UserMembershipSummary 
               </div>
 
               {documents.length === 0 && !visibilityFilter && !statusFilter && !locationFilter ? (
-                <p className="knowledge-muted-note">
-                  {isOwner
-                    ? 'No documents yet. Upload a TXT or Markdown file to start the knowledge base.'
-                    : 'No documents yet. Owners can upload TXT or Markdown files.'}
-                </p>
+                <EmptyState
+                  compact
+                  icon="fileText"
+                  title="No documents yet"
+                  description={
+                    isOwner
+                      ? 'Upload a TXT or Markdown file above to start building your knowledge base.'
+                      : 'Owners can upload TXT or Markdown files to populate the knowledge base.'
+                  }
+                />
               ) : visibleDocuments.length === 0 ? (
-                <p className="knowledge-muted-note">
-                  No documents match the current filters.
-                </p>
+                <EmptyState
+                  compact
+                  icon="fileText"
+                  title="No matching documents"
+                  description="Try clearing or adjusting your search and status filters."
+                />
               ) : (
                 <nav className="knowledge-doc-list" aria-label="Knowledge documents">
                   {visibleDocuments.map((doc) => (

@@ -5,25 +5,33 @@
   background: var(--color-bg);
 }
 
+.platform-shell__backdrop {
+  display: none;
+}
+
 .platform-shell__sidebar {
   background: var(--color-sidebar);
   border-right: 1px solid var(--color-border);
   display: flex;
   flex-direction: column;
-  padding: var(--space-4);
-  gap: var(--space-5);
+  padding: var(--space-4) var(--space-3);
+  gap: var(--space-4);
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  overflow-y: auto;
 }
 
 .platform-shell__brand {
   display: flex;
   align-items: center;
   gap: var(--space-3);
-  padding: var(--space-2);
+  padding: var(--space-1) var(--space-2);
 }
 
 .platform-shell__brand-mark {
-  width: 36px;
-  height: 36px;
+  width: 34px;
+  height: 34px;
   border-radius: var(--radius-md);
   background: var(--brand-gradient);
   color: var(--color-on-primary);
@@ -32,11 +40,18 @@
   font-weight: 700;
   font-size: var(--text-sm);
   flex-shrink: 0;
+  box-shadow: 0 3px 10px rgba(37, 99, 235, 0.25);
+}
+
+.platform-shell__brand-copy {
+  min-width: 0;
+  flex: 1;
 }
 
 .platform-shell__brand-name {
   font-weight: 700;
   font-size: var(--text-base);
+  line-height: 1.2;
 }
 
 .platform-shell__brand-sub {
@@ -44,10 +59,15 @@
   color: var(--color-text-muted);
 }
 
+.platform-shell__drawer-close,
+.platform-shell__menu-btn {
+  display: none;
+}
+
 .platform-shell__nav {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: var(--space-4);
   flex: 1;
 }
 
@@ -59,24 +79,32 @@
 
 .platform-shell__nav-group-label {
   font-size: 11px;
-  font-weight: 700;
+  font-weight: 600;
   text-transform: uppercase;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.06em;
   color: var(--color-text-muted);
-  padding: 4px 12px;
+  padding: 2px 10px var(--space-1);
 }
 
 .platform-shell__nav-btn {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
   text-align: left;
   background: transparent;
   border: 1px solid transparent;
-  padding: 10px 12px;
-  border-radius: var(--radius-sm);
+  padding: 9px 10px;
+  border-radius: var(--radius-md);
   cursor: pointer;
   color: var(--color-text-secondary);
   font-size: var(--text-sm);
   font-weight: 500;
   transition: background var(--transition-fast), color var(--transition-fast);
+}
+
+.platform-shell__nav-icon {
+  color: var(--color-text-muted);
+  flex-shrink: 0;
 }
 
 .platform-shell__nav-btn:hover {
@@ -85,10 +113,14 @@
 }
 
 .platform-shell__nav-btn.active {
-  background: var(--color-primary-subtle);
+  background: var(--brand-gradient-subtle);
   border-color: var(--color-primary-border);
-  color: var(--color-primary);
+  color: var(--color-text);
   font-weight: 600;
+}
+
+.platform-shell__nav-btn.active .platform-shell__nav-icon {
+  color: var(--color-primary);
 }
 
 .platform-shell__footer {
@@ -99,6 +131,36 @@
   gap: var(--space-2);
 }
 
+.platform-shell__user-card {
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-subtle);
+}
+
+.platform-shell__user-name {
+  font-weight: 600;
+  font-size: var(--text-sm);
+}
+
+.platform-shell__user-email {
+  font-size: var(--text-xs);
+  color: var(--color-text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.platform-shell__user-expiry {
+  font-size: 11px;
+  color: var(--color-text-muted);
+  margin-top: 4px;
+}
+
+.platform-shell__signout {
+  width: 100%;
+}
+
 .platform-shell__content {
   display: flex;
   flex-direction: column;
@@ -107,19 +169,38 @@
 
 .platform-shell__topbar {
   height: var(--topbar-height);
-  background: var(--color-surface);
+  background: var(--color-topbar);
+  backdrop-filter: saturate(160%) blur(10px);
   border-bottom: 1px solid var(--color-border);
   padding: 0 var(--space-6);
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-4);
+  position: sticky;
+  top: 0;
+  z-index: 20;
+}
+
+.platform-shell__topbar-left {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
 }
 
 .platform-shell__title {
   margin: 0;
   font-size: var(--text-lg);
-  font-weight: 600;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.platform-shell__theme-select {
+  width: auto;
 }
 
 .platform-shell__main {
@@ -128,21 +209,55 @@
   max-width: var(--content-max-width);
   margin: 0 auto;
   padding: var(--space-6);
+  background-image: var(--brand-glow);
+  background-repeat: no-repeat;
+  background-size: 100% 420px;
 }
 
-@media (max-width: 820px) {
+@media (max-width: 900px) {
   .platform-shell {
     grid-template-columns: 1fr;
   }
 
-  .platform-shell__sidebar {
-    border-right: none;
-    border-bottom: 1px solid var(--color-border);
+  .platform-shell__menu-btn,
+  .platform-shell__drawer-close {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
   }
 
-  .platform-shell__nav {
-    flex-direction: row;
-    flex-wrap: wrap;
+  .platform-shell__backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 30;
+    background: rgba(5, 8, 22, 0.6);
+    backdrop-filter: blur(2px);
+  }
+
+  .platform-shell__sidebar {
+    position: fixed;
+    inset-block: 0;
+    left: 0;
+    width: var(--sidebar-width);
+    z-index: 40;
+    transform: translateX(-100%);
+    visibility: hidden;
+    transition: transform var(--transition-fast), visibility 0s linear 150ms;
+    box-shadow: var(--shadow-md);
+  }
+
+  .platform-shell__sidebar--open {
+    transform: translateX(0);
+    visibility: visible;
+    transition: transform var(--transition-fast);
+  }
+
+  .platform-shell__topbar {
+    padding: 0 var(--space-4);
+  }
+
+  .platform-shell__main {
+    padding: var(--space-4);
   }
 }
-

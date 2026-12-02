@@ -4,6 +4,7 @@ import { Alert } from '../components/ui/Alert';
 import { Badge } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
 import { Card, CardBody, CardHeader } from '../components/ui/Card';
+import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { Icon } from '../components/ui/Icons';
 import { Spinner } from '../components/ui/Spinner';
 import { FormField } from '../components/ui/FormField';
@@ -41,6 +42,11 @@ function OwnerStaffWorkspace({ membership, userId }: { membership: UserMembershi
   const [email, setEmail] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [notice, setNotice] = useState<{ tone: 'success' | 'warning' | 'danger'; text: string } | null>(null);
+  const [pendingAction, setPendingAction] = useState<{
+    member: StaffMember;
+    action: 'revoke-invitation' | 'deactivate';
+  } | null>(null);
+  const [confirmBusy, setConfirmBusy] = useState(false);
 
   async function handleInvite(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -65,23 +71,46 @@ function OwnerStaffWorkspace({ membership, userId }: { membership: UserMembershi
   }
 
   async function handleMemberAction(member: StaffMember, action: 'resend' | 'revoke-invitation' | 'activate' | 'deactivate') {
-    if (action === 'revoke-invitation' && !window.confirm(`Revoke the invitation for ${member.email}?`)) return;
-    if (action === 'deactivate' && !window.confirm(`Remove ${member.displayName}'s access and revoke their active sessions?`)) return;
+    if (action === 'revoke-invitation' || action === 'deactivate') {
+      setPendingAction({ member, action });
+      return;
+    }
     setNotice(null);
     try {
       if (action === 'resend' && member.invitation) {
         const result = await resendBusinessStaffInvitation(membership, member.invitation.id);
         setNotice({ tone: result.invitation.deliveryStatus === 'sent' ? 'success' : 'warning', text: result.invitation.deliveryStatus === 'sent' ? `Invitation resent to ${member.email}.` : 'Email delivery failed. Configure delivery and try again.' });
-      } else if (action === 'revoke-invitation' && member.invitation) {
-        await revokeBusinessStaffInvitation(membership, member.invitation.id);
-        setNotice({ tone: 'success', text: `Invitation for ${member.email} was revoked.` });
       } else {
-        const result = await setBusinessStaffActive(membership, member.membershipId, action === 'activate');
-        setNotice({ tone: 'success', text: action === 'deactivate' ? `Access removed. ${result.revokedSessions} active session(s) revoked.` : `Access restored for ${member.email}.` });
+        const result = await setBusinessStaffActive(membership, member.membershipId, true);
+        setNotice({ tone: 'success', text: `Access restored for ${member.email}.` });
+        void result;
       }
       retry();
     } catch (error) {
       setNotice({ tone: 'danger', text: error instanceof ApiClientError ? error.message : 'Unable to update this staff account.' });
+    }
+  }
+
+  async function confirmDestructiveAction() {
+    if (!pendingAction) return;
+    const { member, action } = pendingAction;
+    setConfirmBusy(true);
+    setNotice(null);
+    try {
+      if (action === 'revoke-invitation' && member.invitation) {
+        await revokeBusinessStaffInvitation(membership, member.invitation.id);
+        setNotice({ tone: 'success', text: `Invitation for ${member.email} was revoked.` });
+      } else if (action === 'deactivate') {
+        const result = await setBusinessStaffActive(membership, member.membershipId, false);
+        setNotice({ tone: 'success', text: `Access removed. ${result.revokedSessions} active session(s) revoked.` });
+      }
+      setPendingAction(null);
+      retry();
+    } catch (error) {
+      setNotice({ tone: 'danger', text: error instanceof ApiClientError ? error.message : 'Unable to update this staff account.' });
+      setPendingAction(null);
+    } finally {
+      setConfirmBusy(false);
     }
   }
   if (state.kind === 'forbidden') return <AccessDenied />;
@@ -163,6 +192,26 @@ function OwnerStaffWorkspace({ membership, userId }: { membership: UserMembershi
       </Card>
 
       <RolePermissions />
+
+      <ConfirmDialog
+        open={Boolean(pendingAction)}
+        title={
+          pendingAction?.action === 'revoke-invitation'
+            ? 'Revoke staff invitation?'
+            : 'Deactivate staff member?'
+        }
+        description={
+          pendingAction?.action === 'revoke-invitation'
+            ? `Revoke the pending invitation for ${pendingAction.member.email}? They will no longer be able to accept it.`
+            : `Remove ${pendingAction?.member.displayName ?? 'this member'}'s access and revoke their active sessions?`
+        }
+        confirmLabel={
+          pendingAction?.action === 'revoke-invitation' ? 'Revoke invitation' : 'Deactivate access'
+        }
+        loading={confirmBusy}
+        onCancel={() => setPendingAction(null)}
+        onConfirm={() => void confirmDestructiveAction()}
+      />
     </div>
   );
 }

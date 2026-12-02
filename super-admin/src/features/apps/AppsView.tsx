@@ -97,10 +97,10 @@ export function AppsView() {
 
   return (
     <div className="sa-stack">
-      <div className="sa-toolbar" style={{ justifyContent: 'space-between' }}>
+      <div className="sa-page-header" style={{ marginBottom: 0 }}>
         <div>
-          <h2 style={{ margin: 0, fontSize: 20 }}>Mobile &amp; Web Apps</h2>
-          <div style={{ fontSize: 13, color: 'var(--color-text-muted)', marginTop: 4 }}>
+          <h2 className="sa-page-header__title">Mobile &amp; Web Apps</h2>
+          <div className="sa-page-header__subtitle">
             Platform-wide visibility into registered Mobile SDK and Web SDK apps across tenants
           </div>
         </div>

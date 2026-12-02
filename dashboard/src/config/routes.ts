@@ -21,6 +21,8 @@ export const ROUTES = {
 
 export type AppRoutePath = (typeof ROUTES)[keyof typeof ROUTES];
 
+export type NavGroup = 'overview' | 'engagement' | 'ai' | 'channels' | 'organization' | 'system';
+
 export interface NavItemConfig {
   path: Exclude<AppRoutePath, '/login'>;
   label: string;
@@ -28,72 +30,27 @@ export interface NavItemConfig {
   icon: IconName;
   implemented: boolean;
   section: 'workspace' | 'integrations' | 'system';
+  group: NavGroup;
 }
+
+export const NAV_GROUP_LABELS: Record<NavGroup, string> = {
+  overview: 'Home',
+  engagement: 'Engagement',
+  ai: 'AI & Knowledge',
+  channels: 'Channels',
+  organization: 'Organization',
+  system: 'System',
+};
 
 export const DASHBOARD_NAV_ITEMS: readonly NavItemConfig[] = [
   {
     path: ROUTES.overview,
     label: 'Overview',
-    description: 'Active workspace summary, role access, and platform module launchpad.',
+    description: 'Active workspace summary, role access, and recent activity.',
     icon: 'dashboard',
     implemented: true,
     section: 'workspace',
-  },
-  {
-    path: ROUTES.businesses,
-    label: 'Business Profile',
-    description: 'Company details, timezone, operating hours, and conversation retention.',
-    icon: 'building',
-    implemented: true,
-    section: 'workspace',
-  },
-  {
-    path: ROUTES.locations,
-    label: 'Locations',
-    description: 'Branch addresses, per-location timezones, hours, and active status.',
-    icon: 'mapPin',
-    implemented: true,
-    section: 'workspace',
-  },
-  {
-    path: ROUTES.staff,
-    label: 'Staff & Access',
-    description: 'Owner and operator role permissions and team membership directory.',
-    icon: 'users',
-    implemented: true,
-    section: 'workspace',
-  },
-  {
-    path: ROUTES.assistants,
-    label: 'Assistants',
-    description: 'Assistant personas, model guardrails, tool scopes, and version publishing.',
-    icon: 'bot',
-    implemented: true,
-    section: 'workspace',
-  },
-  {
-    path: ROUTES.knowledge,
-    label: 'Knowledge Base',
-    description: 'TXT and Markdown uploads, visibility, versions, ingestion jobs, and chunks.',
-    icon: 'fileText',
-    implemented: true,
-    section: 'workspace',
-  },
-  {
-    path: ROUTES.operations,
-    label: 'Leads & Bookings',
-    description: 'Consented lead capture, fixed appointment slots, and pending booking requests.',
-    icon: 'clock',
-    implemented: true,
-    section: 'workspace',
-  },
-  {
-    path: ROUTES.approvals,
-    label: 'Approvals',
-    description: 'Staff booking approvals, audit history, and suspended AI workflow resumption.',
-    icon: 'check',
-    implemented: true,
-    section: 'workspace',
+    group: 'overview',
   },
   {
     path: ROUTES.conversations,
@@ -102,6 +59,43 @@ export const DASHBOARD_NAV_ITEMS: readonly NavItemConfig[] = [
     icon: 'message',
     implemented: true,
     section: 'workspace',
+    group: 'engagement',
+  },
+  {
+    path: ROUTES.operations,
+    label: 'Leads & Bookings',
+    description: 'Consented lead capture, fixed appointment slots, and pending booking requests.',
+    icon: 'clock',
+    implemented: true,
+    section: 'workspace',
+    group: 'engagement',
+  },
+  {
+    path: ROUTES.approvals,
+    label: 'Approvals',
+    description: 'Staff booking approvals, audit history, and suspended AI workflow resumption.',
+    icon: 'check',
+    implemented: true,
+    section: 'workspace',
+    group: 'engagement',
+  },
+  {
+    path: ROUTES.assistants,
+    label: 'Assistants',
+    description: 'Assistant personas, model guardrails, tool scopes, and version publishing.',
+    icon: 'bot',
+    implemented: true,
+    section: 'workspace',
+    group: 'ai',
+  },
+  {
+    path: ROUTES.knowledge,
+    label: 'Knowledge Base',
+    description: 'TXT and Markdown uploads, visibility, versions, ingestion jobs, and chunks.',
+    icon: 'fileText',
+    implemented: true,
+    section: 'workspace',
+    group: 'ai',
   },
   {
     path: ROUTES.widget,
@@ -110,6 +104,7 @@ export const DASHBOARD_NAV_ITEMS: readonly NavItemConfig[] = [
     icon: 'globe',
     implemented: true,
     section: 'integrations',
+    group: 'channels',
   },
   {
     path: ROUTES.mobileApps,
@@ -118,6 +113,34 @@ export const DASHBOARD_NAV_ITEMS: readonly NavItemConfig[] = [
     icon: 'smartphone',
     implemented: true,
     section: 'integrations',
+    group: 'channels',
+  },
+  {
+    path: ROUTES.businesses,
+    label: 'Business Profile',
+    description: 'Company details, timezone, operating hours, and conversation retention.',
+    icon: 'building',
+    implemented: true,
+    section: 'workspace',
+    group: 'organization',
+  },
+  {
+    path: ROUTES.locations,
+    label: 'Locations',
+    description: 'Branch addresses, per-location timezones, hours, and active status.',
+    icon: 'mapPin',
+    implemented: true,
+    section: 'workspace',
+    group: 'organization',
+  },
+  {
+    path: ROUTES.staff,
+    label: 'Staff & Access',
+    description: 'Owner and operator role permissions and team membership directory.',
+    icon: 'users',
+    implemented: true,
+    section: 'workspace',
+    group: 'organization',
   },
   {
     path: ROUTES.billing,
@@ -126,6 +149,7 @@ export const DASHBOARD_NAV_ITEMS: readonly NavItemConfig[] = [
     icon: 'creditCard',
     implemented: true,
     section: 'workspace',
+    group: 'organization',
   },
   {
     path: ROUTES.diagnostics,
@@ -134,6 +158,7 @@ export const DASHBOARD_NAV_ITEMS: readonly NavItemConfig[] = [
     icon: 'activity',
     implemented: true,
     section: 'system',
+    group: 'system',
   },
 ] as const;
 

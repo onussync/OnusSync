@@ -4,6 +4,7 @@ import { Badge } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
 import { Card, CardBody, CardHeader } from '../components/ui/Card';
 import { Icon } from '../components/ui/Icons';
+import { PageHeader } from '../components/ui/PageHeader';
 import { Spinner } from '../components/ui/Spinner';
 import { useAuth } from '../features/auth/useAuth';
 import { useTenant } from '../features/businesses/useTenant';
@@ -102,10 +103,17 @@ export function BillingPage() {
 
   return (
     <div className="billing-page">
-      <div className="billing-page__heading">
-        <div><p className="billing-eyebrow">Workspace billing</p><h2>Billing &amp; Subscription</h2><p>Subscription, usage, payment history, and invoices for {activeMembership.businessName}.</p></div>
-        <Badge tone="info"><Icon name="building" size={13} />One subscription per business</Badge>
-      </div>
+      <PageHeader
+        eyebrow="Workspace billing"
+        title="Billing & Subscription"
+        subtitle={`Subscription, usage, payment history, and invoices for ${activeMembership.businessName}.`}
+        actions={
+          <Badge tone="info">
+            <Icon name="building" size={13} />
+            One subscription per business
+          </Badge>
+        }
+      />
 
       <Alert tone="warning" title="Preview data · live billing is not connected">
         <p>Plans, payment history, and subscription details below are visual-development examples. Customer billing endpoints and payment checkout are not available yet; no changes or charges can be made.</p>

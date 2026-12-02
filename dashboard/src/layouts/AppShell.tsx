@@ -7,7 +7,7 @@ import { Button } from '../components/ui/Button';
 import { Icon } from '../components/ui/Icons';
 import { ThemeToggle } from '../components/ui/ThemeToggle';
 import { getBrandInitials } from '../config/branding';
-import { getVisibleNavItems, ROUTES } from '../config/routes';
+import { getVisibleNavItems, NAV_GROUP_LABELS, ROUTES, type NavGroup } from '../config/routes';
 import { useAuth } from '../features/auth/useAuth';
 import { WorkspaceSwitcher } from '../features/businesses/components/WorkspaceSwitcher';
 import { useTenant } from '../features/businesses/useTenant';
@@ -116,9 +116,7 @@ export function AppShell({
   const brandInitials = getBrandInitials(branding);
 
   const visibleNavItems = getVisibleNavItems(activeMembership?.role);
-  const workspaceNavItems = visibleNavItems.filter((item) => item.section === 'workspace');
-  const integrationsNavItems = visibleNavItems.filter((item) => item.section === 'integrations');
-  const systemNavItems = visibleNavItems.filter((item) => item.section === 'system');
+  const navGroups: NavGroup[] = ['overview', 'engagement', 'ai', 'channels', 'organization', 'system'];
 
   const handleSignOut = async () => {
     setLogoutError(null);
@@ -190,64 +188,35 @@ export function AppShell({
         <WorkspaceSwitcher onNavigate={closeMobileMenu} />
 
         <nav aria-label="Dashboard navigation" className="app-shell__nav">
-          <span className="app-shell__nav-section">Workspace</span>
-          {workspaceNavItems.map((item) => (
-            <NavLink
-              key={item.path}
-              to={item.path}
-              end={item.path === ROUTES.overview}
-              className="app-shell__nav-link"
-              title={sidebarCollapsed ? item.label : undefined}
-              onClick={closeMobileMenu}
-            >
-              <span className="app-shell__nav-link-main">
-                <Icon name={item.icon} size={17} className="app-shell__nav-icon" />
-                <span className="app-shell__nav-label">{item.label}</span>
-              </span>
-              {!item.implemented && (
-                <span className="app-shell__nav-soon">Soon</span>
-              )}
-            </NavLink>
-          ))}
-
-          <span className="app-shell__nav-section" style={{ marginTop: 'var(--space-5)' }}>
-            Integrations
-          </span>
-          {integrationsNavItems.map((item) => (
-            <NavLink
-              key={item.path}
-              to={item.path}
-              className="app-shell__nav-link"
-              title={sidebarCollapsed ? item.label : undefined}
-              onClick={closeMobileMenu}
-            >
-              <span className="app-shell__nav-link-main">
-                <Icon name={item.icon} size={17} className="app-shell__nav-icon" />
-                <span className="app-shell__nav-label">{item.label}</span>
-              </span>
-              {!item.implemented && (
-                <span className="app-shell__nav-soon">Soon</span>
-              )}
-            </NavLink>
-          ))}
-
-          <span className="app-shell__nav-section" style={{ marginTop: 'var(--space-5)' }}>
-            Diagnostics
-          </span>
-          {systemNavItems.map((item) => (
-            <NavLink
-              key={item.path}
-              to={item.path}
-              className="app-shell__nav-link"
-              title={sidebarCollapsed ? item.label : undefined}
-              onClick={closeMobileMenu}
-            >
-              <span className="app-shell__nav-link-main">
-                <Icon name={item.icon} size={17} className="app-shell__nav-icon" />
-                <span className="app-shell__nav-label">{item.label}</span>
-              </span>
-            </NavLink>
-          ))}
+          {navGroups.map((group) => {
+            const items = visibleNavItems.filter((item) => item.group === group);
+            if (items.length === 0) return null;
+            return (
+              <div key={group} className="app-shell__nav-group">
+                {group !== 'overview' && (
+                  <span className="app-shell__nav-section">{NAV_GROUP_LABELS[group]}</span>
+                )}
+                {items.map((item) => (
+                  <NavLink
+                    key={item.path}
+                    to={item.path}
+                    end={item.path === ROUTES.overview}
+                    className="app-shell__nav-link"
+                    title={sidebarCollapsed ? item.label : undefined}
+                    onClick={closeMobileMenu}
+                  >
+                    <span className="app-shell__nav-link-main">
+                      <Icon name={item.icon} size={17} className="app-shell__nav-icon" />
+                      <span className="app-shell__nav-label">{item.label}</span>
+                    </span>
+                    {!item.implemented && (
+                      <span className="app-shell__nav-soon">Soon</span>
+                    )}
+                  </NavLink>
+                ))}
+              </div>
+            );
+          })}
         </nav>
 
         <footer className="app-shell__sidebar-footer">
