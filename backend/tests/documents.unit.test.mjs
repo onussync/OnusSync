@@ -8,7 +8,7 @@ process.env.CORS_ORIGIN = 'http://localhost:5173';
 process.env.AI_SERVICE_URL = 'http://127.0.0.1:8001';
 process.env.AI_SERVICE_TIMEOUT_MS = '5000';
 process.env.AI_INTERNAL_AUTH_SECRET = 'test-internal-auth-secret-at-least-32-characters';
-process.env.DATABASE_URL = 'postgresql://test:example-password@127.0.0.1:5433/onussync';
+process.env.DATABASE_URL = 'postgresql://test:example-password@127.0.0.1:9/never_used';
 process.env.DOCUMENT_MAX_BYTES = '1024';
 
 const {

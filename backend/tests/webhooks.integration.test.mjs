@@ -6,7 +6,9 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { test } from 'node:test';
 import { Pool } from 'pg';
 
-const databaseUrl = process.env.TEST_DATABASE_URL;
+import { resolveTestDatabaseUrl } from './helpers/test-database.mjs';
+
+const databaseUrl = resolveTestDatabaseUrl().url;
 
 async function call(method, url, headers, body) {
   const res = await fetch(url, {

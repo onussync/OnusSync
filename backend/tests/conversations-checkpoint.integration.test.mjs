@@ -1,25 +1,57 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import test from 'node:test';
-import {
-  acquireConversationTurnLease,
-  createPlaygroundConversation,
-  enqueueCheckpointCleanupJob,
-  processPendingCheckpointCleanupJobs,
-  purgeConversationForTenant,
-  releaseConversationTurnLease,
-  renewConversationTurnLease,
-  verifyConversationTurnLease,
-} from '../dist/modules/conversations/conversations.repository.js';
-import { postgresPool } from '../dist/integrations/database/postgres.js';
-import { runMigrations } from '../dist/integrations/database/migrations.js';
+import pg from 'pg';
+import { resolveTestDatabaseUrl, withSearchPath } from './helpers/test-database.mjs';
 
-const hasLiveDb = Boolean(process.env.TEST_DATABASE_URL || process.env.DATABASE_URL);
+// Only an explicit TEST_DATABASE_URL is used, never DATABASE_URL or backend/.env, and all
+// migrations and rows go to a fresh schema that is dropped afterwards. dist/ modules are imported
+// only after DATABASE_URL is pinned to that schema, so dotenv cannot supply the runtime database.
+const testDatabase = resolveTestDatabaseUrl();
 
 test(
   'live conversation turn lease serialization and durable checkpoint cleanup retry',
-  { skip: !hasLiveDb },
-  async () => {
+  { skip: testDatabase.skip ?? false, timeout: 60_000 },
+  async (t) => {
+    const schema = `onussync_test_checkpoint_${randomUUID().replaceAll('-', '')}`;
+    const admin = new pg.Pool({ connectionString: testDatabase.url });
+    await admin.query(`CREATE SCHEMA ${schema}`);
+    let closeDatabasePool;
+    t.after(async () => {
+      try {
+        if (closeDatabasePool) await closeDatabasePool();
+        await admin.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`);
+      } finally {
+        await admin.end();
+      }
+    });
+
+    Object.assign(process.env, {
+      DATABASE_URL: withSearchPath(testDatabase.url, schema),
+      PORT: '3000',
+      NODE_ENV: 'test',
+      CORS_ORIGIN: 'http://localhost:5173',
+      AI_SERVICE_URL: 'http://127.0.0.1:8001',
+      AI_INTERNAL_AUTH_SECRET: 'test-internal-auth-secret-at-least-32-characters',
+    });
+
+    const {
+      acquireConversationTurnLease,
+      createPlaygroundConversation,
+      enqueueCheckpointCleanupJob,
+      processPendingCheckpointCleanupJobs,
+      purgeConversationForTenant,
+      releaseConversationTurnLease,
+      renewConversationTurnLease,
+      verifyConversationTurnLease,
+    } = await import('../dist/modules/conversations/conversations.repository.js');
+    const database = await import('../dist/integrations/database/postgres.js');
+    const { postgresPool } = database;
+    closeDatabasePool = database.closeDatabasePool;
+    const { runMigrations } = await import('../dist/integrations/database/migrations.js');
+
+    const scoped = await postgresPool.query('SELECT current_schema() AS schema');
+    assert.equal(scoped.rows[0].schema, schema, 'live test must run inside its isolated schema');
     await runMigrations();
 
     const businessId = randomUUID();

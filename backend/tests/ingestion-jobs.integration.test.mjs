@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
+import { readdirSync } from 'node:fs';
 import { test } from 'node:test';
 import { Pool } from 'pg';
 
-const databaseUrl = process.env.TEST_DATABASE_URL;
+import { resolveTestDatabaseUrl } from './helpers/test-database.mjs';
+
+const databaseUrl = resolveTestDatabaseUrl().url;
 
 function extractCookies(response) {
   const cookies = {};
@@ -82,7 +85,10 @@ test('live durable ingestion jobs: auto-enqueue, concurrency, lease expiry, retr
   const { app } = await import('../dist/app.js');
 
   const applied = await runMigrations();
-  assert.equal(applied.length, 32);
+  // Every migration file applies to the fresh schema (derived, so new migrations never make this stale).
+  const migrationFiles = readdirSync(new URL('../database/migrations/', import.meta.url))
+    .filter((name) => /^\d{4}_[a-z0-9_]+\.sql$/.test(name));
+  assert.equal(applied.length, migrationFiles.length);
 
   function buildChunkingPayload(text) {
     const sha = createHash('sha256').update(text, 'utf8').digest('hex');

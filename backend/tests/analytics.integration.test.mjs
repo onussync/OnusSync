@@ -4,7 +4,9 @@ import { once } from 'node:events';
 import { test } from 'node:test';
 import { Pool } from 'pg';
 
-const databaseUrl = process.env.TEST_DATABASE_URL;
+import { resolveTestDatabaseUrl } from './helpers/test-database.mjs';
+
+const databaseUrl = resolveTestDatabaseUrl().url;
 
 // Known fixture window: 2026-10-01T00:00Z (inclusive) .. 2026-11-01T00:00Z (exclusive).
 const FROM = '2026-10-01T00:00:00Z';

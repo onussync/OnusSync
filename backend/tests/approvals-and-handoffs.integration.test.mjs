@@ -3,8 +3,11 @@ import { once } from 'node:events';
 import { createServer } from 'node:http';
 import { randomUUID } from 'node:crypto';
 import test from 'node:test';
+import { resolveTestDatabaseUrl } from './helpers/test-database.mjs';
 
-const hasLiveDb = Boolean(process.env.TEST_DATABASE_URL || process.env.DATABASE_URL);
+// Explicit TEST_DATABASE_URL only; never DATABASE_URL (see tests/helpers/test-database.mjs).
+const testDatabase = resolveTestDatabaseUrl();
+const hasLiveDb = Boolean(testDatabase.url);
 
 async function postJson(url, body, headers = {}) {
   const res = await fetch(url, {
@@ -59,7 +62,7 @@ test(
     const aiPort = aiServer.address().port;
 
     const schema = `onussync_test_0803_${randomUUID().replaceAll('-', '')}`;
-    const baseDbUrl = process.env.TEST_DATABASE_URL || process.env.DATABASE_URL;
+    const baseDbUrl = testDatabase.url;
     const { Pool } = await import('pg');
     const setupPool = new Pool({ connectionString: baseDbUrl });
     await setupPool.query(`CREATE SCHEMA ${schema}`);

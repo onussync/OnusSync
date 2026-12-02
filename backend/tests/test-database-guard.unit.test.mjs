@@ -74,13 +74,18 @@ test('isolated schema URL keeps existing options and rejects unsafe schema names
   assert.equal(databaseIdentity('postgresql://h/db'), 'h:5432/db');
 });
 
-test('checkpoint integration test skips instead of falling back to DATABASE_URL or backend/.env', () => {
+test('checkpoint integration test skips instead of falling back to DATABASE_URL or backend/.env', (t) => {
   const env = { ...process.env, DATABASE_URL: SENTINEL };
   delete env.TEST_DATABASE_URL;
-  delete env.NODE_TEST_CONTEXT; // otherwise the nested `node --test` refuses to run files
-  const run = spawnSync(process.execPath, ['--test', 'tests/conversations-checkpoint.integration.test.mjs'], {
+  delete env.NODE_TEST_CONTEXT;
+  const run = spawnSync(process.execPath, ['tests/conversations-checkpoint.integration.test.mjs'], {
     cwd: backendDirectory, env, encoding: 'utf8', timeout: 60_000,
   });
+  if (run.error?.code === 'EPERM') {
+    t.skip('Environment blocked the nested checkpoint test process with EPERM.');
+    return;
+  }
+  if (run.error) throw run.error;
   const output = `${run.stdout}\n${run.stderr}`;
   assert.equal(run.status, 0, output);
   assert.match(output, /TEST_DATABASE_URL is not configured/);

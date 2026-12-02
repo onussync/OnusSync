@@ -4,7 +4,9 @@ import { once } from 'node:events';
 import { test } from 'node:test';
 import { Pool } from 'pg';
 
-const databaseUrl = process.env.TEST_DATABASE_URL;
+import { resolveTestDatabaseUrl } from './helpers/test-database.mjs';
+
+const databaseUrl = resolveTestDatabaseUrl().url;
 
 function extractCookies(response) {
   const cookies = {};

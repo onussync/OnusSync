@@ -11,7 +11,7 @@ process.env.AI_SERVICE_TIMEOUT_MS = '5000';
 process.env.AI_INTERNAL_AUTH_SECRET = secret;
 process.env.AI_INTERNAL_AUTH_ISSUER = 'onussync-backend';
 process.env.AI_INTERNAL_AUTH_AUDIENCE = 'onussync-ai-backend';
-process.env.DATABASE_URL = 'postgresql://test:example-password@127.0.0.1:5433/onussync';
+process.env.DATABASE_URL = 'postgresql://test:example-password@127.0.0.1:9/never_used';
 
 const { signInternalServiceToken, verifyInternalWorkerToken } = await import(
   '../dist/integrations/ai/ai-auth.js'

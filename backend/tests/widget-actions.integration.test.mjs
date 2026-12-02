@@ -8,7 +8,9 @@ import { once } from 'node:events';
 import { createServer } from 'node:http';
 import test from 'node:test';
 
-const databaseUrl = process.env.TEST_DATABASE_URL;
+import { resolveTestDatabaseUrl } from './helpers/test-database.mjs';
+
+const databaseUrl = resolveTestDatabaseUrl().url;
 
 const SITE_A = 'https://shop-a.example';
 const SITE_B = 'https://shop-b.example';

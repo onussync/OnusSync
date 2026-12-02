@@ -117,7 +117,7 @@ before(async () => {
     AI_INTERNAL_AUTH_TOKEN_TTL_SECONDS: '60',
     AI_INTERNAL_AUTH_ISSUER: 'onussync-backend',
     AI_INTERNAL_AUTH_AUDIENCE: 'onussync-ai-backend',
-    DATABASE_URL: 'postgresql://test:example-password@127.0.0.1:5433/onussync',
+    DATABASE_URL: 'postgresql://test:example-password@127.0.0.1:9/never_used',
     DATABASE_CONNECTION_TIMEOUT_MS: '5000', DATABASE_IDLE_TIMEOUT_MS: '30000',
     DATABASE_QUERY_TIMEOUT_MS: '5000',
   });
@@ -527,7 +527,7 @@ test('live Node.js to FastAPI internal auth, respond contract, forged delegation
         AI_SERVICE_URL: `http://127.0.0.1:${aiPort}`,
         AI_SERVICE_TIMEOUT_MS: '3000',
         AI_INTERNAL_AUTH_SECRET: secret,
-        DATABASE_URL: 'postgresql://test:example-password@127.0.0.1:5433/onussync',
+        DATABASE_URL: 'postgresql://test:example-password@127.0.0.1:9/never_used',
       },
       stdio: ['ignore', 'pipe', 'pipe'],
     });
@@ -638,7 +638,7 @@ test('live Node.js to FastAPI internal auth, respond contract, forged delegation
         AI_SERVICE_URL: `http://127.0.0.1:${aiPort}`,
         AI_SERVICE_TIMEOUT_MS: '3000',
         AI_INTERNAL_AUTH_SECRET: sharedSecret,
-        DATABASE_URL: 'postgresql://test:example-password@127.0.0.1:5433/onussync',
+        DATABASE_URL: 'postgresql://test:example-password@127.0.0.1:9/never_used',
       },
       encoding: 'utf8',
     },

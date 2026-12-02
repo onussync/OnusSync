@@ -8,7 +8,9 @@ import { createServer } from 'node:http';
 import { randomUUID } from 'node:crypto';
 import test from 'node:test';
 
-const databaseUrl = process.env.TEST_DATABASE_URL;
+import { resolveTestDatabaseUrl } from './helpers/test-database.mjs';
+
+const databaseUrl = resolveTestDatabaseUrl().url;
 
 test('live conversation status transitions: matrix, handoff cleanup, approvals, roles, tenants, and races', { skip: !databaseUrl, timeout: 60_000 }, async (t) => {
   // The AI service is only contacted for checkpoint cleanup; answer every call with success.

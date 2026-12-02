@@ -3,7 +3,9 @@ import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
 import { Pool } from 'pg';
 
-const databaseUrl = process.env.TEST_DATABASE_URL;
+import { resolveTestDatabaseUrl } from './helpers/test-database.mjs';
+
+const databaseUrl = resolveTestDatabaseUrl().url;
 
 function extractCookies(response) {
   const cookies = {};
@@ -388,6 +390,20 @@ test('platform-admin auth, tenant directory, audited suspend/activate, overview,
     );
   });
 
+  // Later subtests use tenant staff sessions; the earlier subtests logged in inside their own
+  // scope, so these shared sessions are created here.
+  async function staffLogin(email) {
+    const res = await fetch(`${baseUrl}/api/v1/auth/login`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ email, password: 'StrongPassphrase123!' }),
+    });
+    assert.equal(res.status, 200);
+    return extractCookies(res);
+  }
+  const ownerCookies = await staffLogin('owner@tenant-a.test');
+  const operatorCookies = await staffLogin('operator@tenant-a.test');
+
   await t.test('platform user directory, platform-admin grant/revoke, session revocation, and membership management with audit', async () => {
     // 1. List users with search and status filter
     const listRes = await fetch(`${baseUrl}/api/v1/platform/users?platformAdminStatus=revoked&search=revoked`, {
@@ -405,7 +421,7 @@ test('platform-admin auth, tenant directory, audited suspend/activate, overview,
       headers: {
         'content-type': 'application/json',
         cookie: cookieHeader(adminCookies),
-        'x-csrf-token': adminCsrf,
+        'x-csrf-token': adminCookies.onussync_csrf,
       },
       body: JSON.stringify({ reason: 'Testing self revoke guard' }),
     });
@@ -418,7 +434,7 @@ test('platform-admin auth, tenant directory, audited suspend/activate, overview,
       headers: {
         'content-type': 'application/json',
         cookie: cookieHeader(adminCookies),
-        'x-csrf-token': adminCsrf,
+        'x-csrf-token': adminCookies.onussync_csrf,
       },
       body: JSON.stringify({ reason: 'Restored for incident response' }),
     });
@@ -431,7 +447,7 @@ test('platform-admin auth, tenant directory, audited suspend/activate, overview,
       headers: {
         'content-type': 'application/json',
         cookie: cookieHeader(adminCookies),
-        'x-csrf-token': adminCsrf,
+        'x-csrf-token': adminCookies.onussync_csrf,
       },
       body: JSON.stringify({ reason: 'Incident resolved' }),
     });
@@ -445,7 +461,7 @@ test('platform-admin auth, tenant directory, audited suspend/activate, overview,
       headers: {
         'content-type': 'application/json',
         cookie: cookieHeader(adminCookies),
-        'x-csrf-token': adminCsrf,
+        'x-csrf-token': adminCookies.onussync_csrf,
       },
       body: JSON.stringify({
         businessId: businessB.id,
@@ -467,7 +483,7 @@ test('platform-admin auth, tenant directory, audited suspend/activate, overview,
         headers: {
           'content-type': 'application/json',
           cookie: cookieHeader(adminCookies),
-          'x-csrf-token': adminCsrf,
+          'x-csrf-token': adminCookies.onussync_csrf,
         },
         body: JSON.stringify({ role: 'operator', reason: 'Attempt demote last owner' }),
       },
@@ -481,7 +497,7 @@ test('platform-admin auth, tenant directory, audited suspend/activate, overview,
       headers: {
         'content-type': 'application/json',
         cookie: cookieHeader(adminCookies),
-        'x-csrf-token': adminCsrf,
+        'x-csrf-token': adminCookies.onussync_csrf,
       },
       body: JSON.stringify({ businessId: businessB.id, role: 'owner' }),
     });
@@ -493,7 +509,7 @@ test('platform-admin auth, tenant directory, audited suspend/activate, overview,
         headers: {
           'content-type': 'application/json',
           cookie: cookieHeader(adminCookies),
-          'x-csrf-token': adminCsrf,
+          'x-csrf-token': adminCookies.onussync_csrf,
         },
         body: JSON.stringify({ role: 'operator', reason: 'Secondary owner demoted' }),
       },
@@ -507,7 +523,7 @@ test('platform-admin auth, tenant directory, audited suspend/activate, overview,
         headers: {
           'content-type': 'application/json',
           cookie: cookieHeader(adminCookies),
-          'x-csrf-token': adminCsrf,
+          'x-csrf-token': adminCookies.onussync_csrf,
         },
         body: JSON.stringify({ reason: 'Cleanup temporary access' }),
       },
@@ -520,7 +536,7 @@ test('platform-admin auth, tenant directory, audited suspend/activate, overview,
       headers: {
         'content-type': 'application/json',
         cookie: cookieHeader(adminCookies),
-        'x-csrf-token': adminCsrf,
+        'x-csrf-token': adminCookies.onussync_csrf,
       },
       body: JSON.stringify({ reason: 'Self revoke check' }),
     });
@@ -532,7 +548,7 @@ test('platform-admin auth, tenant directory, audited suspend/activate, overview,
       headers: {
         'content-type': 'application/json',
         cookie: cookieHeader(adminCookies),
-        'x-csrf-token': adminCsrf,
+        'x-csrf-token': adminCookies.onussync_csrf,
       },
       body: JSON.stringify({ reason: 'Force re-authentication' }),
     });
@@ -565,7 +581,7 @@ test('platform-admin auth, tenant directory, audited suspend/activate, overview,
 
     await postgresPool.query(
       `INSERT INTO conversation_messages (business_id, conversation_id, sequence_number, role, content, metadata)
-       VALUES ($1, $2, 1, 'assistant', 'Secret tenant reply content', $3::jsonb)`,
+       VALUES ($1, $2, 2, 'assistant', 'Secret tenant reply content', $3::jsonb)`,
       [
         businessA.id,
         convA.id,
@@ -619,7 +635,7 @@ test('platform-admin auth, tenant directory, audited suspend/activate, overview,
         headers: {
           'content-type': 'application/json',
           cookie: cookieHeader(adminCookies),
-          'x-csrf-token': adminCsrf,
+          'x-csrf-token': adminCookies.onussync_csrf,
         },
         body: JSON.stringify({ reason: 'Investigating elevated tool failures' }),
       },
@@ -638,7 +654,7 @@ test('platform-admin auth, tenant directory, audited suspend/activate, overview,
         headers: {
           'content-type': 'application/json',
           cookie: cookieHeader(adminCookies),
-          'x-csrf-token': adminCsrf,
+          'x-csrf-token': adminCookies.onussync_csrf,
         },
         body: JSON.stringify({ reason: 'Tool failures mitigated' }),
       },
@@ -752,7 +768,7 @@ test('platform-admin auth, tenant directory, audited suspend/activate, overview,
         headers: {
           'content-type': 'application/json',
           cookie: cookieHeader(adminCookies),
-          'x-csrf-token': adminCsrf,
+          'x-csrf-token': adminCookies.onussync_csrf,
         },
         body: JSON.stringify({ reason: 'Invalid retry check' }),
       },
@@ -766,7 +782,7 @@ test('platform-admin auth, tenant directory, audited suspend/activate, overview,
         headers: {
           'content-type': 'application/json',
           cookie: cookieHeader(adminCookies),
-          'x-csrf-token': adminCsrf,
+          'x-csrf-token': adminCookies.onussync_csrf,
         },
         body: JSON.stringify({ reason: 'Provider recovered' }),
       },
@@ -783,7 +799,7 @@ test('platform-admin auth, tenant directory, audited suspend/activate, overview,
         headers: {
           'content-type': 'application/json',
           cookie: cookieHeader(adminCookies),
-          'x-csrf-token': adminCsrf,
+          'x-csrf-token': adminCookies.onussync_csrf,
         },
         body: JSON.stringify({ reason: 'Force retrieval cache refresh' }),
       },
@@ -850,7 +866,7 @@ test('platform-admin auth, tenant directory, audited suspend/activate, overview,
         headers: {
           'content-type': 'application/json',
           cookie: cookieHeader(adminCookies),
-          'x-csrf-token': adminCsrf,
+          'x-csrf-token': adminCookies.onussync_csrf,
         },
         body: JSON.stringify({ reason: 'Abuse mitigation' }),
       },
@@ -869,7 +885,7 @@ test('platform-admin auth, tenant directory, audited suspend/activate, overview,
         headers: {
           'content-type': 'application/json',
           cookie: cookieHeader(adminCookies),
-          'x-csrf-token': adminCsrf,
+          'x-csrf-token': adminCookies.onussync_csrf,
         },
         body: JSON.stringify({ reason: 'Duplicate check' }),
       },
@@ -884,7 +900,7 @@ test('platform-admin auth, tenant directory, audited suspend/activate, overview,
         headers: {
           'content-type': 'application/json',
           cookie: cookieHeader(adminCookies),
-          'x-csrf-token': adminCsrf,
+          'x-csrf-token': adminCookies.onussync_csrf,
         },
         body: JSON.stringify({ reason: 'Verified clean traffic' }),
       },
@@ -898,7 +914,7 @@ test('platform-admin auth, tenant directory, audited suspend/activate, overview,
     // Seed a second assistant message on convA without token usage metadata (mock) to verify responsesWithoutUsage
     await postgresPool.query(
       `INSERT INTO conversation_messages (business_id, conversation_id, sequence_number, role, content, metadata)
-       VALUES ($1, $2, 2, 'assistant', 'Mock reply content secret', $3::jsonb)`,
+       VALUES ($1, $2, 3, 'assistant', 'Mock reply content secret', $3::jsonb)`,
       [
         businessA.id,
         convA.id,
@@ -994,7 +1010,7 @@ test('platform-admin auth, tenant directory, audited suspend/activate, overview,
       headers: {
         'content-type': 'application/json',
         cookie: cookieHeader(adminCookies),
-        'x-csrf-token': adminCsrf,
+        'x-csrf-token': adminCookies.onussync_csrf,
       },
       body: JSON.stringify({
         name: 'Starter',
@@ -1015,7 +1031,7 @@ test('platform-admin auth, tenant directory, audited suspend/activate, overview,
       headers: {
         'content-type': 'application/json',
         cookie: cookieHeader(adminCookies),
-        'x-csrf-token': adminCsrf,
+        'x-csrf-token': adminCookies.onussync_csrf,
       },
       body: JSON.stringify({
         name: 'Pro',
@@ -1035,7 +1051,7 @@ test('platform-admin auth, tenant directory, audited suspend/activate, overview,
       headers: {
         'content-type': 'application/json',
         cookie: cookieHeader(adminCookies),
-        'x-csrf-token': adminCsrf,
+        'x-csrf-token': adminCookies.onussync_csrf,
       },
       body: JSON.stringify({
         businessId: businessA.id,
@@ -1054,7 +1070,7 @@ test('platform-admin auth, tenant directory, audited suspend/activate, overview,
       headers: {
         'content-type': 'application/json',
         cookie: cookieHeader(adminCookies),
-        'x-csrf-token': adminCsrf,
+        'x-csrf-token': adminCookies.onussync_csrf,
       },
       body: JSON.stringify({
         businessId: businessA.id,
@@ -1074,7 +1090,7 @@ test('platform-admin auth, tenant directory, audited suspend/activate, overview,
       headers: {
         'content-type': 'application/json',
         cookie: cookieHeader(adminCookies),
-        'x-csrf-token': adminCsrf,
+        'x-csrf-token': adminCookies.onussync_csrf,
       },
       body: JSON.stringify({
         businessId: businessA.id,
@@ -1092,7 +1108,7 @@ test('platform-admin auth, tenant directory, audited suspend/activate, overview,
       headers: {
         'content-type': 'application/json',
         cookie: cookieHeader(adminCookies),
-        'x-csrf-token': adminCsrf,
+        'x-csrf-token': adminCookies.onussync_csrf,
       },
       body: JSON.stringify({ monthlyPriceCents: 3900, reason: 'Price increase for new signups' }),
     });
@@ -1110,7 +1126,7 @@ test('platform-admin auth, tenant directory, audited suspend/activate, overview,
       headers: {
         'content-type': 'application/json',
         cookie: cookieHeader(adminCookies),
-        'x-csrf-token': adminCsrf,
+        'x-csrf-token': adminCookies.onussync_csrf,
       },
       body: JSON.stringify({ reason: 'Enable Pro tier' }),
     });
@@ -1122,7 +1138,7 @@ test('platform-admin auth, tenant directory, audited suspend/activate, overview,
         headers: {
           'content-type': 'application/json',
           cookie: cookieHeader(adminCookies),
-          'x-csrf-token': adminCsrf,
+          'x-csrf-token': adminCookies.onussync_csrf,
         },
         body: JSON.stringify({ planId: proPlan.id, billingInterval: 'yearly', reason: 'Upgrade' }),
       },
@@ -1137,7 +1153,7 @@ test('platform-admin auth, tenant directory, audited suspend/activate, overview,
         headers: {
           'content-type': 'application/json',
           cookie: cookieHeader(adminCookies),
-          'x-csrf-token': adminCsrf,
+          'x-csrf-token': adminCookies.onussync_csrf,
         },
         body: JSON.stringify({ reason: 'Customer churn' }),
       },
@@ -1152,7 +1168,7 @@ test('platform-admin auth, tenant directory, audited suspend/activate, overview,
         headers: {
           'content-type': 'application/json',
           cookie: cookieHeader(adminCookies),
-          'x-csrf-token': adminCsrf,
+          'x-csrf-token': adminCookies.onussync_csrf,
         },
         body: JSON.stringify({ reason: 'Customer returned' }),
       },
@@ -1184,7 +1200,7 @@ test('platform-admin auth, tenant directory, audited suspend/activate, overview,
     assert.equal(unauthInfra.status, 401);
 
     const tenantInfra = await fetch(`${baseUrl}/api/v1/platform/infrastructure/overview`, {
-      headers: { cookie: cookieHeader(tenantCookies) },
+      headers: { cookie: cookieHeader(operatorCookies) },
     });
     assert.equal(tenantInfra.status, 403);
 

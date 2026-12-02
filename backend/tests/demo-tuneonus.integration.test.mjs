@@ -7,7 +7,9 @@ import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import test from 'node:test';
 
-const databaseUrl = process.env.TEST_DATABASE_URL;
+import { resolveTestDatabaseUrl } from './helpers/test-database.mjs';
+
+const databaseUrl = resolveTestDatabaseUrl().url;
 
 test('live TuneOnus demo seed: idempotent tenant, knowledge, slots, and origin-bound installation', { skip: !databaseUrl, timeout: 60_000 }, async (t) => {
   const schema = `onussync_test_demo_${randomUUID().replaceAll('-', '')}`;

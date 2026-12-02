@@ -6,7 +6,7 @@ import { test } from 'node:test';
 Object.assign(process.env, {
   NODE_ENV: 'test',
   AI_INTERNAL_AUTH_SECRET: 'test-internal-auth-secret-at-least-32-characters',
-  DATABASE_URL: 'postgresql://test:example-password@127.0.0.1:5433/onussync',
+  DATABASE_URL: 'postgresql://test:example-password@127.0.0.1:9/never_used',
 });
 
 const { verifiedConsentForAi } = await import('../dist/modules/conversations/conversations.service.js');

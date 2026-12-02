@@ -8,7 +8,9 @@ import { once } from 'node:events';
 import { createServer } from 'node:http';
 import test from 'node:test';
 
-const databaseUrl = process.env.TEST_DATABASE_URL;
+import { resolveTestDatabaseUrl } from './helpers/test-database.mjs';
+
+const databaseUrl = resolveTestDatabaseUrl().url;
 
 const SITE_A = 'https://shop-a.example';
 const SITE_A2 = 'https://www.shop-a.example';
@@ -223,7 +225,10 @@ test('live widget installations and visitor sessions: origin, token, ownership, 
     assert.equal(res.headers.get('cache-control'), 'no-store');
     assert.equal(res.headers.get('access-control-allow-origin'), SITE_A2);
     assert.equal(res.headers.get('access-control-allow-credentials'), null, 'credentials never allowed');
-    assert.deepEqual(Object.keys(res.json).sort(), ['assistant', 'installationId', 'limits', 'session']);
+    // businessHours and template were added to the public bootstrap after Step 12.01; the
+    // secret checks below still cover the whole body.
+    assert.deepEqual(Object.keys(res.json).sort(), ['assistant', 'businessHours', 'installationId', 'limits', 'session', 'template']);
+    assert.equal(res.json.template, 'system');
     assert.deepEqual(Object.keys(res.json.assistant).sort(), ['description', 'displayName', 'language', 'tone', 'welcomeMessage']);
     assert.equal(res.json.assistant.welcomeMessage, 'Hello! How can I help?');
     assert.deepEqual(res.json.limits, { maxConversations: 2, maxTurns: 3 });
