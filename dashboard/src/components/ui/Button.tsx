@@ -7,12 +7,14 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   ref?: Ref<HTMLButtonElement>;
   variant?: 'primary' | 'secondary' | 'ghost' | 'danger';
   size?: 'sm' | 'md';
+  icon?: boolean;
   loading?: boolean;
 }
 
 export function Button({
   variant = 'primary',
   size = 'md',
+  icon = false,
   loading = false,
   disabled,
   type = 'button',
@@ -28,6 +30,7 @@ export function Button({
         'ui-button',
         `ui-button--${variant}`,
         `ui-button--${size}`,
+        icon && 'ui-button--icon',
         className,
       )}
       {...rest}

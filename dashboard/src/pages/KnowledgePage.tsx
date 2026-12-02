@@ -5,11 +5,12 @@ import { Badge } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
 import { Card, CardBody, CardHeader } from '../components/ui/Card';
 import { EmptyState } from '../components/ui/EmptyState';
-import { FormField } from '../components/ui/FormField';
 import { Icon } from '../components/ui/Icons';
 import { PageHeader } from '../components/ui/PageHeader';
+import { SearchInput } from '../components/ui/SearchInput';
 import { SelectField } from '../components/ui/SelectField';
 import { Spinner } from '../components/ui/Spinner';
+import { StatCard } from '../components/ui/StatCard';
 import { useAuth } from '../features/auth/useAuth';
 import type { UserMembershipSummary } from '../features/auth/types';
 import { useTenant } from '../features/businesses/useTenant';
@@ -178,40 +179,38 @@ function KnowledgeWorkspace({ membership }: { membership: UserMembershipSummary 
 
       {overview && (
         <section className="knowledge-overview-grid" aria-label="Knowledge Base overview">
-          <Card>
-            <CardBody className="knowledge-stat-card">
-              <span className="knowledge-stat-label">Active documents</span>
-              <strong className="knowledge-stat-value">{overview.totalActive}</strong>
-              <span className="knowledge-stat-hint">
-                {overview.publicCount} public · {overview.staffOnlyCount} staff-only
-              </span>
-            </CardBody>
-          </Card>
-          <Card>
-            <CardBody className="knowledge-stat-card">
-              <span className="knowledge-stat-label">In ingestion pipeline</span>
-              <strong className="knowledge-stat-value">{overview.processingOrUploadedCount}</strong>
-              <span className="knowledge-stat-hint" aria-live="polite">
-                {ingestionPending
-                  ? 'Uploaded or processing · status updates automatically'
-                  : 'Uploaded or processing'}
-              </span>
-            </CardBody>
-          </Card>
-          <Card>
-            <CardBody className="knowledge-stat-card">
-              <span className="knowledge-stat-label">Failed documents</span>
-              <strong className="knowledge-stat-value">{overview.failedCount}</strong>
-              <span className="knowledge-stat-hint">Require owner retry or replacement</span>
-            </CardBody>
-          </Card>
-          <Card>
-            <CardBody className="knowledge-stat-card">
-              <span className="knowledge-stat-label">Stored chunks</span>
-              <strong className="knowledge-stat-value">{overview.totalChunks}</strong>
-              <span className="knowledge-stat-hint">Across latest document versions</span>
-            </CardBody>
-          </Card>
+          <StatCard
+            label="Active documents"
+            value={overview.totalActive}
+            hint={`${overview.publicCount} public · ${overview.staffOnlyCount} staff-only`}
+            icon="fileText"
+            tone="primary"
+          />
+          <StatCard
+            label="In ingestion pipeline"
+            value={overview.processingOrUploadedCount}
+            hint={
+              ingestionPending
+                ? 'Uploaded or processing · status updates automatically'
+                : 'Uploaded or processing'
+            }
+            icon="refresh"
+            tone="accent"
+          />
+          <StatCard
+            label="Failed documents"
+            value={overview.failedCount}
+            hint="Require owner retry or replacement"
+            icon="archive"
+            tone="neutral"
+          />
+          <StatCard
+            label="Stored chunks"
+            value={overview.totalChunks}
+            hint="Across latest document versions"
+            icon="sparkles"
+            tone="primary"
+          />
         </section>
       )}
 
@@ -237,12 +236,13 @@ function KnowledgeWorkspace({ membership }: { membership: UserMembershipSummary 
             />
             <CardBody className="knowledge-sidebar-body">
               <div className="knowledge-filters">
-                <FormField
+                <SearchInput
                   id="knowledge-search"
                   label="Search title or filename"
                   placeholder="Search..."
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
+                  onClear={() => setSearchQuery('')}
                 />
                 <div className="knowledge-filter-row">
                   <SelectField

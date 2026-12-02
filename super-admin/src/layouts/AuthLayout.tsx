@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { ThemeToggle } from '../components/ThemeToggle';
 import { getBrandInitials, type PublicBranding } from '../config/branding.ts';
 import type { ThemePreference } from '../hooks/useTheme.ts';
 import './AuthLayout.css';
@@ -32,17 +33,7 @@ export function AuthLayout({
             <span className="auth-layout__brand-tagline">Platform Admin Console</span>
           </div>
         </div>
-        <select
-          className="sa-select"
-          style={{ width: 'auto' }}
-          aria-label="Theme preference"
-          value={themePreference}
-          onChange={(e) => onSelectTheme(e.target.value as ThemePreference)}
-        >
-          <option value="system">System theme</option>
-          <option value="light">Light theme</option>
-          <option value="dark">Dark theme</option>
-        </select>
+        <ThemeToggle preference={themePreference} onSelectPreference={onSelectTheme} />
       </header>
 
       <main className="auth-layout__main">

@@ -257,15 +257,16 @@ export function AppShell({
               size="sm"
               className="app-shell__collapse-btn"
               aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+              title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
               aria-controls={SIDEBAR_ID}
               aria-expanded={!sidebarCollapsed}
               onClick={toggleSidebar}
             >
-              <Icon name="menu" size={16} />
+              <Icon name={sidebarCollapsed ? 'panelLeftOpen' : 'panelLeftClose'} size={16} />
             </Button>
             <h1 id={PAGE_TITLE_ID} className="app-shell__page-title">{pageTitle}</h1>
             {activeMembership && (
-              <Badge tone="neutral" className="app-shell__workspace-pill">
+              <Badge tone="info" className="app-shell__workspace-pill">
                 {activeMembership.businessName}
               </Badge>
             )}

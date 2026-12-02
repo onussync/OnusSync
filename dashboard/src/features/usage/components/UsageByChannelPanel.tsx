@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Alert } from '../../../components/ui/Alert';
+import { BreakdownBar } from '../../../components/ui/BreakdownBar';
 import { Card, CardBody, CardHeader } from '../../../components/ui/Card';
-import { Spinner } from '../../../components/ui/Spinner';
+import { DataTable, type DataTableColumn } from '../../../components/ui/DataTable';
+import { Skeleton } from '../../../components/ui/Skeleton';
 import type { UserMembershipSummary } from '../../auth/types';
 import { getTenantUsage } from '../api';
 import type { ChannelUsage, TenantUsage } from '../types';
@@ -18,6 +20,20 @@ function allowance(used: number, limit: number | null): string {
   return limit === null ? `${n(used)} (no limit)` : `${n(used)} of ${n(limit)}`;
 }
 
+interface ChannelRow {
+  name: string;
+  usage: ChannelUsage;
+}
+
+const COLUMNS: ReadonlyArray<DataTableColumn<ChannelRow>> = [
+  { key: 'channel', header: 'Channel', render: (row) => <strong>{row.name}</strong> },
+  { key: 'requests', header: 'Requests', align: 'right', render: (row) => n(row.usage.requests) },
+  { key: 'input', header: 'Input tokens', align: 'right', render: (row) => n(row.usage.inputTokens) },
+  { key: 'output', header: 'Output tokens', align: 'right', render: (row) => n(row.usage.outputTokens) },
+  { key: 'total', header: 'Total tokens', align: 'right', render: (row) => n(row.usage.totalTokens) },
+  { key: 'cost', header: 'Cost', align: 'right', render: (row) => formatCost(row.usage) },
+];
+
 export function UsageByChannelPanel({ membership }: { membership: UserMembershipSummary }) {
   const [usage, setUsage] = useState<TenantUsage | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -32,14 +48,14 @@ export function UsageByChannelPanel({ membership }: { membership: UserMembership
     return () => controller.abort();
   }, [membership]);
 
-  const rows: Array<[string, ChannelUsage]> = usage
+  const rows: ChannelRow[] = usage
     ? [
-        ['Website widget', usage.channels.byChannel.widget],
-        ['Mobile app', usage.channels.byChannel.mobile],
+        { name: 'Website widget', usage: usage.channels.byChannel.widget },
+        { name: 'Mobile app', usage: usage.channels.byChannel.mobile },
         ...(usage.channels.byChannel.playground.requests > 0
-          ? ([['Playground', usage.channels.byChannel.playground]] as Array<[string, ChannelUsage]>)
+          ? [{ name: 'Playground', usage: usage.channels.byChannel.playground }]
           : []),
-        ['Total', usage.channels.total],
+        { name: 'Total', usage: usage.channels.total },
       ]
     : [];
 
@@ -51,7 +67,13 @@ export function UsageByChannelPanel({ membership }: { membership: UserMembership
       />
       <CardBody>
         {error && <Alert tone="danger">{error}</Alert>}
-        {!usage && !error && <Spinner />}
+        {!usage && !error && (
+          <div className="ui-skeleton-stack" aria-busy="true" aria-label="Loading channel usage">
+            <Skeleton width="55%" height={16} />
+            <Skeleton height={88} />
+            <Skeleton height={120} />
+          </div>
+        )}
         {usage && (
           <>
             <p className="usage-panel__allowance">
@@ -62,22 +84,23 @@ export function UsageByChannelPanel({ membership }: { membership: UserMembership
             {usage.subscription && !usage.subscription.serviceable && (
               <Alert tone="warning">The subscription is not active, so AI replies are paused on every channel.</Alert>
             )}
-            <div className="usage-panel__table-wrap">
-              <table className="usage-panel__table">
-                <thead>
-                  <tr><th>Channel</th><th>Requests</th><th>Input tokens</th><th>Output tokens</th><th>Total tokens</th><th>Cost</th></tr>
-                </thead>
-                <tbody>
-                  {rows.map(([name, row]) => (
-                    <tr key={name}>
-                      <th scope="row">{name}</th>
-                      <td>{n(row.requests)}</td><td>{n(row.inputTokens)}</td><td>{n(row.outputTokens)}</td>
-                      <td>{n(row.totalTokens)}</td><td>{formatCost(row)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <BreakdownBar
+              title="Requests by channel"
+              subtitle="Distribution across active channels"
+              segments={[
+                { label: 'Website widget', value: usage.channels.byChannel.widget.requests, tone: 'primary' },
+                { label: 'Mobile app', value: usage.channels.byChannel.mobile.requests, tone: 'accent' },
+                ...(usage.channels.byChannel.playground.requests > 0
+                  ? [{ label: 'Playground', value: usage.channels.byChannel.playground.requests, tone: 'neutral' as const }]
+                  : []),
+              ]}
+            />
+            <DataTable
+              columns={COLUMNS}
+              rows={rows}
+              rowKey={(row) => row.name}
+              ariaLabel="AI usage by channel"
+            />
             <p className="usage-panel__note">
               {n(usage.channels.refundedRequests)} failed request(s) were refunded and do not count toward the limit.
               {usage.period.unattributedRequests > 0 &&

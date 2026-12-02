@@ -17,10 +17,11 @@
 .billing-usage__count strong { font-size: 2rem; font-variant-numeric: tabular-nums; }
 .billing-usage__count span, .billing-muted { color: var(--color-text-secondary); font-size: var(--text-sm); }
 .billing-progress { height: 10px; overflow: hidden; border-radius: var(--radius-full); background: var(--color-surface-subtle); }
-.billing-progress span { display: block; height: 100%; border-radius: inherit; background: var(--brand-gradient); }
+.billing-progress span { display: block; height: 100%; border-radius: inherit; background-color: var(--color-primary); }
 .billing-usage__sources { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
 .billing-usage__sources span { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-3); border: 1px solid var(--color-border); border-radius: var(--radius-md); font-size: var(--text-xs); }
 .billing-section-heading { align-items: flex-end; margin-bottom: var(--space-4); }
+.billing-plans { display: flex; flex-direction: column; gap: var(--space-4); }
 .billing-interval { display: flex; padding: 3px; border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface); }
 .billing-interval button { padding: 7px 10px; border: 0; border-radius: 7px; background: transparent; color: var(--color-text-secondary); cursor: pointer; font: inherit; font-size: var(--text-xs); }
 .billing-interval button[aria-pressed="true"] { background: var(--color-primary-subtle); color: var(--color-primary); font-weight: 650; }

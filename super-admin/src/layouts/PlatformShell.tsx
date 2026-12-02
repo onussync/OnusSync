@@ -1,23 +1,14 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { ThemeToggle } from '../components/ThemeToggle';
 import { getBrandInitials, type PublicBranding } from '../config/branding.ts';
+import { SECTION_TITLES, type PlatformSection } from '../config/routes.ts';
+import { useSidebarCollapsed } from '../hooks/useSidebarCollapsed.ts';
 import type { ThemePreference } from '../hooks/useTheme.ts';
 import type { PlatformUser } from '../types/platform.ts';
 import { formatDateTime } from '../utils/validation.ts';
 import './PlatformShell.css';
 
-export type PlatformSection =
-  | 'overview'
-  | 'tenants'
-  | 'assistants'
-  | 'knowledge-bases'
-  | 'widgets'
-  | 'apps'
-  | 'ai-usage'
-  | 'billing'
-  | 'infrastructure'
-  | 'platform-settings'
-  | 'users'
-  | 'audit-logs';
+export type { PlatformSection };
 
 interface PlatformShellProps {
   branding: PublicBranding;
@@ -31,20 +22,15 @@ interface PlatformShellProps {
   children: ReactNode;
 }
 
-const SECTION_TITLES: Record<PlatformSection, string> = {
-  overview: 'Platform Overview',
-  tenants: 'Tenant Directory',
-  assistants: 'AI Assistants',
-  'knowledge-bases': 'Knowledge Bases',
-  widgets: 'Widgets',
-  apps: 'Mobile & Web Apps',
-  'ai-usage': 'AI Usage & Costs',
-  billing: 'Billing & Subscriptions',
-  infrastructure: 'Infrastructure',
-  'platform-settings': 'Platform Settings',
-  users: 'Users & Access',
-  'audit-logs': 'Platform Audit Logs',
-};
+const SIDEBAR_ID = 'platform-shell-sidebar';
+const DESKTOP_MEDIA_QUERY = '(min-width: 901px)';
+
+function getInitials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return 'PA';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
 
 const NAV_GROUPS: Array<{ label: string; sections: PlatformSection[] }> = [
   { label: 'Overview', sections: ['overview'] },
@@ -170,6 +156,10 @@ export function PlatformShell({
   children,
 }: PlatformShellProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const { collapsed: sidebarCollapsed, toggle: toggleSidebar } = useSidebarCollapsed();
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
+  const drawerCloseRef = useRef<HTMLButtonElement>(null);
+  const wasMenuOpen = useRef(false);
 
   useEffect(() => {
     if (!mobileMenuOpen) return undefined;
@@ -180,13 +170,35 @@ export function PlatformShell({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [mobileMenuOpen]);
 
+  useEffect(() => {
+    if (!mobileMenuOpen || typeof window.matchMedia !== 'function') {
+      return undefined;
+    }
+    const desktop = window.matchMedia(DESKTOP_MEDIA_QUERY);
+    const closeOnDesktop = () => {
+      if (desktop.matches) setMobileMenuOpen(false);
+    };
+    closeOnDesktop();
+    desktop.addEventListener('change', closeOnDesktop);
+    return () => desktop.removeEventListener('change', closeOnDesktop);
+  }, [mobileMenuOpen]);
+
+  useEffect(() => {
+    if (mobileMenuOpen) {
+      drawerCloseRef.current?.focus();
+    } else if (wasMenuOpen.current && !window.matchMedia?.(DESKTOP_MEDIA_QUERY).matches) {
+      menuButtonRef.current?.focus();
+    }
+    wasMenuOpen.current = mobileMenuOpen;
+  }, [mobileMenuOpen]);
+
   function selectSection(section: PlatformSection) {
     onSelectSection(section);
     setMobileMenuOpen(false);
   }
 
   return (
-    <div className="platform-shell">
+    <div className={`platform-shell ${sidebarCollapsed ? 'platform-shell--collapsed' : ''}`}>
       {mobileMenuOpen && (
         <div
           className="platform-shell__backdrop"
@@ -196,6 +208,7 @@ export function PlatformShell({
       )}
 
       <aside
+        id={SIDEBAR_ID}
         className={`platform-shell__sidebar ${mobileMenuOpen ? 'platform-shell__sidebar--open' : ''}`}
         aria-label="Platform navigation sidebar"
       >
@@ -205,9 +218,10 @@ export function PlatformShell({
           </div>
           <div className="platform-shell__brand-copy">
             <div className="platform-shell__brand-name">{branding.productName}</div>
-            <div className="platform-shell__brand-sub">Platform Admin</div>
+            <div className="platform-shell__brand-sub">Control Plane</div>
           </div>
           <button
+            ref={drawerCloseRef}
             type="button"
             className="sa-btn platform-shell__drawer-close"
             aria-label="Close navigation menu"
@@ -227,10 +241,11 @@ export function PlatformShell({
                   type="button"
                   className={`platform-shell__nav-btn ${activeSection === section ? 'active' : ''}`}
                   aria-current={activeSection === section ? 'page' : undefined}
+                  title={sidebarCollapsed ? SECTION_TITLES[section] : undefined}
                   onClick={() => selectSection(section)}
                 >
                   <SectionIcon section={section} />
-                  <span>{SECTION_TITLES[section]}</span>
+                  <span className="platform-shell__nav-label">{SECTION_TITLES[section]}</span>
                 </button>
               ))}
             </div>
@@ -238,45 +253,93 @@ export function PlatformShell({
         </nav>
 
         <div className="platform-shell__footer">
-          <div className="platform-shell__user-card">
-            <div className="platform-shell__user-name">{user.displayName}</div>
-            <div className="platform-shell__user-email">{user.email}</div>
-            {sessionExpiresAt && (
-              <div className="platform-shell__user-expiry">
-                Session expires: {formatDateTime(sessionExpiresAt)}
-              </div>
-            )}
+          <div
+            className="platform-shell__user-card"
+            title={sidebarCollapsed ? `${user.displayName} (${user.email})` : undefined}
+          >
+            <span className="platform-shell__user-avatar" aria-hidden="true">
+              {getInitials(user.displayName)}
+            </span>
+            <div className="platform-shell__user-meta">
+              <div className="platform-shell__user-name">{user.displayName}</div>
+              <div className="platform-shell__user-email">{user.email}</div>
+              {sessionExpiresAt && (
+                <div className="platform-shell__user-expiry">
+                  Session expires: {formatDateTime(sessionExpiresAt)}
+                </div>
+              )}
+            </div>
           </div>
-          <button type="button" className="sa-btn platform-shell__signout" onClick={onSignOut}>
-            Sign out
+          <button
+            type="button"
+            className="sa-btn platform-shell__signout"
+            title={sidebarCollapsed ? 'Sign out' : undefined}
+            aria-label="Sign out"
+            onClick={onSignOut}
+          >
+            <svg
+              width="14"
+              height="14"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+              <polyline points="16 17 21 12 16 7" />
+              <line x1="21" x2="9" y1="12" y2="12" />
+            </svg>
+            <span className="platform-shell__signout-label">Sign out</span>
           </button>
         </div>
       </aside>
 
-      <div className="platform-shell__content">
+      <div className="platform-shell__content" inert={mobileMenuOpen}>
         <header className="platform-shell__topbar">
           <div className="platform-shell__topbar-left">
             <button
+              ref={menuButtonRef}
               type="button"
               className="sa-btn platform-shell__menu-btn"
               aria-label="Open navigation menu"
+              aria-controls={SIDEBAR_ID}
               aria-expanded={mobileMenuOpen}
               onClick={() => setMobileMenuOpen((open) => !open)}
             >
               ☰
             </button>
+            <button
+              type="button"
+              className="sa-btn platform-shell__collapse-btn"
+              aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+              title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+              aria-controls={SIDEBAR_ID}
+              aria-expanded={!sidebarCollapsed}
+              onClick={toggleSidebar}
+            >
+              <svg
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.75"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <rect width="18" height="18" x="3" y="3" rx="2" />
+                <path d="M9 3v18" />
+                {sidebarCollapsed ? <path d="m14 9 3 3-3 3" /> : <path d="m16 15-3-3 3-3" />}
+              </svg>
+            </button>
             <h1 className="platform-shell__title">{SECTION_TITLES[activeSection]}</h1>
+            <span className="platform-shell__env-badge">Platform Admin</span>
           </div>
-          <select
-            className="sa-select platform-shell__theme-select"
-            aria-label="Theme preference"
-            value={themePreference}
-            onChange={(e) => onSelectTheme(e.target.value as ThemePreference)}
-          >
-            <option value="system">System theme</option>
-            <option value="light">Light theme</option>
-            <option value="dark">Dark theme</option>
-          </select>
+          <ThemeToggle preference={themePreference} onSelectPreference={onSelectTheme} />
         </header>
 
         <main className="platform-shell__main">{children}</main>

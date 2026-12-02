@@ -32,9 +32,9 @@
   text-align: left;
   padding: 0.85rem 0.95rem;
   border-radius: var(--radius-md);
-  border: 1px solid var(--border-subtle);
-  background: var(--bg-surface);
-  color: var(--text-primary);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  color: var(--color-text);
   display: grid;
   gap: 0.35rem;
   cursor: pointer;
@@ -42,12 +42,12 @@
 }
 
 .approval-list-item:hover {
-  border-color: var(--border-strong);
+  border-color: var(--color-border-strong);
 }
 
 .approval-list-item[aria-pressed='true'] {
-  border-color: var(--accent);
-  background: var(--bg-elevated);
+  border-color: var(--color-primary);
+  background: var(--color-surface-subtle);
 }
 
 .approval-list-row {
@@ -59,7 +59,7 @@
 
 .approval-meta-line {
   font-size: 0.84rem;
-  color: var(--text-secondary);
+  color: var(--color-text-secondary);
 }
 
 .approval-detail-grid {
@@ -78,7 +78,7 @@
   font-size: 0.78rem;
   text-transform: uppercase;
   letter-spacing: 0.04em;
-  color: var(--text-secondary);
+  color: var(--color-text-secondary);
 }
 
 .approval-kv-grid dd {
@@ -105,7 +105,7 @@
 .approval-audit-item {
   padding: 0.7rem 0.85rem;
   border-radius: var(--radius-sm);
-  border: 1px solid var(--border-subtle);
+  border: 1px solid var(--color-border);
   display: grid;
   gap: 0.2rem;
 }

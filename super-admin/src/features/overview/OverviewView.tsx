@@ -1,4 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { Alert } from '../../components/ui/Alert.tsx';
+import { BreakdownChart } from '../../components/ui/BreakdownChart.tsx';
+import { Button } from '../../components/ui/Button.tsx';
+import { DataTable, type DataTableColumn } from '../../components/ui/DataTable.tsx';
+import { SelectField } from '../../components/ui/FormControls.tsx';
+import { Skeleton } from '../../components/ui/Skeleton.tsx';
+import { StatCard } from '../../components/ui/StatCard.tsx';
+import { StatusBadge, type StatusBadgeTone } from '../../components/ui/StatusBadge.tsx';
 import { ApiClientError } from '../../services/api-client.ts';
 import {
   fetchPlatformAiUsageOverview,
@@ -30,20 +38,51 @@ function formatUptime(seconds: number): string {
   return `${mins}m ${secs}s`;
 }
 
-function getLast30DaysRange(): { from: string; to: string } {
+function getLastNDaysRange(days: number): { from: string; to: string } {
   const now = new Date();
-  const thirtyDaysAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
+  const start = new Date(now.getTime() - days * 24 * 60 * 60 * 1000);
   return {
-    from: thirtyDaysAgo.toISOString().slice(0, 10),
+    from: start.toISOString().slice(0, 10),
     to: now.toISOString().slice(0, 10),
   };
 }
+
+const AUDIT_COLUMNS: ReadonlyArray<DataTableColumn<PlatformAuditLogEntry>> = [
+  {
+    key: 'timestamp',
+    header: 'Timestamp',
+    render: (entry) => (
+      <span style={{ whiteSpace: 'nowrap' }}>{formatDateTime(entry.createdAt)}</span>
+    ),
+  },
+  {
+    key: 'actor',
+    header: 'Actor',
+    render: (entry) => entry.actorDisplayName || entry.actorEmail,
+  },
+  {
+    key: 'action',
+    header: 'Action',
+    render: (entry) => <span className="sa-mono">{entry.action}</span>,
+  },
+  {
+    key: 'reason',
+    header: 'Reason',
+    render: (entry) => entry.reason ?? '—',
+  },
+];
 
 interface OverviewViewProps {
   onOpenTenants?: (status?: TenantStatus | '') => void;
   onOpenBilling?: () => void;
   onOpenAiUsage?: () => void;
   onOpenAuditLogs?: () => void;
+}
+
+function healthTone(status: string): StatusBadgeTone {
+  if (status === 'ok' || status === 'ready' || status === 'active') return 'success';
+  if (status === 'degraded' || status === 'unavailable') return 'error';
+  return 'warning';
 }
 
 export function OverviewView({
@@ -56,6 +95,7 @@ export function OverviewView({
   const [billingOverview, setBillingOverview] = useState<PlatformBillingOverviewResponse | null>(null);
   const [aiUsageOverview, setAiUsageOverview] = useState<PlatformAiUsageOverviewResponse | null>(null);
   const [recentAuditLogs, setRecentAuditLogs] = useState<PlatformAuditLogEntry[]>([]);
+  const [aiWindowDays, setAiWindowDays] = useState<7 | 30 | 90>(30);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const activeControllerRef = useRef<AbortController | null>(null);
@@ -70,7 +110,7 @@ export function OverviewView({
     setLoading(true);
     setError(null);
     try {
-      const range = getLast30DaysRange();
+      const range = getLastNDaysRange(aiWindowDays);
       const [overviewResult, billingResult, aiUsageResult, auditResult] = await Promise.allSettled([
         fetchPlatformOverview({ signal: controller.signal }),
         fetchPlatformBillingOverview({ signal: controller.signal }),
@@ -104,7 +144,7 @@ export function OverviewView({
         setLoading(false);
       }
     }
-  }, []);
+  }, [aiWindowDays]);
 
   useEffect(() => {
     const timer = Promise.resolve().then(() => {
@@ -125,153 +165,164 @@ export function OverviewView({
             System health, uptime, and aggregate platform usage
           </div>
         </div>
-        <button type="button" className="sa-btn" onClick={() => void loadOverview()} disabled={loading}>
+        <Button onClick={() => void loadOverview()} disabled={loading}>
           {loading ? 'Refreshing...' : 'Refresh'}
-        </button>
+        </Button>
       </div>
 
-      {error && (
-        <div className="sa-alert error" role="alert">
-          {error}
-        </div>
-      )}
+      {error && <Alert tone="error">{error}</Alert>}
 
       {loading && !overview && (
-        <div className="sa-card" style={{ color: 'var(--color-text-muted)' }}>
-          Loading platform overview...
+        <div className="sa-grid" aria-busy="true" aria-label="Loading platform overview">
+          {Array.from({ length: 4 }).map((_, i) => (
+            <div className="sa-ui-stat-card" key={i}>
+              <Skeleton width="45%" height={12} />
+              <Skeleton width="60%" height={26} />
+              <Skeleton width="75%" height={12} />
+            </div>
+          ))}
         </div>
       )}
 
       {overview && (
         <>
           {(overview.status === 'degraded' || overview.dependencies.database.status !== 'ready') && (
-            <div className="sa-alert error" role="alert">
+            <Alert tone="error">
               Platform health is degraded. Verify database and Redis connectivity before performing
               maintenance operations.
-            </div>
+            </Alert>
           )}
 
           <div className="sa-grid" style={{ marginBottom: 20 }}>
-            <div className="sa-card">
-              <div className="sa-stat-label">Platform Status</div>
-              <div style={{ marginTop: 10 }}>
-                <span className={`sa-badge ${overview.status}`}>{overview.status}</span>
-              </div>
-              <div className="sa-stat-sub">
-                Updated {new Date(overview.timestamp).toLocaleString()}
-              </div>
-            </div>
-
-            <div className="sa-card">
-              <div className="sa-stat-label">PostgreSQL Health</div>
-              <div style={{ marginTop: 10 }}>
-                <span className={`sa-badge ${overview.dependencies.database.status}`}>
+            <StatCard
+              label="Platform Status"
+              value={<StatusBadge tone={healthTone(overview.status)}>{overview.status}</StatusBadge>}
+              sub={`Updated ${new Date(overview.timestamp).toLocaleString()}`}
+            />
+            <StatCard
+              label="PostgreSQL Health"
+              value={
+                <StatusBadge tone={healthTone(overview.dependencies.database.status)}>
                   {overview.dependencies.database.status}
-                </span>
-              </div>
-              <div className="sa-stat-sub">
-                {overview.dependencies.database.latencyMs !== null
+                </StatusBadge>
+              }
+              sub={
+                overview.dependencies.database.latencyMs !== null
                   ? `Latency: ${overview.dependencies.database.latencyMs} ms`
-                  : 'Latency unavailable'}
-              </div>
-            </div>
-
-            <div className="sa-card">
-              <div className="sa-stat-label">Redis Health</div>
-              <div style={{ marginTop: 10 }}>
-                <span className={`sa-badge ${overview.dependencies.redis.status}`}>
+                  : 'Latency unavailable'
+              }
+            />
+            <StatCard
+              label="Redis Health"
+              value={
+                <StatusBadge tone={healthTone(overview.dependencies.redis.status)}>
                   {overview.dependencies.redis.status}
-                </span>
-              </div>
-              <div className="sa-stat-sub">Cache &amp; coordination store</div>
-            </div>
-
-            <div className="sa-card">
-              <div className="sa-stat-label">Platform Uptime</div>
-              <div className="sa-stat-value">{formatUptime(overview.uptimeSeconds)}</div>
-              <div className="sa-stat-sub">{overview.uptimeSeconds} seconds</div>
-            </div>
+                </StatusBadge>
+              }
+              sub="Cache & coordination store"
+            />
+            <StatCard
+              label="Platform Uptime"
+              value={formatUptime(overview.uptimeSeconds)}
+              sub={`${overview.uptimeSeconds} seconds`}
+            />
           </div>
 
           <h3 style={{ margin: '0 0 12px', fontSize: 15, color: 'var(--color-text-muted)' }}>
             Tenants &amp; Identity
           </h3>
-          <div className="sa-grid" style={{ marginBottom: 20 }}>
-            <div className="sa-card">
-              <div className="sa-stat-label">Total Businesses</div>
-              <div className="sa-stat-value">{overview.usage.tenants.total}</div>
-              {onOpenTenants && (
-                <button
-                  type="button"
-                  className="sa-link-btn"
-                  onClick={() => onOpenTenants('')}
-                >
-                  View all tenants
-                </button>
-              )}
-            </div>
-            <div className="sa-card">
-              <div className="sa-stat-label">Active Tenants</div>
-              <div className="sa-stat-value">{overview.usage.tenants.active}</div>
-              {onOpenTenants && (
-                <button
-                  type="button"
-                  className="sa-link-btn"
-                  onClick={() => onOpenTenants('active')}
-                >
-                  Filter active
-                </button>
-              )}
-            </div>
-            <div className="sa-card">
-              <div className="sa-stat-label">Suspended Tenants</div>
-              <div className="sa-stat-value">{overview.usage.tenants.suspended}</div>
-              {onOpenTenants && (
-                <button
-                  type="button"
-                  className="sa-link-btn"
-                  onClick={() => onOpenTenants('suspended')}
-                >
-                  Filter suspended
-                </button>
-              )}
-            </div>
-            <div className="sa-card">
-              <div className="sa-stat-label">Users / Active Admins</div>
-              <div className="sa-stat-value">
-                {overview.usage.users.total} / {overview.usage.users.platformAdminsActive}
-              </div>
-            </div>
+          <div className="sa-grid" style={{ marginBottom: 16 }}>
+            <StatCard
+              label="Total Businesses"
+              value={overview.usage.tenants.total}
+              action={
+                onOpenTenants ? (
+                  <button
+                    type="button"
+                    className="sa-link-btn"
+                    onClick={() => onOpenTenants('')}
+                  >
+                    View all tenants
+                  </button>
+                ) : undefined
+              }
+            />
+            <StatCard
+              label="Active Tenants"
+              value={overview.usage.tenants.active}
+              action={
+                onOpenTenants ? (
+                  <button
+                    type="button"
+                    className="sa-link-btn"
+                    onClick={() => onOpenTenants('active')}
+                  >
+                    Filter active
+                  </button>
+                ) : undefined
+              }
+            />
+            <StatCard
+              label="Suspended Tenants"
+              value={overview.usage.tenants.suspended}
+              action={
+                onOpenTenants ? (
+                  <button
+                    type="button"
+                    className="sa-link-btn"
+                    onClick={() => onOpenTenants('suspended')}
+                  >
+                    Filter suspended
+                  </button>
+                ) : undefined
+              }
+            />
+            <StatCard
+              label="Users / Active Admins"
+              value={`${overview.usage.users.total} / ${overview.usage.users.platformAdminsActive}`}
+            />
+          </div>
+
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 280px), 1fr))',
+              gap: 16,
+              marginBottom: 20,
+            }}
+          >
+            <BreakdownChart
+              title="Tenant Lifecycle Distribution"
+              subtitle="Active vs suspended businesses"
+              segments={[
+                { label: 'Active', value: overview.usage.tenants.active, tone: 'success' },
+                { label: 'Suspended', value: overview.usage.tenants.suspended, tone: 'danger' },
+              ]}
+            />
+            {billingOverview && (
+              <BreakdownChart
+                title="Subscription Status Mix"
+                subtitle="Across all tenant subscriptions"
+                segments={[
+                  { label: 'Active', value: billingOverview.subscriptions.active, tone: 'success' },
+                  { label: 'Trialing', value: billingOverview.subscriptions.trialing, tone: 'accent' },
+                  { label: 'Suspended', value: billingOverview.subscriptions.suspended, tone: 'warning' },
+                  { label: 'Cancelled', value: billingOverview.subscriptions.cancelled, tone: 'neutral' },
+                ]}
+              />
+            )}
           </div>
 
           <h3 style={{ margin: '0 0 12px', fontSize: 15, color: 'var(--color-text-muted)' }}>
             Aggregate Platform Usage
           </h3>
           <div className="sa-grid">
-            <div className="sa-card">
-              <div className="sa-stat-label">Locations</div>
-              <div className="sa-stat-value">{overview.usage.resources.locations}</div>
-            </div>
-            <div className="sa-card">
-              <div className="sa-stat-label">Assistants</div>
-              <div className="sa-stat-value">{overview.usage.resources.assistants}</div>
-            </div>
-            <div className="sa-card">
-              <div className="sa-stat-label">Documents</div>
-              <div className="sa-stat-value">{overview.usage.resources.documents}</div>
-            </div>
-            <div className="sa-card">
-              <div className="sa-stat-label">Conversations (Count)</div>
-              <div className="sa-stat-value">{overview.usage.resources.conversations}</div>
-            </div>
-            <div className="sa-card">
-              <div className="sa-stat-label">Leads</div>
-              <div className="sa-stat-value">{overview.usage.resources.leads}</div>
-            </div>
-            <div className="sa-card">
-              <div className="sa-stat-label">Bookings</div>
-              <div className="sa-stat-value">{overview.usage.resources.bookings}</div>
-            </div>
+            <StatCard label="Locations" value={overview.usage.resources.locations} />
+            <StatCard label="Assistants" value={overview.usage.resources.assistants} />
+            <StatCard label="Documents" value={overview.usage.resources.documents} />
+            <StatCard label="Conversations (Count)" value={overview.usage.resources.conversations} />
+            <StatCard label="Leads" value={overview.usage.resources.leads} />
+            <StatCard label="Bookings" value={overview.usage.resources.bookings} />
           </div>
 
           {billingOverview && (
@@ -287,29 +338,21 @@ export function OverviewView({
                 )}
               </div>
               <div className="sa-grid" style={{ marginBottom: 20 }}>
-                <div className="sa-card">
-                  <div className="sa-stat-label">Active Subscriptions</div>
-                  <div className="sa-stat-value">{billingOverview.subscriptions.active}</div>
-                  <div className="sa-stat-sub">
-                    Trialing: {billingOverview.subscriptions.trialing} · Total: {billingOverview.subscriptions.total}
-                  </div>
-                </div>
-                <div className="sa-card">
-                  <div className="sa-stat-label">Suspended / Cancelled</div>
-                  <div className="sa-stat-value">
-                    {billingOverview.subscriptions.suspended} / {billingOverview.subscriptions.cancelled}
-                  </div>
-                  <div className="sa-stat-sub">
-                    Open invoices: {billingOverview.invoices.open}
-                  </div>
-                </div>
-                <div className="sa-card">
-                  <div className="sa-stat-label">Active Plans</div>
-                  <div className="sa-stat-value">
-                    {billingOverview.plans.active} / {billingOverview.plans.total}
-                  </div>
-                  <div className="sa-stat-sub">Manual billing (gateway not configured)</div>
-                </div>
+                <StatCard
+                  label="Active Subscriptions"
+                  value={billingOverview.subscriptions.active}
+                  sub={`Trialing: ${billingOverview.subscriptions.trialing} · Total: ${billingOverview.subscriptions.total}`}
+                />
+                <StatCard
+                  label="Suspended / Cancelled"
+                  value={`${billingOverview.subscriptions.suspended} / ${billingOverview.subscriptions.cancelled}`}
+                  sub={`Open invoices: ${billingOverview.invoices.open}`}
+                />
+                <StatCard
+                  label="Active Plans"
+                  value={`${billingOverview.plans.active} / ${billingOverview.plans.total}`}
+                  sub="Manual billing (gateway not configured)"
+                />
               </div>
             </>
           )}
@@ -318,86 +361,105 @@ export function OverviewView({
             <>
               <div className="sa-toolbar" style={{ justifyContent: 'space-between', margin: '20px 0 12px' }}>
                 <h3 style={{ margin: 0, fontSize: 15, color: 'var(--color-text-muted)' }}>
-                  AI Usage (Last 30 Days)
+                  AI Usage (Last {aiWindowDays} Days)
                 </h3>
-                {onOpenAiUsage && (
-                  <button type="button" className="sa-link-btn" onClick={onOpenAiUsage}>
-                    Open AI Usage &amp; Costs
-                  </button>
-                )}
+                <div className="sa-row-actions" style={{ alignItems: 'center' }}>
+                  <SelectField
+                    id="overview-ai-window"
+                    aria-label="AI usage window"
+                    value={String(aiWindowDays)}
+                    onChange={(e) => setAiWindowDays(Number(e.target.value) as 7 | 30 | 90)}
+                  >
+                    <option value="7">Last 7 days</option>
+                    <option value="30">Last 30 days</option>
+                    <option value="90">Last 90 days</option>
+                  </SelectField>
+                  {onOpenAiUsage && (
+                    <button type="button" className="sa-link-btn" onClick={onOpenAiUsage}>
+                      Open AI Usage &amp; Costs
+                    </button>
+                  )}
+                </div>
               </div>
-              <div className="sa-grid" style={{ marginBottom: 20 }}>
-                <div className="sa-card">
-                  <div className="sa-stat-label">Total Tokens</div>
-                  <div className="sa-stat-value">
-                    {aiUsageOverview.metrics.tokens.total.toLocaleString()}
-                  </div>
-                  <div className="sa-stat-sub">
-                    In: {aiUsageOverview.metrics.tokens.input.toLocaleString()} · Out:{' '}
-                    {aiUsageOverview.metrics.tokens.output.toLocaleString()}
-                  </div>
-                </div>
-                <div className="sa-card">
-                  <div className="sa-stat-label">AI Responses</div>
-                  <div className="sa-stat-value">
-                    {aiUsageOverview.metrics.totalResponses.toLocaleString()}
-                  </div>
-                  <div className="sa-stat-sub">
-                    Grounded: {aiUsageOverview.metrics.groundedResponses.toLocaleString()} · Cache hits:{' '}
-                    {(
-                      aiUsageOverview.metrics.exactCacheHits +
-                      aiUsageOverview.metrics.semanticCacheHits
-                    ).toLocaleString()}
-                  </div>
-                </div>
-                <div className="sa-card">
-                  <div className="sa-stat-label">Tool Failures</div>
-                  <div className="sa-stat-value">{aiUsageOverview.metrics.toolFailures}</div>
-                  <div className="sa-stat-sub">
-                    Avg latency:{' '}
-                    {aiUsageOverview.metrics.latencyMs.avg !== null
+              <div className="sa-grid" style={{ marginBottom: 16 }}>
+                <StatCard
+                  label="Total Tokens"
+                  value={aiUsageOverview.metrics.tokens.total.toLocaleString()}
+                  sub={`In: ${aiUsageOverview.metrics.tokens.input.toLocaleString()} · Out: ${aiUsageOverview.metrics.tokens.output.toLocaleString()}`}
+                />
+                <StatCard
+                  label="AI Responses"
+                  value={aiUsageOverview.metrics.totalResponses.toLocaleString()}
+                  sub={`Grounded: ${aiUsageOverview.metrics.groundedResponses.toLocaleString()} · Cache hits: ${(
+                    aiUsageOverview.metrics.exactCacheHits +
+                    aiUsageOverview.metrics.semanticCacheHits
+                  ).toLocaleString()}`}
+                />
+                <StatCard
+                  label="Tool Failures"
+                  value={aiUsageOverview.metrics.toolFailures}
+                  sub={`Avg latency: ${
+                    aiUsageOverview.metrics.latencyMs.avg !== null
                       ? `${Math.round(aiUsageOverview.metrics.latencyMs.avg)} ms`
-                      : 'Unavailable'}
-                  </div>
-                </div>
+                      : 'Unavailable'
+                  }`}
+                />
+              </div>
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 280px), 1fr))',
+                  gap: 16,
+                  marginBottom: 20,
+                }}
+              >
+                <BreakdownChart
+                  title="Token Input vs Output Split"
+                  subtitle={`Last ${aiWindowDays} days`}
+                  segments={[
+                    { label: 'Input tokens', value: aiUsageOverview.metrics.tokens.input, tone: 'primary' },
+                    { label: 'Output tokens', value: aiUsageOverview.metrics.tokens.output, tone: 'accent' },
+                  ]}
+                />
+                <BreakdownChart
+                  title="AI Cache & Live Model Mix"
+                  subtitle={`Last ${aiWindowDays} days`}
+                  segments={[
+                    { label: 'Exact cache', value: aiUsageOverview.metrics.exactCacheHits, tone: 'success' },
+                    { label: 'Semantic cache', value: aiUsageOverview.metrics.semanticCacheHits, tone: 'accent' },
+                    {
+                      label: 'Live model',
+                      value: Math.max(
+                        0,
+                        aiUsageOverview.metrics.totalResponses -
+                          aiUsageOverview.metrics.exactCacheHits -
+                          aiUsageOverview.metrics.semanticCacheHits,
+                      ),
+                      tone: 'primary',
+                    },
+                  ]}
+                />
               </div>
             </>
           )}
 
-          {recentAuditLogs.length > 0 && (
-            <section className="sa-card" style={{ marginTop: 20 }}>
-              <div className="sa-toolbar" style={{ justifyContent: 'space-between', marginBottom: 12 }}>
-                <h3 style={{ margin: 0, fontSize: 15 }}>Recent Platform Activity</h3>
-                {onOpenAuditLogs && (
-                  <button type="button" className="sa-link-btn" onClick={onOpenAuditLogs}>
-                    View all audit logs
-                  </button>
-                )}
-              </div>
-              <div className="sa-table-wrap">
-                <table className="sa-table">
-                  <thead>
-                    <tr>
-                      <th>Timestamp</th>
-                      <th>Actor</th>
-                      <th>Action</th>
-                      <th>Reason</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {recentAuditLogs.map((entry) => (
-                      <tr key={entry.id}>
-                        <td style={{ whiteSpace: 'nowrap' }}>{formatDateTime(entry.createdAt)}</td>
-                        <td>{entry.actorDisplayName || entry.actorEmail}</td>
-                        <td className="sa-mono">{entry.action}</td>
-                        <td>{entry.reason ?? '—'}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </section>
-          )}
+          <section className="sa-card" style={{ marginTop: 20 }}>
+            <div className="sa-toolbar" style={{ justifyContent: 'space-between', marginBottom: 12 }}>
+              <h3 style={{ margin: 0, fontSize: 15 }}>Recent Platform Activity</h3>
+              {onOpenAuditLogs && (
+                <button type="button" className="sa-link-btn" onClick={onOpenAuditLogs}>
+                  View all audit logs
+                </button>
+              )}
+            </div>
+            <DataTable
+              columns={AUDIT_COLUMNS}
+              rows={recentAuditLogs}
+              rowKey={(entry) => entry.id}
+              emptyTitle="No recent platform activity recorded."
+              ariaLabel="Recent platform activity"
+            />
+          </section>
         </>
       )}
     </div>

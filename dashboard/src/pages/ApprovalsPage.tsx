@@ -5,6 +5,7 @@ import { Badge } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
 import { Card, CardBody, CardHeader } from '../components/ui/Card';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
+import { FilterToolbar } from '../components/ui/FilterToolbar';
 import { SelectField } from '../components/ui/SelectField';
 import { Spinner } from '../components/ui/Spinner';
 import { TextareaField } from '../components/ui/TextareaField';
@@ -259,33 +260,35 @@ function ApprovalsWorkspace({ membership }: { membership: UserMembershipSummary 
             </Button>
           }
         />
-        <CardBody className="approvals-filters">
-          <SelectField
-            id="approval-status-filter"
-            label="Approval status"
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value as ApprovalStatus | 'all')}
-          >
-            <option value="all">All statuses</option>
-            {APPROVAL_STATUSES.map((st) => (
-              <option key={st} value={st}>
-                {st}
-              </option>
-            ))}
-          </SelectField>
-          <SelectField
-            id="approval-location-filter"
-            label="Location"
-            value={locationFilter}
-            onChange={(e) => setLocationFilter(e.target.value)}
-          >
-            <option value="all">All locations</option>
-            {locations.map((loc) => (
-              <option key={loc.id} value={loc.id}>
-                {loc.name}
-              </option>
-            ))}
-          </SelectField>
+        <CardBody>
+          <FilterToolbar>
+            <SelectField
+              id="approval-status-filter"
+              label="Approval status"
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value as ApprovalStatus | 'all')}
+            >
+              <option value="all">All statuses</option>
+              {APPROVAL_STATUSES.map((st) => (
+                <option key={st} value={st}>
+                  {st}
+                </option>
+              ))}
+            </SelectField>
+            <SelectField
+              id="approval-location-filter"
+              label="Location"
+              value={locationFilter}
+              onChange={(e) => setLocationFilter(e.target.value)}
+            >
+              <option value="all">All locations</option>
+              {locations.map((loc) => (
+                <option key={loc.id} value={loc.id}>
+                  {loc.name}
+                </option>
+              ))}
+            </SelectField>
+          </FilterToolbar>
         </CardBody>
       </Card>
 

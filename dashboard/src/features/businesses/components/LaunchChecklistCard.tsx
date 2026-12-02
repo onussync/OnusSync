@@ -94,7 +94,7 @@ export function LaunchChecklistCard({ businessId }: { businessId: string }) {
                   gap: '1rem',
                   padding: '0.625rem 0.75rem',
                   borderRadius: '0.5rem',
-                  border: '1px solid var(--color-border-subtle, rgba(148, 163, 184, 0.2))',
+                  border: '1px solid var(--color-border)',
                 }}
               >
                 <div style={{ display: 'flex', alignItems: 'flex-start', gap: '0.75rem' }}>

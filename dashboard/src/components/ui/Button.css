@@ -38,16 +38,25 @@
   font-size: var(--text-sm);
 }
 
+.ui-button--icon.ui-button--sm {
+  width: 34px;
+  padding: 0;
+}
+
+.ui-button--icon.ui-button--md {
+  width: 40px;
+  padding: 0;
+}
+
 .ui-button--primary {
   background-color: var(--color-primary);
-  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0));
   color: var(--color-on-primary);
-  box-shadow: 0 1px 2px rgba(37, 99, 235, 0.25);
+  box-shadow: var(--shadow-xs);
 }
 
 .ui-button--primary:hover:not(:disabled) {
   background-color: var(--color-primary-hover);
-  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.28);
+  box-shadow: var(--shadow-sm);
 }
 
 .ui-button--secondary {

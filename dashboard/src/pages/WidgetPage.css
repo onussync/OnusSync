@@ -1,6 +1,6 @@
 .widget-page { display: grid; gap: var(--space-5); width: 100%; max-width: 1320px; }
 .widget-page__heading { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-4); }
-.widget-page__heading h1 { margin: 0; font-size: var(--text-2xl); }
+.widget-page__heading h2 { margin: 0; font-size: var(--text-xl); }
 .widget-page__heading p { margin: var(--space-2) 0 0; color: var(--color-text-muted); }
 .widget-page__origins { margin: var(--space-3) 0 0; color: var(--color-text-muted); font-size: var(--text-sm); overflow-wrap: anywhere; }
 .widget-page__templates { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: stretch; gap: var(--space-5); }

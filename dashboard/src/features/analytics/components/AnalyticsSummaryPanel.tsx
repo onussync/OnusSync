@@ -1,13 +1,23 @@
 import { useEffect, useId, useState, type FormEvent } from 'react';
 import { Alert } from '../../../components/ui/Alert';
+import { BreakdownBar } from '../../../components/ui/BreakdownBar';
 import { Button } from '../../../components/ui/Button';
 import { Card, CardBody, CardHeader } from '../../../components/ui/Card';
+import { CheckboxField } from '../../../components/ui/CheckboxField';
+import { FilterToolbar } from '../../../components/ui/FilterToolbar';
 import { FormField } from '../../../components/ui/FormField';
-import { Icon, type IconName } from '../../../components/ui/Icons';
-import { Spinner } from '../../../components/ui/Spinner';
+import { type IconName } from '../../../components/ui/Icons';
+import { Skeleton } from '../../../components/ui/Skeleton';
+import { StatCard } from '../../../components/ui/StatCard';
 import type { UserMembershipSummary } from '../../auth/types';
 import { formatAnalyticsError, getAnalyticsSummary } from '../api';
-import { defaultAnalyticsQuery, describeRange, isEmptySummary, validateAnalyticsRange } from '../dateRange';
+import {
+  defaultAnalyticsQuery,
+  describeRange,
+  isEmptySummary,
+  presetAnalyticsQuery,
+  validateAnalyticsRange,
+} from '../dateRange';
 import type { AnalyticsQuery, AnalyticsSummary, CountMap, OptionalMetric } from '../types';
 import './AnalyticsSummaryPanel.css';
 
@@ -66,29 +76,30 @@ interface Kpi {
   value: number;
   note: string;
   icon: IconName;
+  tone: 'primary' | 'accent' | 'neutral';
 }
 
 /** Headline numbers shown above the detailed sections; derived from the same summary. */
 function KpiRow({ summary }: { summary: AnalyticsSummary }) {
   const kpis: Kpi[] = [
-    { label: 'Conversations started', value: summary.conversations.started, note: `${formatCount(summary.conversations.handoffsRequested)} handoffs requested`, icon: 'message' },
-    { label: 'AI responses', value: summary.ai.responses, note: `${formatCount(summary.ai.grounded)} grounded`, icon: 'sparkles' },
-    { label: 'Leads captured', value: summary.leads.total, note: 'In selected range', icon: 'users' },
-    { label: 'Bookings created', value: summary.bookings.total, note: 'In selected range', icon: 'clock' },
+    { label: 'Conversations started', value: summary.conversations.started, note: `${formatCount(summary.conversations.handoffsRequested)} handoffs requested`, icon: 'message', tone: 'primary' },
+    { label: 'AI responses', value: summary.ai.responses, note: `${formatCount(summary.ai.grounded)} grounded`, icon: 'sparkles', tone: 'accent' },
+    { label: 'Leads captured', value: summary.leads.total, note: 'In selected range', icon: 'users', tone: 'primary' },
+    { label: 'Bookings created', value: summary.bookings.total, note: 'In selected range', icon: 'clock', tone: 'accent' },
   ];
   return (
-    <dl className="analytics-kpis" aria-label="Key metrics">
+    <div className="analytics-kpis" aria-label="Key metrics">
       {kpis.map((kpi) => (
-        <div key={kpi.label} className="analytics-kpi">
-          <span className="analytics-kpi__icon" aria-hidden="true">
-            <Icon name={kpi.icon} size={16} />
-          </span>
-          <dt>{kpi.label}</dt>
-          <dd className="analytics-kpi__value">{formatCount(kpi.value)}</dd>
-          <dd className="analytics-kpi__note">{kpi.note}</dd>
-        </div>
+        <StatCard
+          key={kpi.label}
+          label={kpi.label}
+          value={formatCount(kpi.value)}
+          hint={kpi.note}
+          icon={kpi.icon}
+          tone={kpi.tone}
+        />
       ))}
-    </dl>
+    </div>
   );
 }
 
@@ -106,6 +117,30 @@ function SummaryView({ summary }: { summary: AnalyticsSummary }) {
         Generated {new Date(summary.generatedAt).toLocaleString()} · {summary.metricsVersion}
       </p>
       <KpiRow summary={summary} />
+      <div className="analytics-charts-grid">
+        <BreakdownBar
+          title="Message volume by sender"
+          subtitle="Customer, assistant, and operator turns"
+          segments={[
+            { label: 'Customer', value: summary.messages.user, tone: 'primary' },
+            { label: 'Assistant', value: summary.messages.assistant, tone: 'accent' },
+            { label: 'Operator', value: summary.messages.operator, tone: 'neutral' },
+          ]}
+        />
+        <BreakdownBar
+          title="AI response cache & live split"
+          subtitle="Exact cache, semantic cache, and live model responses"
+          segments={[
+            { label: 'Exact cache', value: ai.cacheHits.exact, tone: 'success' },
+            { label: 'Semantic cache', value: ai.cacheHits.semantic, tone: 'accent' },
+            {
+              label: 'Live model',
+              value: Math.max(0, ai.responses - ai.cacheHits.exact - ai.cacheHits.semantic),
+              tone: 'primary',
+            },
+          ]}
+        />
+      </div>
       {isEmptySummary(summary) && (
         <Alert tone="info" title="No activity in this range">
           No conversations, AI responses, leads, bookings, or failures were recorded for this period.
@@ -201,27 +236,61 @@ export function AnalyticsSummaryPanel({ membership }: { membership: UserMembersh
     setApplied({ ...draft });
   }
 
+  function applyPreset(days: number) {
+    const next = presetAnalyticsQuery(days, draft.includePlayground);
+    setDraft(next);
+    setRangeError(null);
+    setApplied(next);
+  }
+
   return (
     <Card className="analytics-panel">
       <CardHeader
         title="Tenant analytics"
         subtitle="Aggregate counts for this workspace only. No message content, contact details, or trace data."
-        actions={<Button variant="secondary" size="sm" disabled={loading} onClick={() => setRevision((n) => n + 1)}>Refresh</Button>}
+        actions={
+          <div className="analytics-header-actions">
+            <div className="ui-filter-pills" role="group" aria-label="Quick date range presets">
+              {[7, 30, 90].map((days) => (
+                <button
+                  key={days}
+                  type="button"
+                  className="ui-filter-pill"
+                  aria-pressed={applied.from === presetAnalyticsQuery(days, applied.includePlayground).from && applied.to === presetAnalyticsQuery(days, applied.includePlayground).to}
+                  onClick={() => applyPreset(days)}
+                >
+                  Last {days}d
+                </button>
+              ))}
+            </div>
+            <Button variant="secondary" size="sm" disabled={loading} onClick={() => setRevision((n) => n + 1)}>
+              Refresh
+            </Button>
+          </div>
+        }
       />
       <CardBody>
-        <form className="analytics-filters" onSubmit={apply} noValidate>
+        <FilterToolbar
+          onSubmit={apply}
+          actions={<Button type="submit">Apply range</Button>}
+        >
           <FormField id="analytics-from" label="From (UTC)" type="date" value={draft.from} onChange={(e) => setDraft({ ...draft, from: e.target.value })} />
           <FormField id="analytics-to" label="To (UTC, inclusive)" type="date" value={draft.to} onChange={(e) => setDraft({ ...draft, to: e.target.value })} />
-          <label className="analytics-filters__toggle">
-            <input type="checkbox" checked={draft.includePlayground} onChange={(e) => setDraft({ ...draft, includePlayground: e.target.checked })} />
-            <span>Include staff playground conversations</span>
-          </label>
-          <Button type="submit">Apply range</Button>
-        </form>
+          <CheckboxField
+            id="analytics-playground"
+            label="Include staff playground conversations"
+            checked={draft.includePlayground}
+            onChange={(e) => setDraft({ ...draft, includePlayground: e.target.checked })}
+          />
+        </FilterToolbar>
         {rangeError && <Alert tone="warning" title="Invalid date range">{rangeError}</Alert>}
         <div aria-live="polite" aria-busy={loading}>
           {loading ? (
-            <Spinner label="Loading analytics" />
+            <div className="analytics-kpis" aria-label="Loading analytics">
+              {Array.from({ length: 4 }).map((_, i) => (
+                <Skeleton key={i} height={96} />
+              ))}
+            </div>
           ) : 'error' in current ? (
             <Alert tone="danger" title="Unable to load analytics">
               {current.error}{' '}

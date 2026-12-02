@@ -36,7 +36,7 @@ export function WidgetPage() {
   const { activeBusinessId, activeMembership } = useTenant();
 
   if (!activeBusinessId || !activeMembership || activeMembership.businessId !== activeBusinessId) {
-    return <main className="widget-page"><Spinner label="Loading widget settings" /></main>;
+    return <div className="widget-page"><Spinner label="Loading widget settings" /></div>;
   }
 
   // Keyed by workspace: switching business remounts, so no state leaks across tenants.
@@ -147,16 +147,16 @@ function WidgetWorkspace({ membership }: { membership: UserMembershipSummary }) 
   }
 
   if (installations === null && !loadError) {
-    return <main className="widget-page"><Spinner label="Loading widget settings" /></main>;
+    return <div className="widget-page"><Spinner label="Loading widget settings" /></div>;
   }
 
   const activeCount = installations?.filter((item) => item.status === 'active').length ?? 0;
 
   return (
-    <main className="widget-page">
+    <div className="widget-page">
       <header className="widget-page__heading">
         <div>
-          <h1>Web Apps</h1>
+          <h2>Web Apps</h2>
           <p>Manage website chat widget installations and web SDK integrations for {businessName}.</p>
         </div>
         {isOwner && !creating && (
@@ -262,6 +262,6 @@ function WidgetWorkspace({ membership }: { membership: UserMembershipSummary }) 
       <section className="web-integration__section" aria-label="React Web SDK integration">
         <ReactWebSdkCard businessName={businessName} isOwner={isOwner} />
       </section>
-    </main>
+    </div>
   );
 }

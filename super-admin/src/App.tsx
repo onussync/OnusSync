@@ -1,5 +1,12 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { defaultBranding } from './config/branding.ts';
+import {
+  getPathForSection,
+  isKnownSectionPath,
+  resolveSectionFromPathname,
+  SECTION_TITLES,
+  type PlatformSection,
+} from './config/routes.ts';
 import { AiUsageView } from './features/ai-usage/AiUsageView.tsx';
 import { AppsView } from './features/apps/AppsView.tsx';
 import { AssistantsView } from './features/assistants/AssistantsView.tsx';
@@ -15,7 +22,7 @@ import { UsersView } from './features/users/UsersView.tsx';
 import { WidgetsView } from './features/widgets/WidgetsView.tsx';
 import { useTheme } from './hooks/useTheme.ts';
 import { AuthLayout } from './layouts/AuthLayout.tsx';
-import { PlatformShell, type PlatformSection } from './layouts/PlatformShell.tsx';
+import { PlatformShell } from './layouts/PlatformShell.tsx';
 import { setCsrfToken, setUnauthorizedHandler } from './services/api-client.ts';
 import { fetchPlatformMe, logoutPlatformAdmin } from './services/platform-api.ts';
 import type { PlatformAuthSessionResponse, TenantStatus } from './types/platform.ts';
@@ -24,12 +31,43 @@ export function App() {
   const [session, setSession] = useState<PlatformAuthSessionResponse | null>(null);
   const [bootstrapping, setBootstrapping] = useState(true);
   const [sessionNotice, setSessionNotice] = useState<string | null>(null);
-  const [activeSection, setActiveSection] = useState<PlatformSection>('overview');
+  const [activeSection, setActiveSection] = useState<PlatformSection>(() =>
+    resolveSectionFromPathname(window.location.pathname),
+  );
   const [tenantStatusFilter, setTenantStatusFilter] = useState<TenantStatus | ''>('');
   const [tenantFilterVersion, setTenantFilterVersion] = useState(0);
   const [auditTargetId, setAuditTargetId] = useState('');
   const [auditFilterVersion, setAuditFilterVersion] = useState(0);
   const { preference: themePreference, updatePreference: updateThemePreference } = useTheme();
+
+  const navigateToSection = useCallback((section: PlatformSection) => {
+    setActiveSection(section);
+    const targetPath = getPathForSection(section);
+    if (window.location.pathname !== targetPath) {
+      window.history.pushState({ section }, '', targetPath);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!isKnownSectionPath(window.location.pathname)) {
+      window.history.replaceState({ section: 'overview' }, '', getPathForSection('overview'));
+    }
+
+    const handlePopState = () => {
+      setActiveSection(resolveSectionFromPathname(window.location.pathname));
+    };
+
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
+
+  useEffect(() => {
+    if (!session) {
+      document.title = `${defaultBranding.productName} Platform Admin`;
+      return;
+    }
+    document.title = `${SECTION_TITLES[activeSection]} — ${defaultBranding.productName} Platform Admin`;
+  }, [activeSection, session]);
 
   useEffect(() => {
     setUnauthorizedHandler(() => {
@@ -123,13 +161,13 @@ export function App() {
   function handleOpenTenants(status: TenantStatus | '' = '') {
     setTenantStatusFilter(status);
     setTenantFilterVersion((prev) => prev + 1);
-    setActiveSection('tenants');
+    navigateToSection('tenants');
   }
 
   function handleOpenTenantAuditLogs(tenantId: string) {
     setAuditTargetId(tenantId);
     setAuditFilterVersion((prev) => prev + 1);
-    setActiveSection('audit-logs');
+    navigateToSection('audit-logs');
   }
 
   return (
@@ -138,7 +176,7 @@ export function App() {
       user={session.user}
       sessionExpiresAt={session.session.expiresAt}
       activeSection={activeSection}
-      onSelectSection={setActiveSection}
+      onSelectSection={navigateToSection}
       themePreference={themePreference}
       onSelectTheme={updateThemePreference}
       onSignOut={() => void handleLogout()}
@@ -146,9 +184,9 @@ export function App() {
       {activeSection === 'overview' && (
         <OverviewView
           onOpenTenants={handleOpenTenants}
-          onOpenBilling={() => setActiveSection('billing')}
-          onOpenAiUsage={() => setActiveSection('ai-usage')}
-          onOpenAuditLogs={() => setActiveSection('audit-logs')}
+          onOpenBilling={() => navigateToSection('billing')}
+          onOpenAiUsage={() => navigateToSection('ai-usage')}
+          onOpenAuditLogs={() => navigateToSection('audit-logs')}
         />
       )}
       {activeSection === 'tenants' && (

@@ -75,7 +75,15 @@ textarea:focus-visible {
   gap: var(--space-4);
 }
 
-.sa-stat-label {
+.sa-stat {
+  background: var(--color-surface-subtle);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  padding: var(--space-3) var(--space-4);
+}
+
+.sa-stat-label,
+.sa-stat__label {
   font-size: var(--text-xs);
   color: var(--color-text-muted);
   text-transform: uppercase;
@@ -83,10 +91,12 @@ textarea:focus-visible {
   font-weight: 600;
 }
 
-.sa-stat-value {
+.sa-stat-value,
+.sa-stat__value {
   font-size: var(--text-2xl);
   font-weight: 700;
   margin-top: var(--space-2);
+  font-variant-numeric: tabular-nums;
 }
 
 .sa-stat-sub {
@@ -164,13 +174,15 @@ textarea:focus-visible {
   cursor: not-allowed;
 }
 
-.sa-btn.primary {
+.sa-btn.primary,
+.sa-btn--primary {
   background: var(--color-primary);
   border-color: var(--color-primary);
   color: var(--color-on-primary);
 }
 
-.sa-btn.primary:hover:not(:disabled) {
+.sa-btn.primary:hover:not(:disabled),
+.sa-btn--primary:hover:not(:disabled) {
   background: var(--color-primary-hover);
 }
 
@@ -243,13 +255,15 @@ textarea:focus-visible {
   border: 1px solid var(--color-border);
 }
 
-.sa-alert.error {
+.sa-alert.error,
+.sa-alert--error {
   background: var(--color-danger-bg);
   border-color: var(--color-danger-border);
   color: var(--color-danger);
 }
 
-.sa-alert.success {
+.sa-alert.success,
+.sa-alert--success {
   background: var(--color-success-bg);
   border-color: var(--color-success-border);
   color: var(--color-success);
@@ -267,6 +281,7 @@ textarea:focus-visible {
   color: var(--color-warning);
 }
 
+.sa-empty,
 .sa-empty-state {
   display: flex;
   flex-direction: column;
@@ -275,6 +290,17 @@ textarea:focus-visible {
   text-align: center;
   gap: var(--space-2);
   padding: var(--space-6) var(--space-4);
+  color: var(--color-text-secondary);
+  font-size: var(--text-sm);
+}
+
+.sa-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+  font-size: var(--text-sm);
   color: var(--color-text-secondary);
 }
 
@@ -321,6 +347,8 @@ textarea:focus-visible {
 .sa-modal {
   width: 100%;
   max-width: 480px;
+  max-height: calc(100dvh - 2 * var(--space-5));
+  overflow-y: auto;
   background: var(--color-surface);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
@@ -379,5 +407,16 @@ textarea:focus-visible {
   font-family: var(--font-mono);
   font-size: var(--text-xs);
   overflow-x: auto;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 

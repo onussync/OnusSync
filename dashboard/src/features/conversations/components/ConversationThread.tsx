@@ -149,7 +149,7 @@ export function ConversationThread({ membership, id, onRemoved }: { membership: 
               disabled={thread.busy || !canSubmitAi}
               onChange={e => thread.setConsentText(e.target.value)}
               placeholder="Explicit customer consent statement"
-              style={{ padding: '0.35rem 0.5rem', borderRadius: '0.375rem', border: '1px solid var(--border-subtle, #cbd5e1)' }}
+              style={{ padding: '0.35rem 0.5rem', borderRadius: '0.375rem', border: '1px solid var(--color-border-strong)' }}
             />
           )}
         </div>

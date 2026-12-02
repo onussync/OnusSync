@@ -12,6 +12,8 @@
 .ui-dialog {
   width: 100%;
   max-width: 460px;
+  max-height: calc(100dvh - 2 * var(--space-4));
+  overflow-y: auto;
   background-color: var(--color-surface);
   border: 1px solid var(--color-border-strong);
   border-radius: var(--radius-lg);

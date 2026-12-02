@@ -1,4 +1,11 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { Alert } from '../../components/ui/Alert.tsx';
+import { Button } from '../../components/ui/Button.tsx';
+import { DataTable, type DataTableColumn } from '../../components/ui/DataTable.tsx';
+import { DetailDrawer } from '../../components/ui/DetailDrawer.tsx';
+import { FilterToolbar } from '../../components/ui/FilterToolbar.tsx';
+import { SearchInput, SelectField } from '../../components/ui/FormControls.tsx';
+import { StatusBadge } from '../../components/ui/StatusBadge.tsx';
 import { ApiClientError } from '../../services/api-client.ts';
 import {
   activatePlatformTenant,
@@ -203,6 +210,69 @@ export function TenantsView({
 
   const pagination = computePaginationInfo(offset, PAGE_LIMIT, total);
 
+  const columns: ReadonlyArray<DataTableColumn<PlatformTenantSummary>> = [
+    {
+      key: 'business',
+      header: 'Business',
+      render: (tenant) => (
+        <>
+          <div style={{ fontWeight: 600 }}>{tenant.name}</div>
+          <div className="sa-mono" style={{ color: 'var(--color-text-muted)' }}>
+            {tenant.id}
+          </div>
+        </>
+      ),
+    },
+    {
+      key: 'status',
+      header: 'Status',
+      render: (tenant) => (
+        <StatusBadge tone={tenant.status === 'active' ? 'success' : 'error'}>
+          {tenant.status}
+        </StatusBadge>
+      ),
+    },
+    { key: 'members', header: 'Members', render: (tenant) => tenant.memberCount },
+    { key: 'locations', header: 'Locations', render: (tenant) => tenant.locationCount },
+    { key: 'assistants', header: 'Assistants', render: (tenant) => tenant.assistantCount },
+    { key: 'docs', header: 'Docs', render: (tenant) => tenant.documentCount },
+    { key: 'conversations', header: 'Conversations', render: (tenant) => tenant.conversationCount },
+    {
+      key: 'actions',
+      header: 'Actions',
+      render: (tenant) => (
+        <div className="sa-row-actions">
+          <Button size="sm" onClick={() => void handleInspectTenant(tenant.id)}>
+            Details
+          </Button>
+          {tenant.status === 'active' ? (
+            <Button
+              size="sm"
+              variant="danger"
+              onClick={() => openActionModal(tenant, 'suspend')}
+            >
+              Suspend
+            </Button>
+          ) : (
+            <Button
+              size="sm"
+              variant="primary"
+              onClick={() => openActionModal(tenant, 'activate')}
+            >
+              Activate
+            </Button>
+          )}
+        </div>
+      ),
+    },
+  ];
+
+  const closeDetailDrawer = () => {
+    detailControllerRef.current?.abort();
+    setSelectedTenant(null);
+    setDetailError(null);
+  };
+
   return (
     <div>
       <div className="sa-toolbar" style={{ justifyContent: 'space-between' }}>
@@ -213,9 +283,9 @@ export function TenantsView({
           </div>
         </div>
         <div className="sa-row-actions">
-          <button type="button" className="sa-btn primary" onClick={() => setCreateBusinessOpen((value) => !value)}>
+          <Button variant="primary" onClick={() => setCreateBusinessOpen((value) => !value)}>
             {createBusinessOpen ? 'Close create form' : 'Create business + owner'}
-          </button>
+          </Button>
           <div style={{ fontSize: 13, color: 'var(--color-text-muted)' }}>Total matching: {total}</div>
         </div>
       </div>
@@ -230,32 +300,36 @@ export function TenantsView({
         }}
       />}
 
-      {actionBanner && (
-        <div className="sa-alert success" role="status">
-          {actionBanner}
-        </div>
-      )}
+      {actionBanner && <Alert tone="success">{actionBanner}</Alert>}
 
-      {error && (
-        <div className="sa-alert error" role="alert">
-          {error}
-        </div>
-      )}
+      {error && <Alert tone="error">{error}</Alert>}
 
       <div className="sa-card" style={{ marginBottom: 20 }}>
-        <form onSubmit={handleSearchSubmit} className="sa-toolbar">
-          <input
-            className="sa-input"
-            style={{ maxWidth: 280 }}
-            type="search"
+        <FilterToolbar
+          onSubmit={handleSearchSubmit}
+          actions={
+            <>
+              <Button type="submit" variant="primary">
+                Search
+              </Button>
+              <Button onClick={handleResetFilters}>Reset</Button>
+            </>
+          }
+        >
+          <SearchInput
+            id="tenant-search"
             aria-label="Search business name"
             placeholder="Search business name..."
             value={searchInput}
             onChange={(e) => setSearchInput(e.target.value)}
+            onClear={() => {
+              setSearchInput('');
+              setOffset(0);
+              setAppliedSearch('');
+            }}
           />
-          <select
-            className="sa-select"
-            style={{ maxWidth: 180 }}
+          <SelectField
+            id="tenant-status-filter"
             aria-label="Filter by status"
             value={statusFilter}
             onChange={(e) => handleStatusChange(e.target.value as TenantStatus | '')}
@@ -263,135 +337,58 @@ export function TenantsView({
             <option value="">All statuses</option>
             <option value="active">Active</option>
             <option value="suspended">Suspended</option>
-          </select>
-          <button type="submit" className="sa-btn primary">
-            Search
-          </button>
-          <button type="button" className="sa-btn" onClick={handleResetFilters}>
-            Reset
-          </button>
-        </form>
+          </SelectField>
+        </FilterToolbar>
 
-        <div className="sa-table-wrap">
-          <table className="sa-table">
-            <thead>
-              <tr>
-                <th>Business</th>
-                <th>Status</th>
-                <th>Members</th>
-                <th>Locations</th>
-                <th>Assistants</th>
-                <th>Docs</th>
-                <th>Conversations</th>
-                <th>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {loading && (
-                <tr>
-                  <td colSpan={8} style={{ color: 'var(--color-text-muted)' }}>
-                    Loading tenants...
-                  </td>
-                </tr>
-              )}
-              {!loading && tenants.length === 0 && (
-                <tr>
-                  <td colSpan={8} style={{ color: 'var(--color-text-muted)' }}>
-                    No businesses found.
-                  </td>
-                </tr>
-              )}
-              {!loading &&
-                tenants.map((tenant) => (
-                  <tr key={tenant.id}>
-                    <td>
-                      <div style={{ fontWeight: 600 }}>{tenant.name}</div>
-                      <div className="sa-mono" style={{ color: 'var(--color-text-muted)' }}>
-                        {tenant.id}
-                      </div>
-                    </td>
-                    <td>
-                      <span className={`sa-badge ${tenant.status}`}>{tenant.status}</span>
-                    </td>
-                    <td>{tenant.memberCount}</td>
-                    <td>{tenant.locationCount}</td>
-                    <td>{tenant.assistantCount}</td>
-                    <td>{tenant.documentCount}</td>
-                    <td>{tenant.conversationCount}</td>
-                    <td>
-                      <div className="sa-row-actions">
-                        <button
-                          type="button"
-                          className="sa-btn"
-                          onClick={() => void handleInspectTenant(tenant.id)}
-                        >
-                          Details
-                        </button>
-                        {tenant.status === 'active' ? (
-                          <button
-                            type="button"
-                            className="sa-btn danger"
-                            onClick={() => openActionModal(tenant, 'suspend')}
-                          >
-                            Suspend
-                          </button>
-                        ) : (
-                          <button
-                            type="button"
-                            className="sa-btn primary"
-                            onClick={() => openActionModal(tenant, 'activate')}
-                          >
-                            Activate
-                          </button>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-            </tbody>
-          </table>
-        </div>
+        <DataTable
+          columns={columns}
+          rows={tenants}
+          rowKey={(tenant) => tenant.id}
+          loading={loading}
+          emptyTitle="No businesses found."
+          selectedRowKey={selectedTenant?.id ?? null}
+          ariaLabel="Tenant directory"
+        />
 
         <div
-          className="sa-toolbar"
-          style={{ justifyContent: 'space-between', marginTop: 16, marginBottom: 0 }}
+          className="sa-pagination"
+          style={{ marginTop: 16 }}
         >
           <div style={{ fontSize: 13, color: 'var(--color-text-muted)' }}>
             Page {pagination.currentPage} of {pagination.totalPages}
           </div>
           <div className="sa-row-actions">
-            <button
-              type="button"
-              className="sa-btn"
+            <Button
               disabled={loading || !pagination.hasPrevious}
               onClick={() => setOffset((prev) => getPreviousOffset(prev, PAGE_LIMIT))}
             >
               Previous
-            </button>
-            <button
-              type="button"
-              className="sa-btn"
+            </Button>
+            <Button
               disabled={loading || !pagination.hasNext}
               onClick={() => setOffset((prev) => getNextOffset(prev, PAGE_LIMIT, total))}
             >
               Next
-            </button>
+            </Button>
           </div>
         </div>
       </div>
 
-      <TenantDetailPanel
-        tenant={selectedTenant}
-        loading={detailLoading}
-        error={detailError}
-        onClose={() => {
-          detailControllerRef.current?.abort();
-          setSelectedTenant(null);
-          setDetailError(null);
-        }}
-        onRequestAction={openActionModal}
-        onViewAuditLogs={(tenantId) => onViewAuditLogs?.(tenantId)}
-      />
+      <DetailDrawer
+        open={Boolean(selectedTenant || detailLoading || detailError)}
+        onClose={closeDetailDrawer}
+        title={selectedTenant ? selectedTenant.name : 'Tenant Details'}
+        subtitle={selectedTenant ? selectedTenant.id : undefined}
+      >
+        <TenantDetailPanel
+          tenant={selectedTenant}
+          loading={detailLoading}
+          error={detailError}
+          onClose={closeDetailDrawer}
+          onRequestAction={openActionModal}
+          onViewAuditLogs={(tenantId) => onViewAuditLogs?.(tenantId)}
+        />
+      </DetailDrawer>
 
       {modalState && (
         <TenantActionModal

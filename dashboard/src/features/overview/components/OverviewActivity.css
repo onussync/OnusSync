@@ -45,7 +45,7 @@
   display: grid;
   place-items: center;
   border-radius: var(--radius-md);
-  background: var(--brand-gradient-subtle);
+  background-color: var(--color-primary-subtle);
   border: 1px solid var(--color-primary-border);
   color: var(--color-primary);
 }
@@ -78,6 +78,15 @@
   padding: var(--space-4) 0;
   font-size: var(--text-sm);
   color: var(--color-text-secondary);
+}
+
+.overview-activity__error {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-4) 0;
+  font-size: var(--text-sm);
+  color: var(--color-danger);
 }
 
 .overview-activity__more {

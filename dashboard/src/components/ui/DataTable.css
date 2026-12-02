@@ -1,0 +1,27 @@
+.ui-data-table__state {
+  padding: var(--space-3);
+}
+
+.ui-data-table__error-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+.ui-data-table__align-right {
+  text-align: right !important;
+}
+
+.ui-data-table__align-center {
+  text-align: center !important;
+}
+
+.ui-data-table__row--interactive {
+  cursor: pointer;
+}
+
+.ui-data-table__row--selected {
+  background-color: var(--color-primary-subtle);
+}

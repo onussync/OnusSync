@@ -1,4 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { Alert } from '../../components/ui/Alert.tsx';
+import { Button } from '../../components/ui/Button.tsx';
+import { DetailDrawer } from '../../components/ui/DetailDrawer.tsx';
+import { CheckboxField } from '../../components/ui/FormControls.tsx';
+import { StatCard } from '../../components/ui/StatCard.tsx';
 import {
   fetchPlatformInfrastructureHistory,
   fetchPlatformInfrastructureMetrics,
@@ -150,17 +155,12 @@ export function InfrastructureView() {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       {error && (
-        <div className="sa-alert sa-alert--error" role="alert">
+        <Alert tone="error">
           <span>{error}</span>
-          <button
-            type="button"
-            className="sa-btn"
-            style={{ marginLeft: 12 }}
-            onClick={handleRefreshAll}
-          >
+          <Button size="sm" style={{ marginLeft: 12 }} onClick={handleRefreshAll}>
             Retry
-          </button>
-        </div>
+          </Button>
+        </Alert>
       )}
 
       <section className="sa-card" aria-label="Infrastructure overall health">
@@ -193,31 +193,20 @@ export function InfrastructureView() {
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-            <label
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 6,
-                fontSize: 'var(--text-sm)',
-                cursor: 'pointer',
-              }}
-            >
-              <input
-                type="checkbox"
-                checked={autoRefresh}
-                onChange={(e) => setAutoRefresh(e.target.checked)}
-              />
-              Auto-refresh (30s)
-            </label>
+            <CheckboxField
+              id="infra-auto-refresh"
+              label="Auto-refresh (30s)"
+              checked={autoRefresh}
+              onChange={(e) => setAutoRefresh(e.target.checked)}
+            />
 
-            <button
-              type="button"
-              className="sa-btn sa-btn--primary"
+            <Button
+              variant="primary"
               onClick={handleRefreshAll}
               disabled={refreshing}
             >
               {refreshing ? 'Refreshing...' : 'Refresh now'}
-            </button>
+            </Button>
           </div>
         </div>
 
@@ -230,26 +219,11 @@ export function InfrastructureView() {
               marginTop: 16,
             }}
           >
-            <div className="sa-stat">
-              <div className="sa-stat__label">Healthy</div>
-              <div className="sa-stat__value">{overview.summary.healthy}</div>
-            </div>
-            <div className="sa-stat">
-              <div className="sa-stat__label">Degraded</div>
-              <div className="sa-stat__value">{overview.summary.degraded}</div>
-            </div>
-            <div className="sa-stat">
-              <div className="sa-stat__label">Unhealthy</div>
-              <div className="sa-stat__value">{overview.summary.unhealthy}</div>
-            </div>
-            <div className="sa-stat">
-              <div className="sa-stat__label">Unknown</div>
-              <div className="sa-stat__value">{overview.summary.unknown}</div>
-            </div>
-            <div className="sa-stat">
-              <div className="sa-stat__label">Not Configured</div>
-              <div className="sa-stat__value">{overview.summary.notConfigured}</div>
-            </div>
+            <StatCard label="Healthy" value={overview.summary.healthy} />
+            <StatCard label="Degraded" value={overview.summary.degraded} />
+            <StatCard label="Unhealthy" value={overview.summary.unhealthy} />
+            <StatCard label="Unknown" value={overview.summary.unknown} />
+            <StatCard label="Not Configured" value={overview.summary.notConfigured} />
           </div>
         )}
       </section>
@@ -344,12 +318,19 @@ export function InfrastructureView() {
         </section>
       )}
 
-      <InfrastructureServiceDetailPanel
-        service={selectedService}
-        loading={detailLoading}
-        onRefreshService={() => void handleRefreshSelectedService()}
+      <DetailDrawer
+        open={Boolean(selectedService || detailLoading)}
         onClose={() => setSelectedService(null)}
-      />
+        title={selectedService ? selectedService.displayName : 'Service Health'}
+        subtitle={selectedService ? selectedService.category : undefined}
+      >
+        <InfrastructureServiceDetailPanel
+          service={selectedService}
+          loading={detailLoading}
+          onRefreshService={() => void handleRefreshSelectedService()}
+          onClose={() => setSelectedService(null)}
+        />
+      </DetailDrawer>
 
       {metrics && (
         <section className="sa-card" aria-label="Runtime and pool metrics">

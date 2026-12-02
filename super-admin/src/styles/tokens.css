@@ -1,14 +1,20 @@
-/* OnusSync Design System Tokens (aligned with dashboard/src/styles/tokens.css) */
+/* OnusSync Super Admin Control Plane Design System Tokens
+ * Navy, Slate & Teal governance palette:
+ *   Light: Bg #F8FAFC | Surface #FFFFFF | Border #E2E8F0 | Text #0F172A | Primary #1E40AF | Accent #0D9488
+ *   Dark:  Bg #090D16 | Sidebar #0D1321 | Surface #111827 | Border #1E293B | Text #F1F5F9 | Primary #3B82F6 | Accent #14B8A6
+ *   Control-plane identity: persistent deep Navy-Slate sidebar + sharper radii + Teal platform accents
+ */
 
 :root {
   color-scheme: light;
 
   --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  --font-mono: ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace;
+  --font-mono: 'JetBrains Mono', ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace;
 
   --text-xs: 0.75rem;
   --text-sm: 0.875rem;
   --text-base: 0.9375rem;
+  --text-md: 1rem;
   --text-lg: 1.0625rem;
   --text-xl: 1.25rem;
   --text-2xl: 1.5rem;
@@ -21,45 +27,39 @@
   --space-6: 1.5rem;
   --space-8: 2rem;
 
-  --radius-sm: 6px;
-  --radius-md: 10px;
-  --radius-lg: 14px;
-  --radius-xl: 18px;
+  --radius-sm: 5px;
+  --radius-md: 8px;
+  --radius-lg: 10px;
+  --radius-xl: 12px;
   --radius-full: 9999px;
 
   --sidebar-width: 260px;
   --topbar-height: 64px;
 
-  --color-primary: #2563EB;
-  --color-primary-hover: #1D4ED8;
-  --color-primary-subtle: rgba(37, 99, 235, 0.08);
-  --color-primary-border: rgba(37, 99, 235, 0.28);
+  --color-primary: #1E40AF;
+  --color-primary-hover: #1E3A8A;
+  --color-primary-subtle: rgba(30, 64, 175, 0.08);
+  --color-primary-border: rgba(30, 64, 175, 0.24);
   --color-on-primary: #FFFFFF;
 
-  --color-secondary: #06B6D4;
-  --color-accent: #8B5CF6;
-
-  --brand-gradient: linear-gradient(135deg, #2563EB 0%, #06B6D4 52%, #8B5CF6 100%);
-  --brand-gradient-subtle: linear-gradient(
-    135deg,
-    rgba(37, 99, 235, 0.08) 0%,
-    rgba(6, 182, 212, 0.08) 52%,
-    rgba(139, 92, 246, 0.08) 100%
-  );
-  --brand-glow: radial-gradient(
-    ellipse 60% 50% at 50% 0%,
-    rgba(37, 99, 235, 0.14) 0%,
-    rgba(6, 182, 212, 0.08) 45%,
-    transparent 75%
-  );
+  --color-accent: #0D9488;
+  --color-accent-subtle: rgba(13, 148, 136, 0.1);
+  --color-accent-border: rgba(13, 148, 136, 0.28);
+  --color-secondary: #0D9488;
 
   --color-bg: #F8FAFC;
-  --color-sidebar: #FFFFFF;
   --color-surface: #FFFFFF;
   --color-surface-subtle: #F1F5F9;
   --color-surface-hover: #E2E8F0;
   --color-border: #E2E8F0;
   --color-border-strong: #CBD5E1;
+
+  /* Control-plane Navy-Slate sidebar (distinct from Staff Dashboard) */
+  --color-sidebar: #0F172A;
+  --color-sidebar-surface: #1E293B;
+  --color-sidebar-border: #1E293B;
+  --color-sidebar-text: #F1F5F9;
+  --color-sidebar-muted: #94A3B8;
 
   --color-text: #0F172A;
   --color-text-secondary: #475569;
@@ -81,42 +81,44 @@
   --color-info-bg: #F0F9FF;
   --color-info-border: #BAE6FD;
 
-  --color-topbar: rgba(255, 255, 255, 0.84);
+  --color-topbar: rgba(255, 255, 255, 0.92);
 
   --shadow-xs: 0 1px 2px rgba(15, 23, 42, 0.04);
-  --shadow-sm: 0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.03);
-  --shadow-md: 0 12px 28px -6px rgba(15, 23, 42, 0.12), 0 4px 10px -2px rgba(15, 23, 42, 0.05);
+  --shadow-sm: 0 1px 3px rgba(15, 23, 42, 0.05), 0 1px 2px rgba(15, 23, 42, 0.03);
+  --shadow-md: 0 8px 20px -4px rgba(15, 23, 42, 0.08), 0 2px 6px -1px rgba(15, 23, 42, 0.04);
 
-  --focus-ring: 0 0 0 3px rgba(37, 99, 235, 0.32);
+  --focus-ring: 0 0 0 3px rgba(30, 64, 175, 0.28);
   --transition-fast: 150ms cubic-bezier(0.2, 0, 0, 1);
 }
 
 :root[data-theme='dark'] {
   color-scheme: dark;
 
-  --color-primary: #2563EB;
-  --color-primary-hover: #3B82F6;
-  --color-primary-subtle: rgba(37, 99, 235, 0.18);
-  --color-primary-border: rgba(59, 130, 246, 0.42);
+  --color-primary: #3B82F6;
+  --color-primary-hover: #60A5FA;
+  --color-primary-subtle: rgba(59, 130, 246, 0.14);
+  --color-primary-border: rgba(59, 130, 246, 0.34);
   --color-on-primary: #FFFFFF;
 
-  --brand-glow: radial-gradient(
-    ellipse 65% 50% at 50% 0%,
-    rgba(37, 99, 235, 0.24) 0%,
-    rgba(6, 182, 212, 0.12) 42%,
-    rgba(139, 92, 246, 0.08) 65%,
-    transparent 80%
-  );
+  --color-accent: #14B8A6;
+  --color-accent-subtle: rgba(20, 184, 166, 0.14);
+  --color-accent-border: rgba(20, 184, 166, 0.32);
+  --color-secondary: #14B8A6;
 
-  --color-bg: #050816;
-  --color-sidebar: #0A0F20;
-  --color-surface: #101729;
-  --color-surface-subtle: #162038;
-  --color-surface-hover: #1E2B4A;
-  --color-border: rgba(148, 163, 184, 0.15);
-  --color-border-strong: rgba(148, 163, 184, 0.28);
+  --color-bg: #090D16;
+  --color-sidebar: #0D1321;
+  --color-sidebar-surface: #161F31;
+  --color-sidebar-border: #1E293B;
+  --color-sidebar-text: #F1F5F9;
+  --color-sidebar-muted: #94A3B8;
 
-  --color-text: #F8FAFC;
+  --color-surface: #111827;
+  --color-surface-subtle: #161F31;
+  --color-surface-hover: #1E293B;
+  --color-border: #1E293B;
+  --color-border-strong: #334155;
+
+  --color-text: #F1F5F9;
   --color-text-secondary: #CBD5E1;
   --color-text-muted: #94A3B8;
 
@@ -132,22 +134,15 @@
   --color-danger-bg: rgba(239, 68, 68, 0.15);
   --color-danger-border: rgba(248, 113, 113, 0.34);
 
-  --color-info: #22D3EE;
-  --color-info-bg: rgba(6, 182, 212, 0.14);
-  --color-info-border: rgba(34, 211, 238, 0.32);
+  --color-info: #2DD4BF;
+  --color-info-bg: rgba(20, 184, 166, 0.14);
+  --color-info-border: rgba(45, 212, 191, 0.32);
 
-  --color-topbar: rgba(10, 15, 32, 0.78);
-  --brand-gradient-subtle: linear-gradient(
-    135deg,
-    rgba(37, 99, 235, 0.16) 0%,
-    rgba(6, 182, 212, 0.12) 52%,
-    rgba(139, 92, 246, 0.16) 100%
-  );
+  --color-topbar: rgba(13, 19, 33, 0.92);
 
-  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.35);
-  --shadow-sm: 0 2px 6px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.03);
-  --shadow-md: 0 16px 36px -8px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.3);
+  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.38);
+  --shadow-md: 0 10px 24px -6px rgba(0, 0, 0, 0.52);
 
-  --focus-ring: 0 0 0 3px rgba(59, 130, 246, 0.45);
+  --focus-ring: 0 0 0 3px rgba(59, 130, 246, 0.4);
 }
-

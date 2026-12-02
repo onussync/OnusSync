@@ -3,7 +3,6 @@
   display: flex;
   flex-direction: column;
   background-color: var(--color-bg);
-  background-image: var(--brand-glow);
 }
 
 .auth-layout__header {
@@ -25,7 +24,7 @@
   width: 36px;
   height: 36px;
   border-radius: var(--radius-md);
-  background: var(--brand-gradient);
+  background: var(--color-primary);
   color: var(--color-on-primary);
   display: grid;
   place-items: center;

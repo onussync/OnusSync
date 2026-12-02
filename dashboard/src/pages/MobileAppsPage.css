@@ -1,6 +1,6 @@
 .mobile-apps-page { display: grid; gap: var(--space-5); width: 100%; max-width: 1320px; }
 .mobile-apps-page__heading { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-4); }
-.mobile-apps-page__heading h1 { margin: 0; font-size: var(--text-2xl); }
+.mobile-apps-page__heading h2 { margin: 0; font-size: var(--text-xl); }
 .mobile-apps-page__heading p { margin: var(--space-2) 0 0; color: var(--color-text-muted); }
 .mobile-apps-page__notice:focus { outline: none; }
 .mobile-apps-page__layout { display: grid; grid-template-columns: minmax(260px, 360px) minmax(0, 1fr); align-items: start; gap: var(--space-5); }

@@ -4,6 +4,7 @@ import { Alert } from '../components/ui/Alert';
 import { Badge } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
 import { Card, CardBody, CardHeader } from '../components/ui/Card';
+import { CheckboxField } from '../components/ui/CheckboxField';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { FormField } from '../components/ui/FormField';
 import { SelectField } from '../components/ui/SelectField';
@@ -201,10 +202,12 @@ export function OperationsPage() {
                 <FormField id="lead-phone" label="Phone" value={contactPhone} onChange={(e) => setContactPhone(e.target.value)} />
                 <TextareaField id="lead-notes" label="Notes" rows={2} value={leadNotes} onChange={(e) => setLeadNotes(e.target.value)} />
                 <FormField id="lead-consent-text" label="Consent statement" value={leadConsentText} onChange={(e) => setLeadConsentText(e.target.value)} required />
-                <label className="ops-checkbox">
-                  <input type="checkbox" checked={leadConsent} onChange={(e) => setLeadConsent(e.target.checked)} />
-                  <span>Customer explicitly consented to lead follow-up</span>
-                </label>
+                <CheckboxField
+                  id="lead-consent"
+                  label="Customer explicitly consented to lead follow-up"
+                  checked={leadConsent}
+                  onChange={(e) => setLeadConsent(e.target.checked)}
+                />
                 <Button type="submit" loading={busy} disabled={!leadConsent}>Capture Lead</Button>
               </form>
             </CardBody>

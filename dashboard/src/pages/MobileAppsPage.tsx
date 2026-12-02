@@ -28,7 +28,7 @@ export function MobileAppsPage() {
   const { activeBusinessId, activeMembership } = useTenant();
 
   if (!activeBusinessId || !activeMembership || activeMembership.businessId !== activeBusinessId) {
-    return <main className="mobile-apps-page"><Spinner label="Loading mobile apps" /></main>;
+    return <div className="mobile-apps-page"><Spinner label="Loading mobile apps" /></div>;
   }
 
   // Keyed by workspace: switching business remounts, so no state leaks across tenants.
@@ -180,14 +180,14 @@ function MobileAppsWorkspace({ membership }: { membership: UserMembershipSummary
   }
 
   if (apps === null && !loadError) {
-    return <main className="mobile-apps-page"><Spinner label="Loading mobile apps" /></main>;
+    return <div className="mobile-apps-page"><Spinner label="Loading mobile apps" /></div>;
   }
 
   return (
-    <main className="mobile-apps-page">
+    <div className="mobile-apps-page">
       <header className="mobile-apps-page__heading">
         <div>
-          <h1>Mobile Apps</h1>
+          <h2>Mobile Apps</h2>
           <p>Register the Android apps that let your customers chat with your assistant.</p>
         </div>
         {isOwner && !creating && (
@@ -334,6 +334,6 @@ function MobileAppsWorkspace({ membership }: { membership: UserMembershipSummary
           onCancel={() => setConfirmDisable(false)}
         />
       )}
-    </main>
+    </div>
   );
 }

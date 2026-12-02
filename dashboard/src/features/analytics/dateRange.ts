@@ -23,11 +23,20 @@ export function parseDateOnly(value: string): number | null {
 
 /** The last 30 UTC days including today. */
 export function defaultAnalyticsQuery(now: Date = new Date()): AnalyticsQuery {
+  return presetAnalyticsQuery(ANALYTICS_DEFAULT_RANGE_DAYS, false, now);
+}
+
+/** Last N UTC days including today. */
+export function presetAnalyticsQuery(
+  days: number,
+  includePlayground = false,
+  now: Date = new Date(),
+): AnalyticsQuery {
   const today = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
   return {
-    from: toDateOnly(today - (ANALYTICS_DEFAULT_RANGE_DAYS - 1) * DAY_MS),
+    from: toDateOnly(today - (Math.max(1, days) - 1) * DAY_MS),
     to: toDateOnly(today),
-    includePlayground: false,
+    includePlayground,
   };
 }
 

@@ -101,7 +101,7 @@
 }
 
 .conversation-list-item[aria-pressed='true'] {
-  background: var(--brand-gradient-subtle);
+  background-color: var(--color-primary-subtle);
   border-color: var(--color-primary-border);
 }
 
