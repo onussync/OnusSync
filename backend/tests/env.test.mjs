@@ -46,6 +46,7 @@ test('unspecified optional settings receive safe development defaults', () => {
     aiServiceUrl: 'http://127.0.0.1:8001', aiServiceTimeoutMs: 5000,
     aiInternalAuthSecret, aiInternalAuthTokenTtlSeconds: 60,
     aiInternalAuthIssuer: 'onussync-backend', aiInternalAuthAudience: 'onussync-ai-backend',
+    aiInputCostMicrosPerMillionTokens: 0, aiOutputCostMicrosPerMillionTokens: 0,
     databaseUrl, databaseConnectionTimeoutMs: 5000, databaseIdleTimeoutMs: 30000,
     databaseQueryTimeoutMs: 5000, authSessionTtlMs: 28_800_000,
     authLoginMaxAttempts: 5, authLoginWindowMs: 900_000, authLoginLockoutMs: 900_000,
@@ -84,6 +85,7 @@ test('valid environment values and multiple origins are parsed', () => {
     aiServiceUrl: 'https://ai.example.com:8443', aiServiceTimeoutMs: 2500,
     aiInternalAuthSecret: overrideSecret, aiInternalAuthTokenTtlSeconds: 120,
     aiInternalAuthIssuer: 'custom-backend', aiInternalAuthAudience: 'custom-ai-backend',
+    aiInputCostMicrosPerMillionTokens: 0, aiOutputCostMicrosPerMillionTokens: 0,
     databaseUrl, databaseConnectionTimeoutMs: 5000, databaseIdleTimeoutMs: 30000,
     databaseQueryTimeoutMs: 5000, authSessionTtlMs: 60_000,
     authLoginMaxAttempts: 8, authLoginWindowMs: 120_000, authLoginLockoutMs: 300_000,
@@ -123,8 +125,8 @@ test('wildcards, opaque origins, credentials, and URL paths cannot enter the all
 test('the trackable example contains valid non-secret configuration', () => {
   const example = parse(readFileSync(new URL('../.env.example', import.meta.url)));
   assert.deepEqual(Object.keys(example).sort(), [
-    'AI_INTERNAL_AUTH_AUDIENCE', 'AI_INTERNAL_AUTH_ISSUER', 'AI_INTERNAL_AUTH_SECRET',
-    'AI_INTERNAL_AUTH_TOKEN_TTL_SECONDS', 'AI_SERVICE_TIMEOUT_MS', 'AI_SERVICE_URL',
+    'AI_INPUT_COST_MICROS_PER_MILLION_TOKENS', 'AI_INTERNAL_AUTH_AUDIENCE', 'AI_INTERNAL_AUTH_ISSUER', 'AI_INTERNAL_AUTH_SECRET',
+    'AI_INTERNAL_AUTH_TOKEN_TTL_SECONDS', 'AI_OUTPUT_COST_MICROS_PER_MILLION_TOKENS', 'AI_SERVICE_TIMEOUT_MS', 'AI_SERVICE_URL',
     'AUTH_LOGIN_LOCKOUT_MS', 'AUTH_LOGIN_MAX_ATTEMPTS', 'AUTH_LOGIN_WINDOW_MS', 'AUTH_SESSION_TTL_MS',
     'CONVERSATION_RETENTION_DAYS', 'CORS_ORIGIN', 'DATABASE_CONNECTION_TIMEOUT_MS', 'DATABASE_IDLE_TIMEOUT_MS',
     'DATABASE_QUERY_TIMEOUT_MS', 'DATABASE_URL', 'DOCUMENT_MAX_BYTES', 'MCP_SERVER_ENABLED',

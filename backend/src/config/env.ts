@@ -242,6 +242,10 @@ export function validateEnv(values: NodeJS.ProcessEnv) {
   const mobileApiRateLimitMax = boundedInt(values, 'MOBILE_API_RATE_LIMIT_MAX', 120, 1, 10_000);
   const mobileMaxConversationsPerUser = boundedInt(values, 'MOBILE_MAX_CONVERSATIONS_PER_USER', 100, 1, 10_000);
   const mobileMaxMessagesPerConversation = boundedInt(values, 'MOBILE_MAX_MESSAGES_PER_CONVERSATION', 400, 2, 100_000);
+  // Mobile 09: server-side AI price book, in micro-USD per one million tokens (0 = not configured,
+  // in which case cost is reported as unavailable rather than guessed). Never taken from clients.
+  const aiInputCostMicrosPerMillionTokens = boundedInt(values, 'AI_INPUT_COST_MICROS_PER_MILLION_TOKENS', 0, 0, 1_000_000_000);
+  const aiOutputCostMicrosPerMillionTokens = boundedInt(values, 'AI_OUTPUT_COST_MICROS_PER_MILLION_TOKENS', 0, 0, 1_000_000_000);
   // Server-only Google service account (JSON) used to call playintegrity.googleapis.com. A secret:
   // it is never logged, returned, or sent to a client.
   const mobilePlayIntegrityServiceAccountJson = optionalServiceAccountJson(values, 'MOBILE_PLAY_INTEGRITY_SERVICE_ACCOUNT_JSON');
@@ -271,6 +275,7 @@ export function validateEnv(values: NodeJS.ProcessEnv) {
     mobileAccessTokenTtlSeconds, mobileRefreshTokenTtlSeconds,
     mobileAuthChallengesPerDevicePerHour, mobileAuthChallengesPerAppPerHour,
     mobileMessageRateLimitMax, mobileApiRateLimitMax, mobileMaxConversationsPerUser, mobileMaxMessagesPerConversation,
+    aiInputCostMicrosPerMillionTokens, aiOutputCostMicrosPerMillionTokens,
   } as const;
 }
 

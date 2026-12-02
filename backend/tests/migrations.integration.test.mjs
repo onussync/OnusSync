@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
+import { readdirSync } from 'node:fs';
 import { cp, mkdtemp, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -14,6 +15,12 @@ import { resolveTestDatabaseUrl } from './helpers/test-database.mjs';
 const databaseUrl = resolveTestDatabaseUrl().url;
 const backendDirectory = fileURLToPath(new URL('../', import.meta.url));
 const sourceMigrations = new URL('../database/migrations/', import.meta.url);
+// Derived from the migration folder so adding a forward migration never makes these tests stale.
+// Versions come from the filenames, not 1..N: version 0039 was never applied anywhere and is
+// permanently skipped, because production history already records 0040 (Mobile 04 incident).
+const MIGRATION_FILES = readdirSync(sourceMigrations).filter((name) => /^\d{4}_[a-z0-9_]+\.sql$/.test(name)).sort();
+const MIGRATION_COUNT = MIGRATION_FILES.length;
+const ALL_VERSIONS = MIGRATION_FILES.map((name) => Number(name.slice(0, 4)));
 
 async function migrationFixture(t) {
   const directory = await mkdtemp(join(tmpdir(), 'onussync-migration-live-'));
@@ -171,7 +178,7 @@ test('live migrations and core tenant schema', { skip: !databaseUrl, timeout: 45
         assert.equal(signal, null);
       }
       const combined = first.output() + second.output();
-      assert.equal(combined.match(/Applied migration:/g)?.length, 32);
+      assert.equal(combined.match(/Applied migration:/g)?.length, MIGRATION_COUNT);
       assert.match(combined, /Database migrations are up to date/);
       assert.ok(!combined.includes(scopedUrl.href));
       if (scopedUrl.password) assert.ok(!combined.includes(scopedUrl.password));
@@ -180,7 +187,7 @@ test('live migrations and core tenant schema', { skip: !databaseUrl, timeout: 45
       lock.release();
     }
     const versions = await postgresPool.query('SELECT version FROM schema_migrations ORDER BY version');
-    assert.deepEqual(versions.rows.map((row) => row.version), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32]);
+    assert.deepEqual(versions.rows.map((row) => row.version), ALL_VERSIONS);
   });
 
   await t.test('repeated execution preserves history and reports no pending migrations', async () => {
@@ -229,6 +236,13 @@ test('live migrations and core tenant schema', { skip: !databaseUrl, timeout: 45
       { tablename: 'assistants', indexname: 'assistants_pkey' },
       { tablename: 'auth_login_attempts', indexname: 'auth_login_attempts_locked_until_idx' },
       { tablename: 'auth_login_attempts', indexname: 'auth_login_attempts_pkey' },
+      { tablename: 'billing_invoices', indexname: 'billing_invoices_business_issued_idx' },
+      { tablename: 'billing_invoices', indexname: 'billing_invoices_invoice_number_key' },
+      { tablename: 'billing_invoices', indexname: 'billing_invoices_pkey' },
+      { tablename: 'billing_invoices', indexname: 'billing_invoices_status_issued_idx' },
+      { tablename: 'billing_payments', indexname: 'billing_payments_business_created_idx' },
+      { tablename: 'billing_payments', indexname: 'billing_payments_pkey' },
+      { tablename: 'billing_payments', indexname: 'billing_payments_status_created_idx' },
       { tablename: 'booking_requests', indexname: 'booking_requests_business_id_unique' },
       { tablename: 'booking_requests', indexname: 'booking_requests_business_slot_idx' },
       { tablename: 'booking_requests', indexname: 'booking_requests_business_status_idx' },
@@ -244,6 +258,7 @@ test('live migrations and core tenant schema', { skip: !databaseUrl, timeout: 45
       { tablename: 'business_members', indexname: 'business_members_pkey' },
       { tablename: 'business_members', indexname: 'business_members_user_id_idx' },
       { tablename: 'businesses', indexname: 'businesses_pkey' },
+      { tablename: 'businesses', indexname: 'businesses_status_idx' },
       { tablename: 'checkpoint_cleanup_jobs', indexname: 'checkpoint_cleanup_jobs_pkey' },
       { tablename: 'checkpoint_cleanup_jobs', indexname: 'idx_checkpoint_cleanup_jobs_pending' },
       { tablename: 'checkpoint_cleanup_jobs', indexname: 'idx_checkpoint_cleanup_jobs_tenant_conv' },
@@ -260,6 +275,7 @@ test('live migrations and core tenant schema', { skip: !databaseUrl, timeout: 45
       { tablename: 'conversations', indexname: 'conversations_business_channel_status_idx' },
       { tablename: 'conversations', indexname: 'conversations_business_id_unique' },
       { tablename: 'conversations', indexname: 'conversations_idempotency_unique' },
+      { tablename: 'conversations', indexname: 'conversations_mobile_end_user_idx' },
       { tablename: 'conversations', indexname: 'conversations_pkey' },
       { tablename: 'conversations', indexname: 'conversations_retain_until_idx' },
       { tablename: 'conversations', indexname: 'conversations_visitor_session_idx' },
@@ -289,12 +305,72 @@ test('live migrations and core tenant schema', { skip: !databaseUrl, timeout: 45
       { tablename: 'leads', indexname: 'leads_business_status_idx' },
       { tablename: 'leads', indexname: 'leads_idempotency_unique' },
       { tablename: 'leads', indexname: 'leads_pkey' },
+      { tablename: 'mobile_app_audit_events', indexname: 'mobile_app_audit_events_app_idx' },
+      { tablename: 'mobile_app_audit_events', indexname: 'mobile_app_audit_events_pkey' },
+      { tablename: 'mobile_apps', indexname: 'mobile_apps_business_id_unique' },
+      { tablename: 'mobile_apps', indexname: 'mobile_apps_business_idx' },
+      { tablename: 'mobile_apps', indexname: 'mobile_apps_business_package_unique' },
+      { tablename: 'mobile_apps', indexname: 'mobile_apps_pkey' },
+      { tablename: 'mobile_apps', indexname: 'mobile_apps_public_app_id_key' },
+      { tablename: 'mobile_attestation_challenges', indexname: 'mobile_attestation_challenges_app_created_idx' },
+      { tablename: 'mobile_attestation_challenges', indexname: 'mobile_attestation_challenges_challenge_hash_key' },
+      { tablename: 'mobile_attestation_challenges', indexname: 'mobile_attestation_challenges_device_created_idx' },
+      { tablename: 'mobile_attestation_challenges', indexname: 'mobile_attestation_challenges_pkey' },
+      { tablename: 'mobile_devices', indexname: 'mobile_devices_app_fingerprint_unique' },
+      { tablename: 'mobile_devices', indexname: 'mobile_devices_business_app_id_unique' },
+      { tablename: 'mobile_devices', indexname: 'mobile_devices_business_app_idx' },
+      { tablename: 'mobile_devices', indexname: 'mobile_devices_business_id_unique' },
+      { tablename: 'mobile_devices', indexname: 'mobile_devices_pkey' },
+      { tablename: 'mobile_end_users', indexname: 'mobile_end_users_business_app_id_unique' },
+      { tablename: 'mobile_end_users', indexname: 'mobile_end_users_business_app_idx' },
+      { tablename: 'mobile_end_users', indexname: 'mobile_end_users_business_id_unique' },
+      { tablename: 'mobile_end_users', indexname: 'mobile_end_users_external_user_unique' },
+      { tablename: 'mobile_end_users', indexname: 'mobile_end_users_pkey' },
+      { tablename: 'mobile_identity_keys', indexname: 'mobile_identity_keys_app_idx' },
+      { tablename: 'mobile_identity_keys', indexname: 'mobile_identity_keys_app_key_id_unique' },
+      { tablename: 'mobile_identity_keys', indexname: 'mobile_identity_keys_pkey' },
+      { tablename: 'mobile_identity_nonces', indexname: 'mobile_identity_nonces_device_created_idx' },
+      { tablename: 'mobile_identity_nonces', indexname: 'mobile_identity_nonces_nonce_hash_key' },
+      { tablename: 'mobile_identity_nonces', indexname: 'mobile_identity_nonces_pkey' },
+      { tablename: 'mobile_sessions', indexname: 'mobile_sessions_access_token_hash_key' },
+      { tablename: 'mobile_sessions', indexname: 'mobile_sessions_business_id_unique' },
+      { tablename: 'mobile_sessions', indexname: 'mobile_sessions_device_idx' },
+      { tablename: 'mobile_sessions', indexname: 'mobile_sessions_end_user_idx' },
+      { tablename: 'mobile_sessions', indexname: 'mobile_sessions_family_idx' },
+      { tablename: 'mobile_sessions', indexname: 'mobile_sessions_family_live_unique' },
+      { tablename: 'mobile_sessions', indexname: 'mobile_sessions_pkey' },
+      { tablename: 'mobile_sessions', indexname: 'mobile_sessions_refresh_expires_idx' },
+      { tablename: 'mobile_sessions', indexname: 'mobile_sessions_refresh_token_hash_key' },
+      { tablename: 'platform_admins', indexname: 'platform_admins_active_user_idx' },
+      { tablename: 'platform_admins', indexname: 'platform_admins_pkey' },
+      { tablename: 'platform_admins', indexname: 'platform_admins_user_id_key' },
+      { tablename: 'platform_audit_logs', indexname: 'platform_audit_logs_admin_idx' },
+      { tablename: 'platform_audit_logs', indexname: 'platform_audit_logs_created_at_idx' },
+      { tablename: 'platform_audit_logs', indexname: 'platform_audit_logs_pkey' },
+      { tablename: 'platform_audit_logs', indexname: 'platform_audit_logs_target_idx' },
+      { tablename: 'platform_setting_history', indexname: 'platform_setting_history_category_created_idx' },
+      { tablename: 'platform_setting_history', indexname: 'platform_setting_history_key_created_idx' },
+      { tablename: 'platform_setting_history', indexname: 'platform_setting_history_pkey' },
+      { tablename: 'platform_settings', indexname: 'platform_settings_pkey' },
       { tablename: 'schema_migrations', indexname: 'schema_migrations_filename_key' },
       { tablename: 'schema_migrations', indexname: 'schema_migrations_pkey' },
       { tablename: 'staff_sessions', indexname: 'staff_sessions_active_expires_at_idx' },
       { tablename: 'staff_sessions', indexname: 'staff_sessions_pkey' },
       { tablename: 'staff_sessions', indexname: 'staff_sessions_token_hash_key' },
       { tablename: 'staff_sessions', indexname: 'staff_sessions_user_id_idx' },
+      { tablename: 'subscription_plans', indexname: 'subscription_plans_active_idx' },
+      { tablename: 'subscription_plans', indexname: 'subscription_plans_name_unique' },
+      { tablename: 'subscription_plans', indexname: 'subscription_plans_pkey' },
+      { tablename: 'tenant_ai_usage_events', indexname: 'tenant_ai_usage_events_created_idx' },
+      { tablename: 'tenant_ai_usage_events', indexname: 'tenant_ai_usage_events_in_flight_key_unique' },
+      { tablename: 'tenant_ai_usage_events', indexname: 'tenant_ai_usage_events_period_channel_idx' },
+      { tablename: 'tenant_ai_usage_events', indexname: 'tenant_ai_usage_events_pkey' },
+      { tablename: 'tenant_ai_usage_periods', indexname: 'tenant_ai_usage_periods_pkey' },
+      { tablename: 'tenant_ai_usage_periods', indexname: 'tenant_ai_usage_periods_subscription_idx' },
+      { tablename: 'tenant_subscriptions', indexname: 'tenant_subscriptions_business_idx' },
+      { tablename: 'tenant_subscriptions', indexname: 'tenant_subscriptions_one_current_per_business_idx' },
+      { tablename: 'tenant_subscriptions', indexname: 'tenant_subscriptions_pkey' },
+      { tablename: 'tenant_subscriptions', indexname: 'tenant_subscriptions_status_idx' },
       { tablename: 'user_credentials', indexname: 'user_credentials_pkey' },
       { tablename: 'users', indexname: 'users_email_unique' },
       { tablename: 'users', indexname: 'users_pkey' },
@@ -461,8 +537,8 @@ test('live migrations and core tenant schema', { skip: !databaseUrl, timeout: 45
 
   await t.test('verifyMigrations detects checksum drift and validates isolated migration chains', async (subtest) => {
     const clean = await verifyMigrations({ verifyIsolated: true });
-    assert.equal(clean.appliedCount, 32);
-    assert.equal(clean.totalFiles, 32);
+    assert.equal(clean.appliedCount, MIGRATION_COUNT);
+    assert.equal(clean.totalFiles, MIGRATION_COUNT);
     assert.deepEqual(clean.pendingFiles, []);
     assert.deepEqual(clean.mismatches, []);
     assert.equal(clean.isolatedVerified, true);
@@ -488,8 +564,21 @@ test('live migrations and core tenant schema', { skip: !databaseUrl, timeout: 45
       }
       await assert.rejects(runMigrations(directory), /Migration history differs from local files/);
       const history = await postgresPool.query('SELECT count(*)::integer AS count FROM schema_migrations');
-      assert.equal(history.rows[0].count, 32);
+      assert.equal(history.rows[0].count, MIGRATION_COUNT);
     }
+  });
+
+  await t.test('the permanent 0039 gap is accepted, and back-filling 0039 is rejected before any SQL', async (subtest) => {
+    assert.equal(ALL_VERSIONS.includes(39), false, 'version 0039 must never be reused');
+    assert.ok(ALL_VERSIONS.includes(40));
+    const directory = await migrationFixture(subtest);
+    assert.deepEqual(await runMigrations(directory), [], 'applied ...0038, 0040 history matches the files');
+    await writeFile(new URL('0039_backfill_probe.sql', directory), 'CREATE TABLE backfill_probe (id integer);');
+    await assert.rejects(runMigrations(directory), /Migration history differs from local files/);
+    const probe = await postgresPool.query("SELECT to_regclass('backfill_probe') AS probe");
+    assert.deepEqual(probe.rows, [{ probe: null }]);
+    const history = await postgresPool.query('SELECT version FROM schema_migrations ORDER BY version');
+    assert.deepEqual(history.rows.map((row) => row.version), ALL_VERSIONS);
   });
 
   await t.test('CLI database connection failures exit nonzero without credentials or raw errors', async (subtest) => {
@@ -514,7 +603,7 @@ test('live migrations and core tenant schema', { skip: !databaseUrl, timeout: 45
     const rolledBack = await postgresPool.query("SELECT to_regclass('pending_probe') AS pending, to_regclass('partial_probe') AS partial");
     assert.deepEqual(rolledBack.rows, [{ pending: null, partial: null }]);
     const history = await postgresPool.query('SELECT version FROM schema_migrations ORDER BY version');
-    assert.deepEqual(history.rows.map((row) => row.version), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32]);
+    assert.deepEqual(history.rows.map((row) => row.version), ALL_VERSIONS);
 
     await writeFile(failingFile, 'CREATE TABLE corrected_probe (id integer);');
     assert.deepEqual(await runMigrations(directory), ['0098_pending.sql', '0099_failure.sql']);

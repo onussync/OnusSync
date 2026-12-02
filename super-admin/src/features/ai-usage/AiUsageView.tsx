@@ -26,6 +26,7 @@ import {
   getPreviousOffset,
   isAbortError,
 } from '../../utils/pagination.ts';
+import { AiUsageChannelsPanel } from './AiUsageChannelsPanel.tsx';
 import { AiUsageTenantDetailPanel } from './AiUsageTenantDetailPanel.tsx';
 
 const TENANT_PAGE_LIMIT = 25;
@@ -689,6 +690,8 @@ export function AiUsageView() {
                 </>
               )}
             </div>
+
+            <AiUsageChannelsPanel />
 
             <AiUsageTenantDetailPanel
               tenant={selectedTenant}

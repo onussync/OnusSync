@@ -7,6 +7,7 @@ import { Icon } from '../components/ui/Icons';
 import { Spinner } from '../components/ui/Spinner';
 import { getVisibleNavItems, ROUTES } from '../config/routes';
 import { AnalyticsSummaryPanel } from '../features/analytics/components/AnalyticsSummaryPanel';
+import { UsageByChannelPanel } from '../features/usage/components/UsageByChannelPanel';
 import { useTenant } from '../features/businesses/useTenant';
 import { OverviewActivity } from '../features/overview/components/OverviewActivity';
 import './DashboardHomePage.css';
@@ -154,6 +155,13 @@ export function DashboardHomePage() {
       {activeMembership && (
         <AnalyticsSummaryPanel
           key={`${activeMembership.businessId}:${activeMembership.role}`}
+          membership={activeMembership}
+        />
+      )}
+
+      {activeMembership && (
+        <UsageByChannelPanel
+          key={`usage:${activeMembership.businessId}:${activeMembership.role}`}
           membership={activeMembership}
         />
       )}

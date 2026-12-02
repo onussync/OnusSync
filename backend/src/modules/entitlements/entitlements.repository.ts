@@ -1,4 +1,5 @@
 import type { PoolClient } from 'pg';
+import { env } from '../../config/env.js';
 import { postgresPool } from '../../integrations/database/postgres.js';
 import { HttpError } from '../../utils/http-error.js';
 import {
@@ -83,94 +84,248 @@ export async function assertTenantServiceAvailable(db: Queryable, businessId: st
   assertTenantService(await loadTenantEntitlement(db, businessId), new Date());
 }
 
+/** Conversation channels that can consume the shared tenant AI allowance. */
+export type AiUsageChannel = 'playground' | 'visitor' | 'mobile';
+
 /** A reserved AI request in one subscription period; null means the tenant is not metered. */
 export interface AiUsageReservation {
   businessId: string;
   subscriptionId: string;
   periodStart: Date;
+  /** Ledger row (tenant_ai_usage_events) that makes record/release exactly-once. */
+  eventId: string;
+}
+
+export interface ReserveAiRequestOptions {
+  channel?: AiUsageChannel;
+  /**
+   * Server-derived key of the turn (never a bare client value). While a reservation with the same
+   * key is in flight, a second one is rejected, so a duplicate delivery cannot double-count.
+   */
+  inFlightKey?: string;
+}
+
+/** Token counts reported by the AI service for one completed request. */
+export interface AiTokenUsage {
+  inputTokens: number;
+  outputTokens: number;
+  totalTokens: number;
+  cacheHit?: boolean;
+}
+
+/** A reservation older than this was abandoned (crash before settle) and may be reaped. */
+const STALE_RESERVATION_SECONDS = 600;
+
+const safeCount = (value: number): number =>
+  Number.isFinite(value) && value > 0 ? Math.floor(value) : 0;
+
+/** Micro-USD cost from the server-configured price book (0 when no prices are configured). */
+export function computeAiCostMicros(inputTokens: number, outputTokens: number): number {
+  const micros =
+    (safeCount(inputTokens) * env.aiInputCostMicrosPerMillionTokens +
+      safeCount(outputTokens) * env.aiOutputCostMicrosPerMillionTokens) /
+    1_000_000;
+  return Math.ceil(micros);
 }
 
 /**
  * Reserve one AI request before calling the AI service. The conditional upsert takes the period
  * row lock and re-checks both limits against the latest committed counts, so concurrent turns
- * can never push ai_request_count past the plan limit. The token limit is checked against usage
- * already recorded; in-flight turns may overshoot it by at most their own token usage.
+ * (from any channel: they share one tenant row) can never push ai_request_count past the plan
+ * limit. The token limit is checked against usage already recorded; in-flight turns may
+ * overshoot it by at most their own token usage. The ledger row is written in the same
+ * transaction, so a counted request always has exactly one event.
  */
-export async function reserveAiRequest(businessId: string): Promise<AiUsageReservation | null> {
+export async function reserveAiRequest(
+  businessId: string,
+  options: ReserveAiRequestOptions = {},
+): Promise<AiUsageReservation | null> {
   const subscription = assertTenantService(await loadTenantEntitlement(postgresPool, businessId), new Date());
 
   if (subscription === null) {
     return null;
   }
 
-  const reserved = await postgresPool.query<{ ai_request_count: number }>(
-    `INSERT INTO tenant_ai_usage_periods AS u (
-       business_id, subscription_id, period_start, period_end, ai_request_count
-     )
-     SELECT $1, $2, $3, $4, 1
-     WHERE ($5::integer IS NULL OR $5::integer > 0)
-       AND ($6::bigint IS NULL OR $6::bigint > 0)
-     ON CONFLICT (business_id, subscription_id, period_start) DO UPDATE
-       SET ai_request_count = u.ai_request_count + 1,
-           period_end = GREATEST(u.period_end, EXCLUDED.period_end),
-           updated_at = CURRENT_TIMESTAMP
-       WHERE ($5::integer IS NULL OR u.ai_request_count < $5::integer)
-         AND ($6::bigint IS NULL OR u.ai_token_count < $6::bigint)
-     RETURNING u.ai_request_count`,
-    [
-      businessId,
-      subscription.subscriptionId,
-      subscription.currentPeriodStart,
-      subscription.currentPeriodEnd,
-      subscription.aiRequestLimit,
-      subscription.aiTokenLimit,
-    ],
-  );
+  const channel = options.channel ?? 'visitor';
+  const inFlightKey = options.inFlightKey ?? null;
+  const client = await postgresPool.connect();
 
-  if (reserved.rows.length === 0) {
-    // Nothing was reserved: report the limit that blocked it.
-    const usage = await postgresPool.query<{ ai_request_count: number }>(
-      `SELECT ai_request_count FROM tenant_ai_usage_periods
-       WHERE business_id = $1 AND subscription_id = $2 AND period_start = $3`,
-      [businessId, subscription.subscriptionId, subscription.currentPeriodStart],
+  try {
+    await client.query('BEGIN');
+
+    if (inFlightKey !== null) {
+      await reapStaleReservation(client, businessId, inFlightKey);
+    }
+
+    const reserved = await client.query<{ ai_request_count: number }>(
+      `INSERT INTO tenant_ai_usage_periods AS u (
+         business_id, subscription_id, period_start, period_end, ai_request_count
+       )
+       SELECT $1, $2, $3, $4, 1
+       WHERE ($5::integer IS NULL OR $5::integer > 0)
+         AND ($6::bigint IS NULL OR $6::bigint > 0)
+       ON CONFLICT (business_id, subscription_id, period_start) DO UPDATE
+         SET ai_request_count = u.ai_request_count + 1,
+             period_end = GREATEST(u.period_end, EXCLUDED.period_end),
+             updated_at = CURRENT_TIMESTAMP
+         WHERE ($5::integer IS NULL OR u.ai_request_count < $5::integer)
+           AND ($6::bigint IS NULL OR u.ai_token_count < $6::bigint)
+       RETURNING u.ai_request_count`,
+      [
+        businessId,
+        subscription.subscriptionId,
+        subscription.currentPeriodStart,
+        subscription.currentPeriodEnd,
+        subscription.aiRequestLimit,
+        subscription.aiTokenLimit,
+      ],
     );
-    const requestCount = usage.rows[0]?.ai_request_count ?? 0;
-    const requestLimitHit = subscription.aiRequestLimit !== null && requestCount >= subscription.aiRequestLimit;
 
-    throw requestLimitHit ? aiRequestLimitError() : aiTokenLimitError();
+    if (reserved.rows.length === 0) {
+      // Nothing was reserved: report the limit that blocked it.
+      const usage = await client.query<{ ai_request_count: number }>(
+        `SELECT ai_request_count FROM tenant_ai_usage_periods
+         WHERE business_id = $1 AND subscription_id = $2 AND period_start = $3`,
+        [businessId, subscription.subscriptionId, subscription.currentPeriodStart],
+      );
+      await client.query('ROLLBACK');
+      const requestCount = usage.rows[0]?.ai_request_count ?? 0;
+      const requestLimitHit = subscription.aiRequestLimit !== null && requestCount >= subscription.aiRequestLimit;
+
+      throw requestLimitHit ? aiRequestLimitError() : aiTokenLimitError();
+    }
+
+    const event = await client.query<{ id: string }>(
+      `INSERT INTO tenant_ai_usage_events (business_id, subscription_id, period_start, channel, in_flight_key)
+       VALUES ($1, $2, $3, $4, $5)
+       ON CONFLICT (business_id, in_flight_key) WHERE status = 'reserved' AND in_flight_key IS NOT NULL
+       DO NOTHING
+       RETURNING id`,
+      [businessId, subscription.subscriptionId, subscription.currentPeriodStart, channel, inFlightKey],
+    );
+
+    if (event.rows.length === 0) {
+      // The same turn is already reserved and in flight: do not count it twice.
+      await client.query('ROLLBACK');
+      throw new HttpError(409, 'AI_REQUEST_IN_PROGRESS', 'This request is already being processed.');
+    }
+
+    await client.query('COMMIT');
+
+    return {
+      businessId,
+      subscriptionId: subscription.subscriptionId,
+      periodStart: subscription.currentPeriodStart,
+      eventId: event.rows[0]!.id,
+    };
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() => undefined);
+    throw error;
+  } finally {
+    client.release();
   }
-
-  return {
-    businessId,
-    subscriptionId: subscription.subscriptionId,
-    periodStart: subscription.currentPeriodStart,
-  };
 }
 
-/** Add the tokens a completed AI call consumed to its reserved period. */
-export async function recordAiTokenUsage(reservation: AiUsageReservation, tokens: number): Promise<void> {
-  const safeTokens = Number.isFinite(tokens) && tokens > 0 ? Math.floor(tokens) : 0;
-
-  if (safeTokens === 0) {
-    return;
-  }
-
-  await postgresPool.query(
-    `UPDATE tenant_ai_usage_periods
-     SET ai_token_count = ai_token_count + $4, updated_at = CURRENT_TIMESTAMP
-     WHERE business_id = $1 AND subscription_id = $2 AND period_start = $3`,
-    [reservation.businessId, reservation.subscriptionId, reservation.periodStart, safeTokens],
+/** Refund a reservation that was abandoned (process crash) so it cannot block its key forever. */
+async function reapStaleReservation(client: Queryable, businessId: string, inFlightKey: string): Promise<void> {
+  const stale = await client.query<{ subscription_id: string; period_start: Date }>(
+    `UPDATE tenant_ai_usage_events
+     SET status = 'released', released_at = CURRENT_TIMESTAMP
+     WHERE business_id = $1 AND in_flight_key = $2 AND status = 'reserved'
+       AND created_at < CURRENT_TIMESTAMP - make_interval(secs => $3)
+     RETURNING subscription_id, period_start`,
+    [businessId, inFlightKey, STALE_RESERVATION_SECONDS],
   );
+
+  for (const row of stale.rows) {
+    await client.query(
+      `UPDATE tenant_ai_usage_periods
+       SET ai_request_count = GREATEST(ai_request_count - 1, 0), updated_at = CURRENT_TIMESTAMP
+       WHERE business_id = $1 AND subscription_id = $2 AND period_start = $3`,
+      [businessId, row.subscription_id, row.period_start],
+    );
+  }
 }
 
-/** Give back a reserved request when the turn failed before the AI service answered. */
+/**
+ * Add the tokens a completed AI call consumed to its reserved period and settle its ledger row.
+ * Exactly-once: only a still-reserved event transitions, so a repeated call adds nothing.
+ * Accepts a bare total for callers that only know the total.
+ */
+export async function recordAiTokenUsage(
+  reservation: AiUsageReservation,
+  usage: number | AiTokenUsage,
+): Promise<void> {
+  const normalized: AiTokenUsage =
+    typeof usage === 'number' ? { inputTokens: 0, outputTokens: 0, totalTokens: usage } : usage;
+  const input = safeCount(normalized.inputTokens);
+  const output = safeCount(normalized.outputTokens);
+  // Never let the total fall below the parts; the AI service's own total wins when larger.
+  const total = Math.max(safeCount(normalized.totalTokens), input + output);
+  const cost = computeAiCostMicros(input, output);
+  const client = await postgresPool.connect();
+
+  try {
+    await client.query('BEGIN');
+    const settled = await client.query(
+      `UPDATE tenant_ai_usage_events
+       SET status = 'completed', completed_at = CURRENT_TIMESTAMP,
+           input_tokens = $3, output_tokens = $4, total_tokens = $5, cost_micros = $6, cache_hit = $7
+       WHERE business_id = $1 AND id = $2 AND status = 'reserved'`,
+      [reservation.businessId, reservation.eventId, input, output, total, cost, normalized.cacheHit === true],
+    );
+
+    if ((settled.rowCount ?? 0) > 0 && total > 0) {
+      await client.query(
+        `UPDATE tenant_ai_usage_periods
+         SET ai_token_count = ai_token_count + $4, updated_at = CURRENT_TIMESTAMP
+         WHERE business_id = $1 AND subscription_id = $2 AND period_start = $3`,
+        [reservation.businessId, reservation.subscriptionId, reservation.periodStart, total],
+      );
+    }
+
+    await client.query('COMMIT');
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() => undefined);
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+/**
+ * Give back a reserved request when the turn failed before the AI service answered. Exactly-once:
+ * only a still-reserved event is refunded, so a repeated release (or a release after the usage
+ * was recorded) never decrements the counter again.
+ */
 export async function releaseAiRequest(reservation: AiUsageReservation): Promise<void> {
-  await postgresPool.query(
-    `UPDATE tenant_ai_usage_periods
-     SET ai_request_count = GREATEST(ai_request_count - 1, 0), updated_at = CURRENT_TIMESTAMP
-     WHERE business_id = $1 AND subscription_id = $2 AND period_start = $3`,
-    [reservation.businessId, reservation.subscriptionId, reservation.periodStart],
-  );
+  const client = await postgresPool.connect();
+
+  try {
+    await client.query('BEGIN');
+    const released = await client.query(
+      `UPDATE tenant_ai_usage_events
+       SET status = 'released', released_at = CURRENT_TIMESTAMP
+       WHERE business_id = $1 AND id = $2 AND status = 'reserved'`,
+      [reservation.businessId, reservation.eventId],
+    );
+
+    if ((released.rowCount ?? 0) > 0) {
+      await client.query(
+        `UPDATE tenant_ai_usage_periods
+         SET ai_request_count = GREATEST(ai_request_count - 1, 0), updated_at = CURRENT_TIMESTAMP
+         WHERE business_id = $1 AND subscription_id = $2 AND period_start = $3`,
+        [reservation.businessId, reservation.subscriptionId, reservation.periodStart],
+      );
+    }
+
+    await client.query('COMMIT');
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() => undefined);
+    throw error;
+  } finally {
+    client.release();
+  }
 }
 
 /**

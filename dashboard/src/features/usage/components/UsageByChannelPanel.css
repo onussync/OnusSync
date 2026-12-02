@@ -1,0 +1,8 @@
+.usage-panel .ui-card__body { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
+.usage-panel__allowance { margin: 0; font-size: var(--text-sm); color: var(--color-text-secondary); }
+.usage-panel__table-wrap { overflow-x: auto; }
+.usage-panel__table { width: 100%; border-collapse: collapse; font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
+.usage-panel__table th, .usage-panel__table td { padding: var(--space-2) var(--space-3); text-align: right; border-bottom: 1px solid var(--color-border); white-space: nowrap; }
+.usage-panel__table th:first-child { text-align: left; font-weight: 600; }
+.usage-panel__table tbody tr:last-child { font-weight: 600; }
+.usage-panel__note { margin: 0; font-size: var(--text-xs); color: var(--color-text-muted); }

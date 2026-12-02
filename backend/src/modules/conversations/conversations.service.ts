@@ -378,7 +378,10 @@ export async function runConversationTurn(params: {
   let usageSettled = false;
 
   try {
-    usageReservation = await reserveAiRequest(tenant.businessId);
+    usageReservation = await reserveAiRequest(tenant.businessId, {
+      channel: conversation.channel,
+      ...(input.idempotencyKey ? { inFlightKey: `${conversation.id}:${input.idempotencyKey}` } : {}),
+    });
 
     const contextMessages = await findRecentTurnContextMessages(
       tenant.businessId,
@@ -488,7 +491,16 @@ export async function runConversationTurn(params: {
     usageSettled = true;
     if (usageReservation !== null) {
       const servedFromCache = cachedTurnResult.cacheHit || aiResponse.cache?.layer === 'semantic';
-      await recordAiTokenUsage(usageReservation, servedFromCache ? 0 : aiResponse.usage.totalTokens);
+      await recordAiTokenUsage(
+        usageReservation,
+        servedFromCache
+          ? { inputTokens: 0, outputTokens: 0, totalTokens: 0, cacheHit: true }
+          : {
+              inputTokens: aiResponse.usage.inputTokens,
+              outputTokens: aiResponse.usage.outputTokens,
+              totalTokens: aiResponse.usage.totalTokens,
+            },
+      );
     }
 
     const stillActive = await findActiveConversationForTenant(tenant.businessId, conversation.id);

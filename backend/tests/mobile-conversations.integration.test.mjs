@@ -736,6 +736,13 @@ test('live mobile conversations', { skip: !databaseUrl && 'TEST_DATABASE_URL is 
     assert.equal((await v.send(v.conversationId, { content: 'two' }, key)).status, 200);
     assert.deepEqual(await usage(), [{ ai_request_count: 2, ai_token_count: 2 * TOKENS_PER_TURN }]);
     assert.equal((await u.send(u.conversationId, { content: 'three' }, nextKey())).status, 201);
+    // Mobile 09: every mobile turn is attributed to the mobile channel in the usage ledger.
+    const ledger = (await postgresPool.query(
+      `SELECT channel, status, input_tokens::int AS input_tokens, output_tokens::int AS output_tokens
+         FROM tenant_ai_usage_events WHERE business_id = $1 ORDER BY created_at, id`, [bizM])).rows;
+    assert.deepEqual(ledger.map((e) => [e.channel, e.status]), [['mobile', 'completed'], ['mobile', 'released'], ['mobile', 'completed'], ['mobile', 'completed']]);
+    assert.deepEqual([ledger[0].input_tokens, ledger[0].output_tokens], [5, 5]);
+
     const calls = aiCalls();
     const limited = await v.send(v.conversationId, { content: 'four' }, nextKey());
     assert.equal(limited.status, 429);
