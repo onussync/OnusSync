@@ -71,3 +71,7 @@ $RECYCLE.BIN/
 
 # Local reference resources
 /Resources/
+
+# Android signing material (never commit)
+*.keystore
+*.jks

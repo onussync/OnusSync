@@ -1,0 +1,54 @@
+// OnusSync Android native module: Keystore keys, Keystore-encrypted storage, Play Integrity.
+// Autolinked by the React Native CLI and by Expo prebuild/development builds.
+
+buildscript {
+  ext.onusSyncKotlinVersion = rootProject.ext.has('kotlinVersion') ? rootProject.ext.get('kotlinVersion') : '2.1.20'
+  repositories {
+    google()
+    mavenCentral()
+  }
+  dependencies {
+    classpath 'com.android.tools.build:gradle:8.7.2'
+    classpath "org.jetbrains.kotlin:kotlin-gradle-plugin:$onusSyncKotlinVersion"
+  }
+}
+
+apply plugin: 'com.android.library'
+apply plugin: 'kotlin-android'
+
+def safeExtGet(prop, fallback) {
+  rootProject.ext.has(prop) ? rootProject.ext.get(prop) : fallback
+}
+
+android {
+  namespace 'com.onussync.reactnative'
+  compileSdkVersion safeExtGet('compileSdkVersion', 35)
+
+  defaultConfig {
+    // Android Keystore EC keys and the Play Integrity library need API 23+.
+    minSdkVersion safeExtGet('minSdkVersion', 24)
+    targetSdkVersion safeExtGet('targetSdkVersion', 35)
+    // Keep rules for the security module; merged into the host app's R8 configuration.
+    consumerProguardFiles 'consumer-rules.pro'
+  }
+
+  compileOptions {
+    sourceCompatibility JavaVersion.VERSION_17
+    targetCompatibility JavaVersion.VERSION_17
+  }
+
+  kotlinOptions {
+    jvmTarget = '17'
+  }
+}
+
+repositories {
+  google()
+  mavenCentral()
+}
+
+dependencies {
+  implementation 'com.facebook.react:react-android'
+  implementation 'com.google.android.play:integrity:1.4.0'
+  implementation "org.jetbrains.kotlin:kotlin-stdlib:$onusSyncKotlinVersion"
+}
