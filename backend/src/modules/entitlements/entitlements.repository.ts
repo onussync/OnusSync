@@ -85,7 +85,7 @@ export async function assertTenantServiceAvailable(db: Queryable, businessId: st
 }
 
 /** Conversation channels that can consume the shared tenant AI allowance. */
-export type AiUsageChannel = 'playground' | 'visitor' | 'mobile';
+export type AiUsageChannel = 'playground' | 'visitor' | 'mobile' | 'web';
 
 /** A reserved AI request in one subscription period; null means the tenant is not metered. */
 export interface AiUsageReservation {
@@ -103,6 +103,8 @@ export interface ReserveAiRequestOptions {
    * key is in flight, a second one is rejected, so a duplicate delivery cannot double-count.
    */
   inFlightKey?: string;
+  /** Server-estimated maximum request budget; never accepted from a client. */
+  tokenBudget?: number;
 }
 
 /** Token counts reported by the AI service for one completed request. */
@@ -148,14 +150,16 @@ export async function reserveAiRequest(
 
   const channel = options.channel ?? 'visitor';
   const inFlightKey = options.inFlightKey ?? null;
+  const requestedTokenBudget = options.tokenBudget ?? 0;
+  if (!Number.isSafeInteger(requestedTokenBudget) || requestedTokenBudget < 0) {
+    throw new HttpError(500, 'AI_USAGE_RESERVATION_INVALID', 'AI usage reservation is invalid.');
+  }
   const client = await postgresPool.connect();
 
   try {
     await client.query('BEGIN');
 
-    if (inFlightKey !== null) {
-      await reapStaleReservation(client, businessId, inFlightKey);
-    }
+    await reapStaleReservations(client, businessId, subscription.subscriptionId, subscription.currentPeriodStart);
 
     const reserved = await client.query<{ ai_request_count: number }>(
       `INSERT INTO tenant_ai_usage_periods AS u (
@@ -195,13 +199,33 @@ export async function reserveAiRequest(
       throw requestLimitHit ? aiRequestLimitError() : aiTokenLimitError();
     }
 
+    if (subscription.aiTokenLimit !== null) {
+      const usage = await client.query<{ ai_token_count: string; reserved_tokens: string }>(
+        `SELECT u.ai_token_count::text AS ai_token_count,
+                COALESCE((SELECT sum(e.total_tokens) FROM tenant_ai_usage_events e
+                           WHERE e.business_id = u.business_id AND e.subscription_id = u.subscription_id
+                             AND e.period_start = u.period_start AND e.status = 'reserved'), 0)::text AS reserved_tokens
+           FROM tenant_ai_usage_periods u
+          WHERE u.business_id = $1 AND u.subscription_id = $2 AND u.period_start = $3`,
+        [businessId, subscription.subscriptionId, subscription.currentPeriodStart],
+      );
+      const used = BigInt(usage.rows[0]!.ai_token_count);
+      const inFlight = BigInt(usage.rows[0]!.reserved_tokens);
+      const limit = BigInt(subscription.aiTokenLimit);
+      if (used + inFlight + BigInt(requestedTokenBudget) > limit) {
+        await client.query('ROLLBACK');
+        throw aiTokenLimitError();
+      }
+    }
+
     const event = await client.query<{ id: string }>(
-      `INSERT INTO tenant_ai_usage_events (business_id, subscription_id, period_start, channel, in_flight_key)
-       VALUES ($1, $2, $3, $4, $5)
+      `INSERT INTO tenant_ai_usage_events (business_id, subscription_id, period_start, channel, in_flight_key, total_tokens)
+       VALUES ($1, $2, $3, $4, $5, $6)
        ON CONFLICT (business_id, in_flight_key) WHERE status = 'reserved' AND in_flight_key IS NOT NULL
        DO NOTHING
        RETURNING id`,
-      [businessId, subscription.subscriptionId, subscription.currentPeriodStart, channel, inFlightKey],
+      [businessId, subscription.subscriptionId, subscription.currentPeriodStart, channel, inFlightKey,
+        subscription.aiTokenLimit === null ? 0 : requestedTokenBudget],
     );
 
     if (event.rows.length === 0) {
@@ -227,22 +251,27 @@ export async function reserveAiRequest(
 }
 
 /** Refund a reservation that was abandoned (process crash) so it cannot block its key forever. */
-async function reapStaleReservation(client: Queryable, businessId: string, inFlightKey: string): Promise<void> {
+async function reapStaleReservations(
+  client: Queryable,
+  businessId: string,
+  subscriptionId: string,
+  periodStart: Date,
+): Promise<void> {
   const stale = await client.query<{ subscription_id: string; period_start: Date }>(
     `UPDATE tenant_ai_usage_events
      SET status = 'released', released_at = CURRENT_TIMESTAMP
-     WHERE business_id = $1 AND in_flight_key = $2 AND status = 'reserved'
-       AND created_at < CURRENT_TIMESTAMP - make_interval(secs => $3)
+     WHERE business_id = $1 AND subscription_id = $2 AND period_start = $3 AND status = 'reserved'
+       AND created_at < CURRENT_TIMESTAMP - make_interval(secs => $4)
      RETURNING subscription_id, period_start`,
-    [businessId, inFlightKey, STALE_RESERVATION_SECONDS],
+    [businessId, subscriptionId, periodStart, STALE_RESERVATION_SECONDS],
   );
 
-  for (const row of stale.rows) {
+  if (stale.rows.length > 0) {
     await client.query(
       `UPDATE tenant_ai_usage_periods
-       SET ai_request_count = GREATEST(ai_request_count - 1, 0), updated_at = CURRENT_TIMESTAMP
+       SET ai_request_count = GREATEST(ai_request_count - $4, 0), updated_at = CURRENT_TIMESTAMP
        WHERE business_id = $1 AND subscription_id = $2 AND period_start = $3`,
-      [businessId, row.subscription_id, row.period_start],
+      [businessId, subscriptionId, periodStart, stale.rows.length],
     );
   }
 }

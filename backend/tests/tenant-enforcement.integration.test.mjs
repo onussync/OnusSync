@@ -212,8 +212,8 @@ test('tenant suspension, subscription plan limits, and tenant isolation are enfo
 
   let tokenA;
   let conversationA;
-  await t.test('failed AI calls refund the request; the token limit blocks once reached', async () => {
-    await postgresPool.query('UPDATE subscription_plans SET ai_request_limit = NULL, ai_token_limit = 60 WHERE id = $1', [planId]);
+  await t.test('failed AI calls refund the request; the token limit blocks once remaining budget cannot cover reservation', async () => {
+    await postgresPool.query('UPDATE subscription_plans SET ai_request_limit = NULL, ai_token_limit = 3660 WHERE id = $1', [planId]);
     const s = await session(installAId, SITE_A);
     tokenA = s.json.session.token;
     conversationA = await conversation(tokenA, SITE_A);
@@ -222,8 +222,9 @@ test('tenant suspension, subscription plan limits, and tenant isolation are enfo
     assert.ok(failed.status >= 500, `expected AI failure, got ${failed.status}`);
     assert.deepEqual(await usageA(), [{ ai_request_count: 3, ai_token_count: 54 }]);
 
-    // 54 < 60: allowed, usage becomes 72; the next turn is over the token limit.
+    // 54 + ~3576 <= 3660: allowed, usage becomes 72; after setting limit to 3600, remaining budget cannot cover another turn.
     assert.equal((await turn(tokenA, SITE_A, conversationA, 'one more')).status, 201);
+    await postgresPool.query('UPDATE subscription_plans SET ai_token_limit = 3600 WHERE id = $1', [planId]);
     const blocked = await turn(tokenA, SITE_A, conversationA, 'and another');
     assert.equal(blocked.status, 429);
     assert.equal(errorCode(blocked), 'PLAN_AI_TOKEN_LIMIT_EXCEEDED');

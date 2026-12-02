@@ -215,6 +215,40 @@ test('AI usage metering, shared allowance, refunds, idempotency and reporting', 
     assert.deepEqual((await counters(bizA)).map((r) => r.ai_request_count), [5]);
   });
 
+  await t.test('concurrent token-budget reservations cannot overshoot entitlement; settling releases unused budget', async () => {
+    await reset(bizA);
+    await postgresPool.query('UPDATE subscription_plans SET ai_request_limit = NULL, ai_token_limit = 1000 WHERE id = $1', [planId]);
+    try {
+      const results = await Promise.allSettled(
+        Array.from({ length: 12 }, (_, i) =>
+          reserveAiRequest(bizA, { channel: i % 2 === 0 ? 'visitor' : 'mobile', tokenBudget: 400 }),
+        ),
+      );
+      const granted = results.filter((r) => r.status === 'fulfilled');
+      const denied = results.filter((r) => r.status === 'rejected');
+      assert.equal(granted.length, 2, 'only 2 x 400 = 800 fits inside 1000');
+      assert.equal(denied.length, 10);
+      for (const r of denied) assert.equal(r.reason.code, 'PLAN_AI_TOKEN_LIMIT_EXCEEDED');
+
+      // Settling one reservation with 50 actual tokens releases the unused 350 tokens.
+      await recordAiTokenUsage(granted[0].value, { inputTokens: 30, outputTokens: 20, totalTokens: 50 });
+      // Remaining: 1000 - 50 (used) - 400 (in-flight) = 550 >= 400 -> one more 400-token reservation fits.
+      const third = await reserveAiRequest(bizA, { channel: 'visitor', tokenBudget: 400 });
+      assert.ok(third);
+      // Remaining: 1000 - 50 - 400 - 400 = 150 < 400 -> rejected.
+      await assert.rejects(
+        reserveAiRequest(bizA, { channel: 'mobile', tokenBudget: 400 }),
+        (e) => e.code === 'PLAN_AI_TOKEN_LIMIT_EXCEEDED',
+      );
+      // Releasing an in-flight reservation returns its 400-token budget.
+      await releaseAiRequest(granted[1].value);
+      const fourth = await reserveAiRequest(bizA, { channel: 'mobile', tokenBudget: 400 });
+      assert.ok(fourth);
+    } finally {
+      await postgresPool.query('UPDATE subscription_plans SET ai_request_limit = 5, ai_token_limit = NULL WHERE id = $1', [planId]);
+    }
+  });
+
   await t.test('record and release are exactly-once; failed requests are refunded', async () => {
     await reset(bizA);
     const a = await reserveAiRequest(bizA, { channel: 'mobile' });

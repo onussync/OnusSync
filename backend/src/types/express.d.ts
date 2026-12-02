@@ -38,6 +38,16 @@ export interface MobileSessionContext {
   mobileEndUserId: string;
 }
 
+/** Verified identity of a browser Web SDK session, set by requireWebSession. */
+export interface WebSessionContext {
+  /** Stable across refresh rotation; identifies the session family. */
+  sessionId: string;
+  businessId: string;
+  webAppId: string;
+  webEndUserId: string;
+  origin: string;
+}
+
 export interface PlatformAdminContext {
   id: string;
   userId: string;
@@ -53,6 +63,7 @@ declare global {
       platformAdmin?: PlatformAdminContext;
       visitor?: VisitorContext;
       mobileSession?: MobileSessionContext;
+      webSession?: WebSessionContext;
     }
   }
 }

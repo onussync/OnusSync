@@ -30,6 +30,7 @@ interface ConversationRow {
   created_by_user_id: string | null;
   visitor_session_id: string | null;
   mobile_end_user_id: string | null;
+  web_end_user_id: string | null;
   idempotency_key: string | null;
   message_count: number;
   last_message_at: Date | null;
@@ -53,7 +54,7 @@ interface ConversationMessageRow {
 
 const CONVERSATION_COLUMNS = `
   id, business_id, location_id, assistant_id, assistant_version_id,
-  channel, status, assigned_operator_user_id, handoff_reason, created_by_user_id, visitor_session_id, mobile_end_user_id, idempotency_key,
+  channel, status, assigned_operator_user_id, handoff_reason, created_by_user_id, visitor_session_id, mobile_end_user_id, web_end_user_id, idempotency_key,
   message_count, last_message_at, retain_until, created_at, updated_at
 `;
 
@@ -76,6 +77,7 @@ function mapConversationRow(row: ConversationRow): Conversation {
     createdByUserId: row.created_by_user_id,
     visitorSessionId: row.visitor_session_id,
     mobileEndUserId: row.mobile_end_user_id,
+    webEndUserId: row.web_end_user_id,
     messageCount: row.message_count,
     lastMessageAt: row.last_message_at,
     retainUntil: row.retain_until,
@@ -459,11 +461,15 @@ export async function appendConversationMessage(params: {
   content: string;
   metadata: MessageMetadata;
   idempotencyKey: string | null;
+  operatorHandoff?: { actorUserId: string; actorRole: 'owner' | 'operator' };
 }): Promise<{ message: ConversationMessage; created: boolean }> {
   try {
     return await runInTransaction(async (client) => {
-      const convLock = await client.query<{ id: string; message_count: number }>(
-        `SELECT id, message_count
+      const convLock = await client.query<{
+        id: string; message_count: number; status: ConversationStatus;
+        assigned_operator_user_id: string | null;
+      }>(
+        `SELECT id, message_count, status, assigned_operator_user_id
          FROM conversations
          WHERE business_id = $1 AND id = $2 AND deleted_at IS NULL
          FOR UPDATE`,
@@ -472,6 +478,40 @@ export async function appendConversationMessage(params: {
 
       if (!convLock.rows[0]) {
         throw new HttpError(404, 'CONVERSATION_NOT_FOUND', 'Conversation not found.');
+      }
+
+      if (params.operatorHandoff) {
+        const conversation = convLock.rows[0];
+        if (conversation.status !== 'pending_human' && conversation.status !== 'human_active') {
+          throw new HttpError(409, 'CONVERSATION_NOT_IN_HANDOFF', 'Operator replies are allowed only while a handoff is active.');
+        }
+
+        const activeHandoff = await client.query<{
+          status: 'pending' | 'accepted'; assigned_operator_user_id: string | null;
+        }>(
+          `SELECT status, assigned_operator_user_id
+             FROM conversation_handoffs
+            WHERE business_id = $1 AND conversation_id = $2 AND status IN ('pending', 'accepted')
+            FOR UPDATE`,
+          [params.businessId, params.conversationId],
+        );
+        const handoff = activeHandoff.rows[0];
+        const consistent = handoff && (
+          conversation.status === 'pending_human'
+            ? handoff.status === 'pending'
+            : handoff.status === 'accepted' &&
+              handoff.assigned_operator_user_id === conversation.assigned_operator_user_id
+        );
+        if (!consistent) {
+          throw new HttpError(409, 'CONVERSATION_NOT_IN_HANDOFF', 'Operator replies are allowed only while a handoff is active.');
+        }
+        if (
+          conversation.status === 'human_active' && conversation.assigned_operator_user_id &&
+          conversation.assigned_operator_user_id !== params.operatorHandoff.actorUserId &&
+          params.operatorHandoff.actorRole !== 'owner'
+        ) {
+          throw new HttpError(403, 'HANDOFF_OWNED_BY_OTHER_OPERATOR', 'Only the assigned operator or business owner can reply to this conversation.');
+        }
       }
 
       if (params.idempotencyKey !== null) {
@@ -486,7 +526,7 @@ export async function appendConversationMessage(params: {
         const existing = existingResult.rows[0];
 
         if (existing) {
-          if (existing.role !== params.role || existing.content !== params.content) {
+          if (existing.role !== params.role || existing.content !== params.content || existing.author_user_id !== params.authorUserId) {
             throw new HttpError(
               409,
               'IDEMPOTENCY_KEY_CONFLICT',
@@ -1172,6 +1212,7 @@ async function lookupTurnPairByIdempotency(
   conversationId: string,
   userIdempotencyKey: string,
   expectedUserContent: string,
+  expectedConsentHash?: string,
 ): Promise<{ userMessage: ConversationMessage; assistantMessage: ConversationMessage } | null> {
   const userResult = await queryable.query<ConversationMessageRow>(
     `SELECT ${MESSAGE_COLUMNS}
@@ -1186,7 +1227,14 @@ async function lookupTurnPairByIdempotency(
     return null;
   }
 
-  if (userRow.role !== 'user' || userRow.content !== expectedUserContent) {
+  const storedConsentHash = typeof userRow.metadata?.idempotencyConsentHash === 'string'
+    ? userRow.metadata.idempotencyConsentHash
+    : null;
+  if (
+    userRow.role !== 'user' ||
+    userRow.content !== expectedUserContent ||
+    (storedConsentHash !== null && expectedConsentHash !== undefined && storedConsentHash !== expectedConsentHash)
+  ) {
     throw new HttpError(
       409,
       'IDEMPOTENCY_KEY_CONFLICT',
@@ -1223,6 +1271,7 @@ export async function findTurnByIdempotencyKey(
   conversationId: string,
   userIdempotencyKey: string,
   expectedUserContent: string,
+  expectedConsentHash?: string,
 ): Promise<{ userMessage: ConversationMessage; assistantMessage: ConversationMessage } | null> {
   return lookupTurnPairByIdempotency(
     postgresPool,
@@ -1230,6 +1279,7 @@ export async function findTurnByIdempotencyKey(
     conversationId,
     userIdempotencyKey,
     expectedUserContent,
+    expectedConsentHash,
   );
 }
 
@@ -1258,6 +1308,7 @@ export async function persistConversationTurn(params: {
   /** Staff author, or null for a visitor-authored user message. */
   authorUserId: string | null;
   userContent: string;
+  userConsentHash?: string;
   assistantContent: string;
   assistantMetadata: MessageMetadata;
   idempotencyKey: string | null;
@@ -1312,6 +1363,7 @@ export async function persistConversationTurn(params: {
           params.conversationId,
           params.idempotencyKey,
           params.userContent,
+          params.userConsentHash,
         );
 
         if (existingPair) {
@@ -1331,12 +1383,17 @@ export async function persistConversationTurn(params: {
           ? buildAssistantReplyIdempotencyKey(params.idempotencyKey)
           : null;
 
+      const userMetadata: MessageMetadata =
+        params.idempotencyKey !== null && params.userConsentHash
+          ? { idempotencyConsentHash: params.userConsentHash }
+          : {};
+
       const insertedUser = await client.query<ConversationMessageRow>(
         `INSERT INTO conversation_messages (
            business_id, conversation_id, sequence_number, role,
            author_user_id, content, metadata, idempotency_key
          )
-         VALUES ($1, $2, $3, 'user', $4, $5, '{}'::jsonb, $6)
+         VALUES ($1, $2, $3, 'user', $4, $5, $6::jsonb, $7)
          RETURNING ${MESSAGE_COLUMNS}`,
         [
           params.businessId,
@@ -1344,6 +1401,7 @@ export async function persistConversationTurn(params: {
           nextSequence,
           params.authorUserId,
           params.userContent,
+          JSON.stringify(userMetadata),
           params.idempotencyKey,
         ],
       );

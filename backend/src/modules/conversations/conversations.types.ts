@@ -5,7 +5,7 @@ export type ConversationChannel = (typeof CONVERSATION_CHANNELS)[number];
 // Channels stored on a conversation row. Mobile conversations (Mobile 07) are stored as `mobile`
 // but are presented to the AI service as `visitor` conversations: the same public-knowledge,
 // no-staff-tools policy applies. See toAiChannel in conversations.service.ts.
-export const STORED_CONVERSATION_CHANNELS = [...CONVERSATION_CHANNELS, 'mobile'] as const;
+export const STORED_CONVERSATION_CHANNELS = [...CONVERSATION_CHANNELS, 'mobile', 'web'] as const;
 export type StoredConversationChannel = (typeof STORED_CONVERSATION_CHANNELS)[number];
 
 export const CONVERSATION_STATUSES = [
@@ -39,6 +39,8 @@ export interface Conversation {
   visitorSessionId: string | null;
   /** Owning mobile end user for `mobile` conversations (Mobile 07); never serialized to staff. */
   mobileEndUserId: string | null;
+  /** Owning web end user for `web` conversations (Web SDK); never serialized to staff. */
+  webEndUserId: string | null;
   messageCount: number;
   lastMessageAt: Date | null;
   retainUntil: Date;

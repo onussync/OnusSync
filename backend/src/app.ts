@@ -5,6 +5,7 @@ import { errorHandler } from './middlewares/error-handler.js';
 import { notFound } from './middlewares/not-found.js';
 import { requestIdMiddleware } from './middlewares/request-id.js';
 import { widgetPublicRouter } from './modules/widget/widget.routes.js';
+import { webPublicRouter } from './modules/web/web.routes.js';
 import { accountStaffRouter, invitationPublicRouter, platformAccountsRouter } from './modules/account-onboarding/account-onboarding.routes.js';
 import { apiRouter } from './routes/index.js';
 import { HttpError } from './utils/http-error.js';
@@ -19,6 +20,10 @@ app.use(requestIdMiddleware);
 // Public widget API (Step 12.01): mounted before the dashboard CORS allowlist because it runs on
 // customer websites; it applies its own CORS policy and server-side origin/token checks.
 app.use('/api/v1/widget', widgetPublicRouter);
+
+// Public Web SDK API (@onus-sync/react): mounted before the dashboard CORS allowlist with its own
+// webCors policy and server-side origin/session checks.
+app.use('/api/v1/web', webPublicRouter);
 
 app.use(cors({
   credentials: true,

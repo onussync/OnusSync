@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { env } from '../../config/env.js';
 import type { AiCacheContext, AiCitation, AiTurnConsent } from '../../integrations/ai/ai-contract.js';
 import {
@@ -9,6 +9,9 @@ import {
 import { isRedisEnabled } from '../../integrations/redis/redis.js';
 import type { AuthContext, TenantContext } from '../../types/express.js';
 import { HttpError } from '../../utils/http-error.js';
+import {
+  notifyConversationClosed, notifyHandoffReply, notifyHandoffStatus,
+} from '../mobile-push/mobile-push.service.js';
 import { findAssistantVersionForTenant } from '../assistants/assistants.repository.js';
 import {
   recordAiTokenUsage,
@@ -131,13 +134,18 @@ export async function updateTenantConversationStatus(
   conversationId: string,
   status: ConversationStatus,
 ): Promise<Conversation> {
-  return updateConversationStatusForTenant({
+  const updated = await updateConversationStatusForTenant({
     businessId: tenant.businessId,
     conversationId,
     status,
     actorUserId: auth.user.id,
     actorRole: tenant.role,
   });
+  if (updated.status === 'closed') {
+    void notifyConversationClosed(tenant.businessId, conversationId, updated.messageCount);
+  }
+
+  return updated;
 }
 
 export async function getTenantConversationMessages(
@@ -209,7 +217,8 @@ export async function executeStaffConversationTurn(
 export type ConversationTurnActor =
   | { type: 'staff'; userId: string }
   | { type: 'visitor'; sessionId: string }
-  | { type: 'mobile'; endUserId: string };
+  | { type: 'mobile'; endUserId: string }
+  | { type: 'web'; endUserId: string };
 
 /** Visitors and mobile end users are untrusted customers: public knowledge, restricted tools. */
 export function isCustomerActor(actor: ConversationTurnActor): boolean {
@@ -223,7 +232,7 @@ export function isCustomerActor(actor: ConversationTurnActor): boolean {
  * path exists: the stored channel stays `mobile` for ownership, listing and analytics.
  */
 export function toAiChannel(channel: StoredConversationChannel): ConversationChannel {
-  return channel === 'mobile' ? 'visitor' : channel;
+  return channel === 'mobile' || channel === 'web' ? 'visitor' : channel;
 }
 
 export function toAiActor(actor: ConversationTurnActor): { actorType: 'staff' | 'visitor'; actorId: string } {
@@ -233,8 +242,33 @@ export function toAiActor(actor: ConversationTurnActor): { actorType: 'staff' | 
     case 'visitor':
       return { actorType: 'visitor', actorId: actor.sessionId };
     case 'mobile':
+    case 'web':
       return { actorType: 'visitor', actorId: actor.endUserId };
   }
+}
+
+/**
+ * Conservative server-side token reservation for a single call. It includes the configured
+ * maximum output, actual bounded prompt text, a default RAG context allowance and template/tool
+ * overhead. The provider's reported usage replaces this estimate when the reservation settles.
+ */
+export function estimateAiTokenReservation(input: {
+  systemInstructions: string;
+  displayName: string;
+  fallbackMessage: string;
+  messages: Array<{ content: string }>;
+  userMessage: string;
+  maxOutputTokens: number;
+}): number {
+  const promptText = [input.systemInstructions, input.displayName, input.fallbackMessage,
+    ...input.messages.map((message) => message.content), input.userMessage];
+  const estimatedInputTokens = promptText.reduce(
+    (sum, value) => sum + Math.ceil(Buffer.byteLength(value, 'utf8') / 3),
+    0,
+  );
+  const retrievalContextEstimate = Math.ceil(6000 / 3);
+  const promptOverheadEstimate = 1024;
+  return estimatedInputTokens + retrievalContextEstimate + promptOverheadEstimate + input.maxOutputTokens;
 }
 
 /**
@@ -275,6 +309,17 @@ export function resolveTurnPolicy(
  * non-empty consent text; no scope list means every scope). Anything less is no consent. This
  * is context for the model only; the executor still checks consent before any business write.
  */
+function consentIdempotencyFingerprint(consent: CreateTurnInput['consent']): string {
+  const normalized = consent
+    ? {
+        granted: consent.granted === true,
+        consentText: consent.consentText?.trim() ?? null,
+        scope: consent.scope ? [...new Set(consent.scope)].sort() : null,
+      }
+    : null;
+  return createHash('sha256').update(JSON.stringify(normalized), 'utf8').digest('hex');
+}
+
 export function verifiedConsentForAi(consent: CreateTurnInput['consent']): AiTurnConsent | null {
   if (!consent || consent.granted !== true || !consent.consentText?.trim()) {
     return null;
@@ -304,12 +349,15 @@ export async function runConversationTurn(params: {
     );
   }
 
+  const consentFingerprint = consentIdempotencyFingerprint(input.consent);
+
   if (input.idempotencyKey !== null) {
     const existingTurn = await findTurnByIdempotencyKey(
       tenant.businessId,
       conversation.id,
       input.idempotencyKey,
       input.content,
+      consentFingerprint,
     );
 
     if (existingTurn) {
@@ -378,16 +426,23 @@ export async function runConversationTurn(params: {
   let usageSettled = false;
 
   try {
-    usageReservation = await reserveAiRequest(tenant.businessId, {
-      channel: conversation.channel,
-      ...(input.idempotencyKey ? { inFlightKey: `${conversation.id}:${input.idempotencyKey}` } : {}),
-    });
-
     const contextMessages = await findRecentTurnContextMessages(
       tenant.businessId,
       conversation.id,
       assistantVersion.modelSettings.maxContextMessages,
     );
+    usageReservation = await reserveAiRequest(tenant.businessId, {
+      channel: conversation.channel,
+      tokenBudget: estimateAiTokenReservation({
+        systemInstructions: assistantVersion.systemInstructions,
+        displayName: assistantVersion.displayName,
+        fallbackMessage: assistantVersion.fallbackMessage,
+        messages: contextMessages,
+        userMessage: input.content,
+        maxOutputTokens: assistantVersion.modelSettings.maxOutputTokens,
+      }),
+      ...(input.idempotencyKey ? { inFlightKey: `${conversation.id}:${input.idempotencyKey}` } : {}),
+    });
 
     const assistantConfig = {
       displayName: assistantVersion.displayName,
@@ -611,6 +666,7 @@ export async function runConversationTurn(params: {
       channel: conversation.channel,
       authorUserId,
       userContent: input.content,
+      userConsentHash: consentFingerprint,
       assistantContent: assistantAnswer,
       assistantMetadata,
       idempotencyKey: input.idempotencyKey,
@@ -715,11 +771,15 @@ export async function acceptTenantConversationHandoff(
   auth: AuthContext,
   conversationId: string,
 ) {
-  return acceptConversationHandoff({
+  const accepted = await acceptConversationHandoff({
     businessId: tenant.businessId,
     conversationId,
     operatorUserId: auth.user.id,
   });
+  // Mobile 11: tell the customer's devices (generic push, fire-and-forget; never blocks or fails this call).
+  void notifyHandoffStatus(tenant.businessId, conversationId, 'accepted');
+
+  return accepted;
 }
 
 export async function postOperatorHandoffMessage(
@@ -755,7 +815,7 @@ export async function postOperatorHandoffMessage(
     );
   }
 
-  return appendConversationMessage({
+  const posted = await appendConversationMessage({
     businessId: tenant.businessId,
     conversationId,
     role: 'operator',
@@ -763,7 +823,14 @@ export async function postOperatorHandoffMessage(
     content: input.content,
     metadata: {},
     idempotencyKey: input.idempotencyKey,
+    operatorHandoff: { actorUserId: auth.user.id, actorRole: tenant.role },
   });
+  // Mobile 11: generic push for a newly stored reply only (an idempotent replay creates nothing new).
+  if (posted.created) {
+    void notifyHandoffReply(tenant.businessId, conversationId, posted.message.id);
+  }
+
+  return posted;
 }
 
 export async function returnTenantConversationToAi(
@@ -771,12 +838,15 @@ export async function returnTenantConversationToAi(
   auth: AuthContext,
   conversationId: string,
 ): Promise<Conversation> {
-  return returnConversationToAi({
+  const returned = await returnConversationToAi({
     businessId: tenant.businessId,
     conversationId,
     actorUserId: auth.user.id,
     actorRole: tenant.role,
   });
+  void notifyHandoffStatus(tenant.businessId, conversationId, 'returned_to_ai');
+
+  return returned;
 }
 
 export interface RetentionPurgeResult {

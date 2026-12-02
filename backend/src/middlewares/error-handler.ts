@@ -22,6 +22,13 @@ type SecurityEventType =
   | 'mobile.identity_linked'
   | 'mobile.identity_unlinked'
   | 'mobile.identity_rejected'
+  | 'web.origin_denied'
+  | 'web.session_created'
+  | 'web.session_refreshed'
+  | 'web.refresh_reuse_detected'
+  | 'web.session_logged_out'
+  | 'web.conversation_created'
+  | 'web.conversation_denied'
   | 'api.error';
 
 interface SecurityEventInput {
@@ -53,6 +60,13 @@ const SAFE_SECURITY_METADATA_KEYS: Record<SecurityEventType, readonly string[]> 
   'mobile.identity_linked': [],
   'mobile.identity_unlinked': [],
   'mobile.identity_rejected': ['errorCode'],
+  'web.origin_denied': ['errorCode'],
+  'web.session_created': [],
+  'web.session_refreshed': ['replayed'],
+  'web.refresh_reuse_detected': [],
+  'web.session_logged_out': [],
+  'web.conversation_created': [],
+  'web.conversation_denied': ['errorCode'],
   'api.error': ['method', 'statusCode', 'errorCode', 'errorName'],
 };
 
