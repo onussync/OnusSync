@@ -5,7 +5,6 @@ import { postgresPool } from '../../integrations/database/postgres.js';
 import { HttpError } from '../../utils/http-error.js';
 import type {
   Conversation,
-  ConversationChannel,
   ConversationMessage,
   ConversationStatus,
   CreateConversationInput,
@@ -14,6 +13,7 @@ import type {
   MessageMetadata,
   MessageRole,
   PaginationMeta,
+  StoredConversationChannel,
 } from './conversations.types.js';
 import { decideStatusPatch } from './status-transitions.js';
 
@@ -23,12 +23,13 @@ interface ConversationRow {
   location_id: string | null;
   assistant_id: string;
   assistant_version_id: string;
-  channel: ConversationChannel;
+  channel: StoredConversationChannel;
   status: ConversationStatus;
   assigned_operator_user_id: string | null;
   handoff_reason: string | null;
   created_by_user_id: string | null;
   visitor_session_id: string | null;
+  mobile_end_user_id: string | null;
   idempotency_key: string | null;
   message_count: number;
   last_message_at: Date | null;
@@ -52,7 +53,7 @@ interface ConversationMessageRow {
 
 const CONVERSATION_COLUMNS = `
   id, business_id, location_id, assistant_id, assistant_version_id,
-  channel, status, assigned_operator_user_id, handoff_reason, created_by_user_id, visitor_session_id, idempotency_key,
+  channel, status, assigned_operator_user_id, handoff_reason, created_by_user_id, visitor_session_id, mobile_end_user_id, idempotency_key,
   message_count, last_message_at, retain_until, created_at, updated_at
 `;
 
@@ -74,6 +75,7 @@ function mapConversationRow(row: ConversationRow): Conversation {
     handoffReason: row.handoff_reason,
     createdByUserId: row.created_by_user_id,
     visitorSessionId: row.visitor_session_id,
+    mobileEndUserId: row.mobile_end_user_id,
     messageCount: row.message_count,
     lastMessageAt: row.last_message_at,
     retainUntil: row.retain_until,
@@ -1252,7 +1254,7 @@ export async function persistConversationTurn(params: {
   businessId: string;
   conversationId: string;
   /** Channel the caller verified; the locked row must still match it. */
-  channel: ConversationChannel;
+  channel: StoredConversationChannel;
   /** Staff author, or null for a visitor-authored user message. */
   authorUserId: string | null;
   userContent: string;
@@ -1269,7 +1271,7 @@ export async function persistConversationTurn(params: {
     return await runInTransaction(async (client) => {
       const convLock = await client.query<{
         id: string;
-        channel: ConversationChannel;
+        channel: StoredConversationChannel;
         status: ConversationStatus;
       }>(
         `SELECT id, channel, status

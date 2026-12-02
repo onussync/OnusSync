@@ -4,7 +4,12 @@ import type { AuthContext, TenantContext } from '../../types/express.js';
 import { HttpError } from '../../utils/http-error.js';
 import { getBookingRequestById } from '../appointments/appointments.repository.js';
 import { findAssistantVersionForTenant } from '../assistants/assistants.repository.js';
-import { resolveTurnPolicy, type ConversationTurnActor } from '../conversations/conversations.service.js';
+import {
+  resolveTurnPolicy,
+  toAiActor,
+  toAiChannel,
+  type ConversationTurnActor,
+} from '../conversations/conversations.service.js';
 import {
   acquireConversationTurnLease,
   appendConversationMessage,
@@ -180,10 +185,14 @@ async function attemptWorkflowResume(params: {
     // The workflow resumes in the conversation's own context. For a visitor conversation that is
     // the owning visitor session with the visitor policy (public knowledge, visitor tools); the
     // staff decider is recorded in the approval audit, not in the AI delegation.
+    // Mobile conversations resume as their owning mobile end user with the same customer policy;
+    // they must never fall through to the staff policy.
     const resumeActor: ConversationTurnActor =
       conversation.channel === 'visitor' && conversation.visitorSessionId !== null
         ? { type: 'visitor', sessionId: conversation.visitorSessionId }
-        : { type: 'staff', userId: actorUserId };
+        : conversation.channel === 'mobile' && conversation.mobileEndUserId !== null
+          ? { type: 'mobile', endUserId: conversation.mobileEndUserId }
+          : { type: 'staff', userId: actorUserId };
     const resumePolicy = resolveTurnPolicy(resumeActor, assistantVersion);
 
     let answerText: string;
@@ -201,9 +210,8 @@ async function attemptWorkflowResume(params: {
           assistantId: conversation.assistantId,
           assistantVersionId: conversation.assistantVersionId,
           conversationId: conversation.id,
-          channel: conversation.channel,
-          actorType: resumeActor.type,
-          actorId: resumeActor.type === 'staff' ? resumeActor.userId : resumeActor.sessionId,
+          channel: toAiChannel(conversation.channel),
+          ...toAiActor(resumeActor),
         },
         assistant: {
           displayName: assistantVersion.displayName,

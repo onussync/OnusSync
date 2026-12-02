@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { requireTenantMembership } from '../../middlewares/tenant.js';
+import { mobileIdentityKeysRouter } from '../mobile-identity/mobile-identity.routes.js';
 import {
   handleCreateMobileApp,
   handleGetMobileApp,
@@ -23,3 +24,4 @@ mobileAppsRouter.post('/', owners, handleCreateMobileApp);
 mobileAppsRouter.get('/:mobileAppId', viewers, handleGetMobileApp);
 mobileAppsRouter.patch('/:mobileAppId', owners, handleUpdateMobileApp);
 mobileAppsRouter.put('/:mobileAppId/status', owners, handleSetMobileAppStatus);
+mobileAppsRouter.use('/:mobileAppId/identity-keys', mobileIdentityKeysRouter);

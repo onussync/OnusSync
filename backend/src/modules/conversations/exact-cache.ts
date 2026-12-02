@@ -8,6 +8,7 @@ import type {
 } from '../../integrations/ai/ai-contract.js';
 import { scopedRedisCache, type ScopedRedisCache } from '../../integrations/redis/cache.js';
 import { isRedisEnabled } from '../../integrations/redis/redis.js';
+import type { ConversationChannel } from './conversations.types.js';
 
 const NON_CACHEABLE_QUERY_PATTERN =
   /\b(my|mine|i want|i'd like|i need to|book|booking|appointment|slot|availability|available|schedule|reschedule|cancel|approve|reject|lead|contact me|call me|email me|human|operator|agent|representative|handoff)\b/i;
@@ -19,7 +20,7 @@ export interface ExactCacheIdentityInput {
   assistantVersionId: string;
   knowledgeEpoch: number;
   aiRuntimeFingerprint: string;
-  channel: 'playground' | 'visitor';
+  channel: ConversationChannel;
   assistant: AiRespondRequest['assistant'];
   userMessage: string;
 }
@@ -205,7 +206,7 @@ export async function executeWithExactCache(options: {
   assistantId: string;
   assistantVersionId: string;
   aiRuntimeFingerprint: string | null;
-  channel: 'playground' | 'visitor';
+  channel: ConversationChannel;
   assistant: AiRespondRequest['assistant'];
   userMessage: string;
   priorMessagesCount: number;

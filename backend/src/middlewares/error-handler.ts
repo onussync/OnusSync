@@ -8,6 +8,20 @@ type SecurityEventType =
   | 'auth.session_invalid'
   | 'security.permission_denied'
   | 'security.rate_limited'
+  | 'mobile.installation_registered'
+  | 'mobile.installation_rejected'
+  | 'mobile.session_created'
+  | 'mobile.session_rejected'
+  | 'mobile.session_refreshed'
+  | 'mobile.refresh_reuse_detected'
+  | 'mobile.session_revoked'
+  | 'mobile.conversation_created'
+  | 'mobile.conversation_denied'
+  | 'mobile.message_rejected'
+  | 'mobile.handoff_requested'
+  | 'mobile.identity_linked'
+  | 'mobile.identity_unlinked'
+  | 'mobile.identity_rejected'
   | 'api.error';
 
 interface SecurityEventInput {
@@ -25,6 +39,20 @@ const SAFE_SECURITY_METADATA_KEYS: Record<SecurityEventType, readonly string[]> 
   'auth.session_invalid': [],
   'security.permission_denied': ['errorCode', 'role'],
   'security.rate_limited': ['policy', 'limit'],
+  'mobile.installation_registered': [],
+  'mobile.installation_rejected': ['errorCode'],
+  'mobile.session_created': [],
+  'mobile.session_rejected': ['errorCode'],
+  'mobile.session_refreshed': [],
+  'mobile.refresh_reuse_detected': [],
+  'mobile.session_revoked': [],
+  'mobile.conversation_created': [],
+  'mobile.conversation_denied': ['errorCode'],
+  'mobile.message_rejected': ['errorCode'],
+  'mobile.handoff_requested': [],
+  'mobile.identity_linked': [],
+  'mobile.identity_unlinked': [],
+  'mobile.identity_rejected': ['errorCode'],
   'api.error': ['method', 'statusCode', 'errorCode', 'errorName'],
 };
 

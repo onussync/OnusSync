@@ -54,6 +54,7 @@ import {
 } from './conversations.repository.js';
 import type {
   Conversation,
+  ConversationChannel,
   ConversationMessage,
   ConversationStatus,
   ConversationTurnResult,
@@ -64,6 +65,7 @@ import type {
   ListMessagesQuery,
   MessageMetadata,
   PaginationMeta,
+  StoredConversationChannel,
 } from './conversations.types.js';
 
 function aiSummaryFromMetadata(metadata: MessageMetadata): ConversationTurnResult['ai'] {
@@ -206,7 +208,34 @@ export async function executeStaffConversationTurn(
  */
 export type ConversationTurnActor =
   | { type: 'staff'; userId: string }
-  | { type: 'visitor'; sessionId: string };
+  | { type: 'visitor'; sessionId: string }
+  | { type: 'mobile'; endUserId: string };
+
+/** Visitors and mobile end users are untrusted customers: public knowledge, restricted tools. */
+export function isCustomerActor(actor: ConversationTurnActor): boolean {
+  return actor.type !== 'staff';
+}
+
+/**
+ * The AI service contract only knows the `playground` and `visitor` channels and the `staff` and
+ * `visitor` actors. Mobile conversations are presented as `visitor` conversations, so the AI
+ * service (and its contract validation) applies exactly the visitor restrictions. No second AI
+ * path exists: the stored channel stays `mobile` for ownership, listing and analytics.
+ */
+export function toAiChannel(channel: StoredConversationChannel): ConversationChannel {
+  return channel === 'mobile' ? 'visitor' : channel;
+}
+
+export function toAiActor(actor: ConversationTurnActor): { actorType: 'staff' | 'visitor'; actorId: string } {
+  switch (actor.type) {
+    case 'staff':
+      return { actorType: 'staff', actorId: actor.userId };
+    case 'visitor':
+      return { actorType: 'visitor', actorId: actor.sessionId };
+    case 'mobile':
+      return { actorType: 'visitor', actorId: actor.endUserId };
+  }
+}
 
 /**
  * Tools a visitor turn may use (Step 12.01b), intersected with the assistant's own allowlist:
@@ -318,7 +347,7 @@ export async function runConversationTurn(params: {
 
   const policy = resolveTurnPolicy(actor, assistantVersion);
   const verifiedConsent = verifiedConsentForAi(input.consent);
-  if (actor.type === 'visitor' && policy.allowedKnowledgeScopes.length === 0) {
+  if (isCustomerActor(actor) && policy.allowedKnowledgeScopes.length === 0) {
     throw new HttpError(
       409,
       'PUBLIC_KNOWLEDGE_UNAVAILABLE',
@@ -408,7 +437,7 @@ export async function runConversationTurn(params: {
       assistantId: conversation.assistantId,
       assistantVersionId: conversation.assistantVersionId,
       aiRuntimeFingerprint,
-      channel: conversation.channel,
+      channel: toAiChannel(conversation.channel),
       assistant: assistantConfig,
       userMessage: input.content,
       priorMessagesCount: contextMessages.length,
@@ -426,9 +455,8 @@ export async function runConversationTurn(params: {
               assistantId: conversation.assistantId,
               assistantVersionId: conversation.assistantVersionId,
               conversationId: conversation.id,
-              channel: conversation.channel,
-              actorType: actor.type,
-              actorId: actor.type === 'staff' ? actor.userId : actor.sessionId,
+              channel: toAiChannel(conversation.channel),
+              ...toAiActor(actor),
             },
             assistant: assistantConfig,
             conversation: {
@@ -499,7 +527,7 @@ export async function runConversationTurn(params: {
       locationId: conversation.locationId,
       conversationId: conversation.id,
       userId: actor.type === 'staff' ? actor.userId : null,
-      actorType: actor.type,
+      actorType: isCustomerActor(actor) ? 'visitor' : 'staff',
       allowedTools: policy.allowedTools,
       turnIdempotencyKey: input.idempotencyKey,
       aiRequestId: aiResponse.requestId,
@@ -515,10 +543,10 @@ export async function runConversationTurn(params: {
     // Visitor turns that proposed a lead or booking: the backend result, not the model's wording,
     // decides what the visitor reads (the model wrote its reply before execution).
     const actionOutcome =
-      actor.type === 'visitor' ? await buildVisitorActionOutcome(tenant.businessId, toolExecutions) : null;
+      isCustomerActor(actor) ? await buildVisitorActionOutcome(tenant.businessId, toolExecutions) : null;
     if (actionOutcome !== null) {
       assistantAnswer = actionOutcome;
-    } else if (failedProposals.length > 0 && actor.type === 'visitor') {
+    } else if (failedProposals.length > 0 && isCustomerActor(actor)) {
       // Visitors get structured action results; the stored text carries no internal codes.
       assistantAnswer = `${aiResponse.answer}\n\n[Note: The requested action could not be completed and was not saved.]`;
     } else if (failedProposals.length > 0) {

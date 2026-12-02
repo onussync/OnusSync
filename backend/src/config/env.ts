@@ -212,6 +212,39 @@ export function validateEnv(values: NodeJS.ProcessEnv) {
   // connecting database user to be allowed to SET ROLE onussync_tenant_app.
   const tenantRlsRuntimeEnabled = booleanFlag(values, 'TENANT_RLS_RUNTIME_ENABLED', false);
 
+  // Mobile 05: Android installation registration. Attestation modes: "enforce" always requires a
+  // valid Play Integrity verdict; "app_config" requires it when the app's requireDeviceIntegrity is
+  // set; "disabled" skips it (development only). Production is always "enforce" and may not relax it.
+  const mobileAttestationModeValue = values.MOBILE_ATTESTATION_MODE ?? (nodeEnv === 'production' ? 'enforce' : 'app_config');
+  if (mobileAttestationModeValue !== 'enforce' && mobileAttestationModeValue !== 'app_config' && mobileAttestationModeValue !== 'disabled') {
+    throw new Error('MOBILE_ATTESTATION_MODE must be enforce, app_config, or disabled.');
+  }
+  if (nodeEnv === 'production' && mobileAttestationModeValue !== 'enforce') {
+    throw new Error('MOBILE_ATTESTATION_MODE must be enforce in production.');
+  }
+  const mobileAttestationMode: 'enforce' | 'app_config' | 'disabled' = mobileAttestationModeValue;
+  const mobileChallengeTtlSeconds = boundedInt(values, 'MOBILE_CHALLENGE_TTL_SECONDS', 300, 30, 900);
+  const mobileIntegrityTokenMaxAgeSeconds = boundedInt(values, 'MOBILE_INTEGRITY_TOKEN_MAX_AGE_SECONDS', 600, 30, 3600);
+  const mobileChallengesPerAppPerHour = boundedInt(values, 'MOBILE_CHALLENGES_PER_APP_PER_HOUR', 600, 1, 100_000);
+  const mobileRateLimitIpMax = boundedInt(values, 'MOBILE_RATE_LIMIT_IP_MAX', 20, 1, 1000);
+  const mobileRateLimitAppMax = boundedInt(values, 'MOBILE_RATE_LIMIT_APP_MAX', 120, 1, 10_000);
+  const mobileRateLimitWindowSeconds = boundedInt(values, 'MOBILE_RATE_LIMIT_WINDOW_SECONDS', 60, 1, 3600);
+  // Mobile 06: device sessions. Access tokens are short-lived; the refresh token's lifetime is an
+  // absolute cap per session family (rotation never extends it), after which the device signs a
+  // fresh challenge with its key.
+  const mobileAccessTokenTtlSeconds = boundedInt(values, 'MOBILE_ACCESS_TOKEN_TTL_SECONDS', 900, 60, 3600);
+  const mobileRefreshTokenTtlSeconds = boundedInt(values, 'MOBILE_REFRESH_TOKEN_TTL_SECONDS', 2_592_000, 3600, 7_776_000);
+  const mobileAuthChallengesPerDevicePerHour = boundedInt(values, 'MOBILE_AUTH_CHALLENGES_PER_DEVICE_PER_HOUR', 60, 1, 10_000);
+  const mobileAuthChallengesPerAppPerHour = boundedInt(values, 'MOBILE_AUTH_CHALLENGES_PER_APP_PER_HOUR', 6000, 1, 1_000_000);
+  // Mobile 07: conversation APIs. Rate limits are per verified end user (Redis, when enabled);
+  // the two caps are durable, database-enforced limits per end user / per conversation.
+  const mobileMessageRateLimitMax = boundedInt(values, 'MOBILE_MESSAGE_RATE_LIMIT_MAX', 10, 1, 1000);
+  const mobileApiRateLimitMax = boundedInt(values, 'MOBILE_API_RATE_LIMIT_MAX', 120, 1, 10_000);
+  const mobileMaxConversationsPerUser = boundedInt(values, 'MOBILE_MAX_CONVERSATIONS_PER_USER', 100, 1, 10_000);
+  const mobileMaxMessagesPerConversation = boundedInt(values, 'MOBILE_MAX_MESSAGES_PER_CONVERSATION', 400, 2, 100_000);
+  // Server-only Google service account (JSON) used to call playintegrity.googleapis.com. A secret:
+  // it is never logged, returned, or sent to a client.
+  const mobilePlayIntegrityServiceAccountJson = optionalServiceAccountJson(values, 'MOBILE_PLAY_INTEGRITY_SERVICE_ACCOUNT_JSON');
   return {
     port, host, nodeEnv, corsOrigins, aiServiceUrl, aiServiceTimeoutMs,
     aiInternalAuthSecret, aiInternalAuthTokenTtlSeconds, aiInternalAuthIssuer, aiInternalAuthAudience,
@@ -232,6 +265,12 @@ export function validateEnv(values: NodeJS.ProcessEnv) {
     webhookAllowLoopbackTargets, webhookSecretRotationGraceSeconds,
     retentionWorkerEnabled, retentionWorkerPollIntervalMs,
     tenantRlsRuntimeEnabled,
+    mobileAttestationMode, mobileChallengeTtlSeconds, mobileIntegrityTokenMaxAgeSeconds,
+    mobileChallengesPerAppPerHour, mobileRateLimitIpMax, mobileRateLimitAppMax, mobileRateLimitWindowSeconds,
+    mobilePlayIntegrityServiceAccountJson,
+    mobileAccessTokenTtlSeconds, mobileRefreshTokenTtlSeconds,
+    mobileAuthChallengesPerDevicePerHour, mobileAuthChallengesPerAppPerHour,
+    mobileMessageRateLimitMax, mobileApiRateLimitMax, mobileMaxConversationsPerUser, mobileMaxMessagesPerConversation,
   } as const;
 }
 
@@ -251,6 +290,30 @@ function booleanFlag(
     return false;
   }
   throw new Error(`${name} must be true or false.`);
+}
+
+function optionalServiceAccountJson(
+  values: NodeJS.ProcessEnv,
+  name: string,
+): { clientEmail: string; privateKey: string } | null {
+  const value = values[name];
+  if (value === undefined || value === '') {
+    return null;
+  }
+  try {
+    const parsed: unknown = JSON.parse(value);
+    const record = parsed as { client_email?: unknown; private_key?: unknown };
+    if (
+      typeof record.client_email !== 'string' || !record.client_email.includes('@') ||
+      typeof record.private_key !== 'string' || !record.private_key.includes('PRIVATE KEY')
+    ) {
+      throw new Error('Invalid service account.');
+    }
+    return { clientEmail: record.client_email, privateKey: record.private_key };
+  } catch {
+    // Never echo the value: it contains a private key.
+    throw new Error(`${name} must be a Google service account JSON object with client_email and private_key.`);
+  }
 }
 
 function optionalAes256Key(values: NodeJS.ProcessEnv, name: string): Buffer | null {

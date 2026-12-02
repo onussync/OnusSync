@@ -1,5 +1,12 @@
+// Channels the AI service understands (its contract is unchanged by the mobile channel).
 export const CONVERSATION_CHANNELS = ['playground', 'visitor'] as const;
 export type ConversationChannel = (typeof CONVERSATION_CHANNELS)[number];
+
+// Channels stored on a conversation row. Mobile conversations (Mobile 07) are stored as `mobile`
+// but are presented to the AI service as `visitor` conversations: the same public-knowledge,
+// no-staff-tools policy applies. See toAiChannel in conversations.service.ts.
+export const STORED_CONVERSATION_CHANNELS = [...CONVERSATION_CHANNELS, 'mobile'] as const;
+export type StoredConversationChannel = (typeof STORED_CONVERSATION_CHANNELS)[number];
 
 export const CONVERSATION_STATUSES = [
   'active',
@@ -23,13 +30,15 @@ export interface Conversation {
   locationId: string | null;
   assistantId: string;
   assistantVersionId: string;
-  channel: ConversationChannel;
+  channel: StoredConversationChannel;
   status: ConversationStatus;
   assignedOperatorUserId: string | null;
   handoffReason: string | null;
   createdByUserId: string | null;
   /** Owning visitor session for `visitor` conversations (Step 12.01); never serialized to staff. */
   visitorSessionId: string | null;
+  /** Owning mobile end user for `mobile` conversations (Mobile 07); never serialized to staff. */
+  mobileEndUserId: string | null;
   messageCount: number;
   lastMessageAt: Date | null;
   retainUntil: Date;
@@ -108,7 +117,7 @@ export interface ConversationTurnResult {
 }
 
 export interface ListConversationsFilter {
-  channel?: ConversationChannel;
+  channel?: StoredConversationChannel;
   status?: ConversationStatus;
   assistantId?: string;
   locationId?: string;

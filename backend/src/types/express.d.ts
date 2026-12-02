@@ -28,6 +28,16 @@ export interface TenantContext {
   status: TenantStatus;
 }
 
+/** Verified identity of a mobile device session, set by requireMobileSession (Mobile 06). */
+export interface MobileSessionContext {
+  /** Stable across refresh rotation; the identifier a client may use to revoke the session. */
+  sessionId: string;
+  businessId: string;
+  mobileAppId: string;
+  mobileDeviceId: string;
+  mobileEndUserId: string;
+}
+
 export interface PlatformAdminContext {
   id: string;
   userId: string;
@@ -42,6 +52,7 @@ declare global {
       tenant?: TenantContext;
       platformAdmin?: PlatformAdminContext;
       visitor?: VisitorContext;
+      mobileSession?: MobileSessionContext;
     }
   }
 }

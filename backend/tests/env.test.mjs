@@ -31,6 +31,13 @@ const webhookDefaults = {
   webhookWorkerBatchSize: 10, webhookAllowLoopbackTargets: false, webhookSecretRotationGraceSeconds: 86_400,
   retentionWorkerEnabled: false, retentionWorkerPollIntervalMs: 60_000,
   tenantRlsRuntimeEnabled: false,
+  mobileAttestationMode: 'app_config', mobileChallengeTtlSeconds: 300, mobileIntegrityTokenMaxAgeSeconds: 600,
+  mobileChallengesPerAppPerHour: 600, mobileRateLimitIpMax: 20, mobileRateLimitAppMax: 120,
+  mobileRateLimitWindowSeconds: 60, mobilePlayIntegrityServiceAccountJson: null,
+  mobileAccessTokenTtlSeconds: 900, mobileRefreshTokenTtlSeconds: 2_592_000,
+  mobileAuthChallengesPerDevicePerHour: 60, mobileAuthChallengesPerAppPerHour: 6000,
+  mobileMessageRateLimitMax: 10, mobileApiRateLimitMax: 120,
+  mobileMaxConversationsPerUser: 100, mobileMaxMessagesPerConversation: 400,
 };
 
 test('unspecified optional settings receive safe development defaults', () => {
@@ -92,6 +99,7 @@ test('valid environment values and multiple origins are parsed', () => {
     widgetSessionMaxConversations: 3, widgetSessionMaxTurns: 30,
     mcpServerEnabled: false,
     ...webhookDefaults,
+    mobileAttestationMode: 'enforce',
   });
 });
 
@@ -119,7 +127,11 @@ test('the trackable example contains valid non-secret configuration', () => {
     'AI_INTERNAL_AUTH_TOKEN_TTL_SECONDS', 'AI_SERVICE_TIMEOUT_MS', 'AI_SERVICE_URL',
     'AUTH_LOGIN_LOCKOUT_MS', 'AUTH_LOGIN_MAX_ATTEMPTS', 'AUTH_LOGIN_WINDOW_MS', 'AUTH_SESSION_TTL_MS',
     'CONVERSATION_RETENTION_DAYS', 'CORS_ORIGIN', 'DATABASE_CONNECTION_TIMEOUT_MS', 'DATABASE_IDLE_TIMEOUT_MS',
-    'DATABASE_QUERY_TIMEOUT_MS', 'DATABASE_URL', 'DOCUMENT_MAX_BYTES', 'MCP_SERVER_ENABLED', 'NODE_ENV', 'PORT',
+    'DATABASE_QUERY_TIMEOUT_MS', 'DATABASE_URL', 'DOCUMENT_MAX_BYTES', 'MCP_SERVER_ENABLED',
+    'MOBILE_ACCESS_TOKEN_TTL_SECONDS', 'MOBILE_API_RATE_LIMIT_MAX', 'MOBILE_ATTESTATION_MODE',
+    'MOBILE_MESSAGE_RATE_LIMIT_MAX', 'MOBILE_PLAY_INTEGRITY_SERVICE_ACCOUNT_JSON',
+    'MOBILE_RATE_LIMIT_APP_MAX', 'MOBILE_RATE_LIMIT_IP_MAX', 'MOBILE_REFRESH_TOKEN_TTL_SECONDS',
+    'NODE_ENV', 'PORT',
     'REDIS_COMMAND_TIMEOUT_MS', 'REDIS_CONNECT_TIMEOUT_MS', 'REDIS_ENABLED',
     'REDIS_EXACT_CACHE_ENABLED', 'REDIS_EXACT_CACHE_TTL_SECONDS', 'REDIS_KEY_PREFIX',
     'REDIS_RATE_LIMIT_AI_MAX', 'REDIS_RATE_LIMIT_AI_WINDOW_SECONDS',
