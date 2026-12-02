@@ -57,6 +57,8 @@ export interface WidgetApiOptions {
   fetchImpl?: typeof fetch;
   /** Default request timeout in milliseconds (defaults to 20,000 ms). */
   timeoutMs?: number;
+  /** Timeout for session creation requests in milliseconds (defaults to 60,000 ms, or `timeoutMs` if set). */
+  sessionTimeoutMs?: number;
   /** Timeout for AI chat turn requests in milliseconds (defaults to 60,000 ms, or `timeoutMs` if set). */
   chatTimeoutMs?: number;
 }
@@ -84,6 +86,7 @@ export interface WidgetApi {
 export function createWidgetApi(options: WidgetApiOptions): WidgetApi {
   const base = `${options.apiBaseUrl}/api/v1/widget`;
   const timeoutMs = options.timeoutMs ?? 20_000;
+  const sessionTimeoutMs = options.sessionTimeoutMs ?? options.timeoutMs ?? 60_000;
   const chatTimeoutMs = options.chatTimeoutMs ?? options.timeoutMs ?? 60_000;
   const fetchImpl = options.fetchImpl ?? ((input, init) => globalThis.fetch(input, init));
 
@@ -152,7 +155,7 @@ export function createWidgetApi(options: WidgetApiOptions): WidgetApi {
 
   return {
     createSession: (installationId) =>
-      request('POST', '/sessions', parseSession, { body: { installationId } }),
+      request('POST', '/sessions', parseSession, { body: { installationId }, timeoutMs: sessionTimeoutMs }),
     createConversation: (token) => request('POST', '/conversations', parseConversation, { token }),
     getConversation: (token, id) => request('GET', conversationPath(id), parseConversation, { token }),
     listMessages: (token, id, afterSequence) =>

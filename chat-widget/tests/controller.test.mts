@@ -354,3 +354,41 @@ test('a suspended tenant stops background polling instead of retrying every tick
   await controller.requestHandoff();
   assert.deepEqual(clock.active(), [], 'polling stays off until the widget starts again');
 });
+
+test('starting a new conversation discards in-flight responses from the previous conversation', async () => {
+  const { controller, fake, store } = createController();
+  await controller.start();
+
+  let releaseOldTurn: (() => void) | null = null;
+  fake.once('sendTurn', (_t: never, _c: never, input: { content: string }) => new Promise((resolve) => {
+    releaseOldTurn = () => resolve({
+      userMessage: message(1, 'user', input.content),
+      assistantMessage: message(2, 'assistant', 'Stale answer from old conversation'),
+      grounded: false,
+      actions: [{ toolName: 'request_appointment_booking', status: 'executed', bookingStatus: 'pending_approval' }],
+      idempotentReplay: false,
+    });
+  }));
+
+  const oldSend = controller.send('Old question');
+  while (!releaseOldTurn) await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(controller.getState().sending, true);
+
+  controller.startNewConversation();
+  assert.equal(controller.getState().sending, false);
+  assert.equal(controller.getState().messages.length, 0);
+  assert.equal(controller.getState().conversationStatus, null);
+  assert.equal(JSON.parse(store.data.get(storageKey) ?? '{}').conversationId, null);
+
+  // Send in the new conversation, then let the stale turn resolve later.
+  await controller.send('New question');
+  releaseOldTurn!();
+  await oldSend;
+
+  const state = controller.getState();
+  assert.equal(state.sending, false);
+  assert.equal(state.awaitingBookingDecision, false);
+  assert.equal(state.error, null);
+  assert.deepEqual(state.messages.map((m) => m.content), ['New question', 'Answer to: New question']);
+  assert.equal(JSON.parse(store.data.get(storageKey) ?? '{}').conversationId, 'conv-2');
+});

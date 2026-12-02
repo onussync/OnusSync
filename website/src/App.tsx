@@ -5,6 +5,7 @@ import { Header } from './components/Header'
 import { Hero } from './components/Hero'
 import { HowItWorks } from './components/HowItWorks'
 import { IndustrySolutions } from './components/IndustrySolutions'
+import { OnusSyncChat } from './components/OnusSyncChat'
 import { ProductPreview } from './components/ProductPreview'
 import { useScrollReveal } from './hooks/useScrollReveal'
 
@@ -23,6 +24,7 @@ export function App() {
         <FinalCta />
       </main>
       <Footer />
+      <OnusSyncChat />
     </div>
   )
 }

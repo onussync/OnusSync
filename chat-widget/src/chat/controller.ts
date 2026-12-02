@@ -122,6 +122,7 @@ export class ChatController {
   private open = false;
   private disposed = false;
   private starting: Promise<void> | null = null;
+  private conversationEpoch = 0;
 
   constructor(deps: ChatControllerDeps) {
     this.deps = {
@@ -210,13 +211,17 @@ export class ChatController {
   }
 
   private async restoreConversation(conversationId: string): Promise<void> {
+    const epoch = this.conversationEpoch;
     try {
       await this.withSession(async (token) => {
+        if (epoch !== this.conversationEpoch) return;
         const conversation = await this.deps.api.getConversation(token, conversationId);
+        if (epoch !== this.conversationEpoch) return;
         const messages: VisitorMessage[] = [];
         let after = 0;
         for (let page = 0; page < MAX_HISTORY_PAGES; page += 1) {
           const result = await this.deps.api.listMessages(token, conversationId, after);
+          if (epoch !== this.conversationEpoch) return;
           messages.push(...result.messages);
           after = messages.at(-1)?.sequenceNumber ?? after;
           if (!result.hasMore) break;
@@ -225,6 +230,7 @@ export class ChatController {
         this.mergeMessages(messages);
       });
     } catch (error) {
+      if (epoch !== this.conversationEpoch) return;
       // The stored conversation is gone (deleted, or never ours): continue with a fresh one.
       if (error instanceof WidgetApiError && error.status === 404) {
         this.setConversation(null);
@@ -232,7 +238,7 @@ export class ChatController {
       }
       throw error;
     }
-    this.updatePolling();
+    if (epoch === this.conversationEpoch) this.updatePolling();
   }
 
   // ------------------------------------------------------------------------------------------
@@ -292,9 +298,11 @@ export class ChatController {
     });
   }
 
-  private async ensureConversation(token: string): Promise<string> {
+  private async ensureConversation(token: string, expectedEpoch = this.conversationEpoch): Promise<string | null> {
+    if (expectedEpoch !== this.conversationEpoch) return null;
     if (this.session?.conversationId) return this.session.conversationId;
     const conversation = await this.deps.api.createConversation(token);
+    if (expectedEpoch !== this.conversationEpoch) return null;
     this.setConversation(conversation.id);
     this.update({ conversationStatus: conversation.status });
     return conversation.id;
@@ -308,9 +316,21 @@ export class ChatController {
 
   /** After a conversation is closed by staff, the next message starts a new one. */
   startNewConversation(): void {
+    this.conversationEpoch += 1;
+    this.failedSend = null;
     this.setConversation(null);
     this.stopPolling();
-    this.update({ conversationStatus: null, messages: [], pendingConsent: null, awaitingBookingDecision: false, error: null, notice: null });
+    this.update({
+      conversationStatus: null,
+      messages: [],
+      sending: false,
+      requestingHandoff: false,
+      returningToAi: false,
+      pendingConsent: null,
+      awaitingBookingDecision: false,
+      error: null,
+      notice: null,
+    });
   }
 
   // ------------------------------------------------------------------------------------------
@@ -349,6 +369,7 @@ export class ChatController {
   }
 
   private async deliver(outgoing: Outgoing, statusRefreshed = false): Promise<void> {
+    const epoch = this.conversationEpoch;
     const localId = `local-${outgoing.idempotencyKey}`;
     const noticeBefore = this.state.notice;
     this.failedSend = null;
@@ -360,10 +381,12 @@ export class ChatController {
 
     try {
       await this.withSession(async (token) => {
-        const conversationId = await this.ensureConversation(token);
+        const conversationId = await this.ensureConversation(token, epoch);
+        if (!conversationId || epoch !== this.conversationEpoch) return;
 
         if (isHandoffStatus(this.state.conversationStatus)) {
           const message = await this.deps.api.sendHandoffMessage(token, conversationId, outgoing.content, outgoing.idempotencyKey);
+          if (epoch !== this.conversationEpoch) return;
           this.removeLocal(localId);
           this.mergeMessages([message]);
           return;
@@ -375,25 +398,30 @@ export class ChatController {
           outgoing.consent ? { content: outgoing.content, consent: outgoing.consent } : { content: outgoing.content },
           outgoing.idempotencyKey,
         );
+        if (epoch !== this.conversationEpoch) return;
         this.removeLocal(localId);
         this.mergeMessages([turn.userMessage, { ...turn.assistantMessage, actions: turn.actions }]);
         this.applyActions(turn.actions, outgoing.content);
       });
+      if (epoch !== this.conversationEpoch) return;
       this.update({
         sending: false,
         ...(noticeBefore !== null && this.state.notice === noticeBefore ? { notice: null } : {}),
       });
     } catch (error) {
+      if (epoch !== this.conversationEpoch) return;
       const conflict =
         error instanceof WidgetApiError && error.status === 409 &&
         (error.code === 'CONVERSATION_NOT_ACTIVE' || error.code === 'CONVERSATION_NOT_IN_HANDOFF');
 
       // The conversation changed mode (a staff member took over or handed back): refresh the
       // status once and resend through the right endpoint with the same Idempotency-Key.
-      if (conflict && !statusRefreshed && (await this.refreshStatus()) && this.state.conversationStatus !== 'closed') {
+      if (conflict && !statusRefreshed && (await this.refreshStatus(epoch)) && this.state.conversationStatus !== 'closed') {
+        if (epoch !== this.conversationEpoch) return;
         this.removeLocal(localId);
         return this.deliver(outgoing, true);
       }
+      if (epoch !== this.conversationEpoch) return;
 
       const closed = this.state.conversationStatus === 'closed';
       this.failedSend = closed ? null : outgoing;
@@ -405,7 +433,7 @@ export class ChatController {
           : { ...this.friendly(error), operation: 'send' },
       });
     } finally {
-      this.updatePolling();
+      if (epoch === this.conversationEpoch) this.updatePolling();
     }
   }
 
@@ -431,59 +459,71 @@ export class ChatController {
 
   async requestHandoff(): Promise<void> {
     if (this.state.requestingHandoff) return;
+    const epoch = this.conversationEpoch;
     const noticeBefore = this.state.notice;
     this.update({ requestingHandoff: true, error: null });
 
     try {
       await this.withSession(async (token) => {
-        const conversationId = await this.ensureConversation(token);
+        const conversationId = await this.ensureConversation(token, epoch);
+        if (!conversationId || epoch !== this.conversationEpoch) return;
         const conversation = await this.deps.api.requestHandoff(token, conversationId);
+        if (epoch !== this.conversationEpoch) return;
         this.update({ conversationStatus: conversation.status });
       });
+      if (epoch !== this.conversationEpoch) return;
       this.update({
         requestingHandoff: false,
         ...(noticeBefore !== null && this.state.notice === noticeBefore ? { notice: null } : {}),
       });
     } catch (error) {
+      if (epoch !== this.conversationEpoch) return;
       this.update({ requestingHandoff: false, error: { ...this.friendly(error), operation: 'handoff' } });
     } finally {
-      this.updatePolling();
+      if (epoch === this.conversationEpoch) this.updatePolling();
     }
   }
 
   /** Let a visitor return to AI while the requested human handoff is still pending. */
   async continueWithAi(): Promise<void> {
     if (this.state.returningToAi || this.state.conversationStatus !== 'pending_human') return;
+    const epoch = this.conversationEpoch;
     this.update({ returningToAi: true, error: null });
 
     try {
       await this.withSession(async (token) => {
+        if (epoch !== this.conversationEpoch) return;
         const conversationId = this.session?.conversationId;
         if (!conversationId) throw new Error('The pending conversation is unavailable.');
         const conversation = await this.deps.api.returnToAi(token, conversationId);
+        if (epoch !== this.conversationEpoch) return;
         this.update({
           conversationStatus: conversation.status,
           notice: 'You are back with the AI assistant. Your next message will receive an AI reply.',
         });
       });
     } catch (error) {
+      if (epoch !== this.conversationEpoch) return;
       if (error instanceof WidgetApiError && error.status === 409 && error.code === 'HANDOFF_ALREADY_ACCEPTED') {
-        await this.refreshStatus();
+        await this.refreshStatus(epoch);
       } else {
         this.update({ error: { ...this.friendly(error), operation: 'return-to-ai' } });
       }
     } finally {
-      this.update({ returningToAi: false });
-      this.updatePolling();
+      if (epoch === this.conversationEpoch) {
+        this.update({ returningToAi: false });
+        this.updatePolling();
+      }
     }
   }
 
   /** Refresh the conversation status; returns true when it changed. */
-  private async refreshStatus(): Promise<boolean> {
+  private async refreshStatus(expectedEpoch = this.conversationEpoch): Promise<boolean> {
     const conversationId = this.session?.conversationId;
-    if (!this.session || !conversationId) return false;
+    if (!this.session || !conversationId || expectedEpoch !== this.conversationEpoch) return false;
     try {
       const conversation = await this.deps.api.getConversation(this.session.token, conversationId);
+      if (expectedEpoch !== this.conversationEpoch) return false;
       const changed = conversation.status !== this.state.conversationStatus;
       this.update({ conversationStatus: conversation.status });
       return changed;
@@ -516,6 +556,7 @@ export class ChatController {
 
   /** One polling tick: new messages after the last known sequence, and the current status. */
   async poll(): Promise<void> {
+    const epoch = this.conversationEpoch;
     const session = this.session;
     const conversationId = session?.conversationId;
     if (this.pollInFlight || this.disposed || !session || !conversationId || !this.deps.isPageVisible()) return;
@@ -529,7 +570,9 @@ export class ChatController {
     this.pollInFlight = true;
     try {
       const conversation = await this.deps.api.getConversation(session.token, conversationId);
+      if (epoch !== this.conversationEpoch) return;
       const page = await this.deps.api.listMessages(session.token, conversationId, this.lastSequence());
+      if (epoch !== this.conversationEpoch) return;
       const known = new Set(this.state.messages.map((message) => message.id));
       const fresh = page.messages.filter((message) => !known.has(message.id));
       this.mergeMessages(fresh);
@@ -542,6 +585,7 @@ export class ChatController {
         awaitingBookingDecision: this.state.awaitingBookingDecision && !fresh.some((message) => message.role === 'assistant'),
       });
     } catch (error) {
+      if (epoch !== this.conversationEpoch) return;
       if (isSessionError(error)) {
         this.resetSession(SESSION_ENDED_NOTICE);
       } else if (isServiceBlockedError(error)) {
@@ -553,7 +597,7 @@ export class ChatController {
       // Other polling failures are transient: the next tick tries again.
     } finally {
       this.pollInFlight = false;
-      this.updatePolling();
+      if (epoch === this.conversationEpoch) this.updatePolling();
     }
   }
 

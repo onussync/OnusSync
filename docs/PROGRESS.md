@@ -1,6 +1,38 @@
 # OnusSync Progress Record
 
-Last updated: 2 December 2026 (Asia/Kolkata). This record separates repository work, verification, and learning. Planned architecture does not imply implemented functionality.
+Last updated: 3 December 2026 (Asia/Kolkata). This record separates repository work, verification, and learning. Planned architecture does not imply implemented functionality.
+
+## Step 1.2 — Public website chatbot integration fix (3 December 2026)
+
+### Root causes identified
+
+- `website/src/components/HeroChatDemo.tsx` implemented a looping scripted animation (`STAGES` over hardcoded `HERO_CHAT_DEMO` in `website/src/data/landing.ts`) with non-interactive `<span>` quick replies, a non-functional input bar, and `aria-hidden="true"` around the card instead of connecting to the `/api/v1/widget` backend flow.
+- `website/index.html` hardcoded a production `<script>` tag pointing to `https://ai.tuneonus.com/onussync-widget.js`, `f789be0a-0f7f-4e76-9cb2-01a961dcde46`, and `https://onussync-backend.onrender.com`, while `<OnusSyncChat />` was disconnected in `website/src/App.tsx`. That bypassed `VITE_ONUSSYNC_*` build configuration and broke local/test environments.
+
+### Implemented
+
+- `website/index.html` & `website/src/App.tsx`: removed the hardcoded `<script>` embed from `index.html` and restored `<OnusSyncChat />` in `App.tsx` so the floating widget loads idempotently from `readOnusSyncWidgetConfig()`.
+- `website/src/config/onussync.ts`: added `resolveOnusSyncWidgetConfig(env, origin)` so explicit `VITE_ONUSSYNC_*` environment variables (including blank strings to disable the widget) are strictly validated and honored, while falling back to the public `https://ai.tuneonus.com` TuneOnus installation defaults only on `https://ai.tuneonus.com` when no `VITE_ONUSSYNC_*` variables are defined.
+- `website/src/chat/heroDemo.ts` (new) & `website/src/components/HeroChatDemo.tsx`: replaced the scripted animation with an interactive chatbot backed by `chat-widget`'s `ChatController`, `createWidgetApi`, `createSessionStorage`, `describeAction`, and safe `parseMarkdown` renderer. Uses a `hero:`-prefixed `sessionStorage` wrapper so the Hero demo never collides with the floating widget's stored session, creates sessions lazily on first user interaction (preserving visitor session quota), validates empty/whitespace input, handles loading/typing/retry/consent/handoff/error states safely without exposing internal error codes, disables `New chat` while `state.sending` is `true`, and shows an honest unavailable state when unconfigured.
+- `chat-widget/src/chat/controller.ts`, `chat-widget/src/api/client.ts`, `website/public/onussync-widget.js`: added `conversationEpoch` fencing in `ChatController` (plus `failedSend = null` on `startNewConversation()`) so in-flight responses from an earlier conversation cannot mutate a newly started conversation; added `sessionTimeoutMs` defaulting to `60_000` ms (`20_000` ms default preserved for non-session, non-turn requests) in `createWidgetApi` to accommodate Render Free Tier cold starts; rebuilt `chat-widget` and synced `website/public/onussync-widget.js`.
+- `website/vite.config.ts`, `website/src/components/Hero.tsx`, `website/src/data/landing.ts`: allowed Vite dev/build access to `../chat-widget` and removed the unused `HERO_CHAT_DEMO` scripted fixture.
+- `website/package.json`, `website/tests/hero-demo.test.mts` (new), `website/tests/chatbot-demo.browser.mjs` (new), `chat-widget/tests/api-and-config.test.mts`, `chat-widget/tests/controller.test.mts`: added unit tests (Node test runner) and mocked-API Chromium browser tests covering config resolution, storage isolation, lazy session creation, empty-message blocking, loading state, grounded replies with citations, API failure handling, `Retry` with `Idempotency-Key` reuse, `New chat` disabled during send and stale-response discarding (`conversationEpoch`), `60_000` ms session creation timeout vs `20_000` ms default timeout, token/cookie/console safety, accessibility labels/roles, and 375 px mobile layout.
+
+### Verification status
+
+- `cd website && npm run build`: passed (`tsc -b && vite build`).
+- `cd website && npm run lint`: passed (`eslint .`).
+- `cd website && npm test`: 8/8 passed (`tests/hero-demo.test.mts`).
+- `cd website && PLAYWRIGHT_MODULE_PATH=... CHROMIUM_EXECUTABLE_PATH=/usr/bin/google-chrome npm run test:browser`: 1/1 passed (`tests/chatbot-demo.browser.mjs` against temp builds and local mocked `/api/v1/widget` HTTP server).
+- `cd chat-widget && npm run typecheck && npm run lint && npm test && npm run test:browser`: typecheck/lint passed, 31/31 unit tests passed, 14/14 Chromium browser tests passed.
+- Bundle parity: `website/public/onussync-widget.js` and `chat-widget/dist/onussync-widget.js` match (`sha256: 531ad5d87864d9c67a09a57059175518f1c664850a8fbf160992462787821bb0`).
+- Read-only live feasibility probes: `GET https://ai.tuneonus.com/` (200), `GET https://ai.tuneonus.com/onussync-widget.js` (200), `GET https://onussync-backend.onrender.com/api/v1/health` (15s timeout on initial cold start, then 200 in 0.808s), and `OPTIONS https://onussync-backend.onrender.com/api/v1/widget/sessions` with `Origin: https://ai.tuneonus.com` (204 CORS allow).
+- `website/tests/live-demo.live.mjs` (against compiled backend + PostgreSQL + seeded TuneOnus tenant) and live mutating `POST /api/v1/widget/sessions` + `/turns` on `https://onussync-backend.onrender.com` were not run in this step.
+
+### Remaining / Manual verification
+
+- Verify `HeroChatDemo` and floating `onussync-widget.js` live against a running backend + AI service (local `website/.env.local` + `backend` + `ai-backend` + Qdrant, or deployed `https://ai.tuneonus.com` after deployment) to confirm real Gemini RAG replies, lead consent, and booking approval end-to-end.
+- No commit or push performed; no production environment variables or databases modified.
 
 ## Step 1.1 — Render & Compose environment configuration alignment (2 December 2026)
 

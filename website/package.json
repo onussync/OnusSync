@@ -8,6 +8,8 @@
     "build": "tsc -b && vite build",
     "lint": "eslint .",
     "preview": "vite preview",
+    "test": "node --test tests/*.test.mts",
+    "test:browser": "node --test tests/chatbot-demo.browser.mjs",
     "widget:sync": "node -e \"require('node:fs').copyFileSync('../chat-widget/dist/onussync-widget.js', 'public/onussync-widget.js')\"",
     "build:vercel": "npm ci --prefix ../chat-widget && npm run build --prefix ../chat-widget && npm run widget:sync && npm run build"
   },

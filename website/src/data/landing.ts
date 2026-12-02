@@ -199,31 +199,3 @@ export const INDUSTRY_SOLUTIONS: IndustrySolution[] = [
     exampleSource: 'Client Onboarding SOP · Timeline',
   },
 ]
-
-
-export interface HeroChatDemo {
-  customerMessage: string
-  retrieval: { label: string; source: string }
-  toolCall: { name: string; args: string; result: string }
-  reply: string
-  citation: string
-  quickReplies: string[]
-}
-
-/** Scripted sample conversation animated in the hero. Illustrative only, not live data. */
-export const HERO_CHAT_DEMO: HeroChatDemo = {
-  customerMessage: 'Can I move my booking to Friday morning? Is there a fee?',
-  retrieval: {
-    label: 'Searched knowledge base',
-    source: 'Booking & Cancellation Policy.pdf',
-  },
-  toolCall: {
-    name: 'check_availability',
-    args: "day: 'Friday'",
-    result: '10:00 AM and 11:30 AM open',
-  },
-  reply:
-    'Yes! Friday has 10:00 AM and 11:30 AM open. Rescheduling is free when you change at least 24 hours before your slot, so there is no fee.',
-  citation: 'Booking & Cancellation Policy · §2.1',
-  quickReplies: ['Book 10:00 AM', 'Talk to staff'],
-}

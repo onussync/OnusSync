@@ -66,7 +66,7 @@ export function Hero() {
             </p>
           </div>
 
-          {/* Right column: animated sample conversation */}
+          {/* Right column: live interactive assistant demo */}
           <div className="lg:col-span-6">
             <HeroChatDemo />
           </div>

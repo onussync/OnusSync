@@ -93,6 +93,25 @@ test('API errors carry the backend code and Retry-After; network, timeout, and b
   const turnResult = await splitTimeouts.sendTurn(TOKEN, 'c1', { content: 'hi' }, 'key-timeout');
   assert.equal(turnResult.assistantMessage.content, 'ok');
 
+  const sessionTimeoutOverride = createWidgetApi({
+    apiBaseUrl: 'https://api.example.com',
+    timeoutMs: 10,
+    sessionTimeoutMs: 250,
+    fetchImpl: ((input: RequestInfo | URL, init?: RequestInit) => new Promise((resolve, reject) => {
+      init?.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')));
+      if (String(input).endsWith('/sessions')) {
+        setTimeout(() => resolve(json({
+          session: { token: TOKEN, tokenType: 'Bearer', expiresAt: '2030-01-01T00:00:00.000Z' },
+          assistant: { displayName: 'A', description: null, welcomeMessage: 'Hi', language: 'en', tone: 'friendly' },
+          limits: { maxConversations: 3, maxTurns: 30 },
+        }, 201)), 25);
+      }
+    })) as typeof fetch,
+  });
+  const createdSession = await sessionTimeoutOverride.createSession(INSTALLATION_ID);
+  assert.equal(createdSession.token, TOKEN);
+  await assert.rejects(sessionTimeoutOverride.createConversation(TOKEN), { kind: 'timeout', code: 'TIMEOUT' });
+
   const garbage = createWidgetApi({ apiBaseUrl: 'https://api.example.com', fetchImpl: recordingFetch(() => new Response('<html>', { status: 200 })).fetchImpl });
   await assert.rejects(garbage.createSession(INSTALLATION_ID), { kind: 'invalid_response', code: 'INVALID_RESPONSE' });
 
@@ -164,4 +183,40 @@ test('session storage: per installation, expired or corrupt entries are dropped,
   assert.doesNotThrow(() => throwing.save(session));
   assert.equal(throwing.load(T0), null);
   assert.doesNotThrow(() => throwing.clear());
+});
+
+test('default timeouts give session creation and turns 60s while preserving 20s for other operations', async (t) => {
+  const scheduledDelays: number[] = [];
+  const originalSetTimeout = globalThis.setTimeout;
+  t.mock.method(globalThis, 'setTimeout', ((fn: (...args: unknown[]) => void, delay?: number, ...args: unknown[]) => {
+    if (typeof delay === 'number') scheduledDelays.push(delay);
+    return originalSetTimeout(fn, 0, ...args);
+  }) as typeof setTimeout);
+
+  const api = createWidgetApi({
+    apiBaseUrl: 'https://api.example.com',
+    fetchImpl: ((input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith('/sessions')) {
+        return Promise.resolve(json({
+          session: { token: TOKEN, tokenType: 'Bearer', expiresAt: '2030-01-01T00:00:00.000Z' },
+          assistant: { displayName: 'A', description: null, welcomeMessage: 'Hi', language: 'en', tone: 'friendly' },
+          limits: { maxConversations: 3, maxTurns: 30 },
+        }, 201));
+      }
+      if (url.endsWith('/conversations')) {
+        return Promise.resolve(json({ conversation: { id: 'c1', status: 'active' } }, 201));
+      }
+      return Promise.resolve(json({
+        userMessage: { id: 'u', sequenceNumber: 1, role: 'user', content: 'hi', citations: [], createdAt: 'x' },
+        assistantMessage: { id: 'a', sequenceNumber: 2, role: 'assistant', content: 'ok', citations: [], createdAt: 'x' },
+        answer: { grounded: false, status: 'completed' }, actions: [], idempotentReplay: false,
+      }));
+    }) as typeof fetch,
+  });
+
+  await api.createSession(INSTALLATION_ID);
+  await api.createConversation(TOKEN);
+  await api.sendTurn(TOKEN, 'c1', { content: 'hi' }, 'key-default-timeouts');
+  assert.deepEqual(scheduledDelays, [60_000, 20_000, 60_000]);
 });
