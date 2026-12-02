@@ -275,6 +275,21 @@ export function validateEnv(values: NodeJS.ProcessEnv) {
   // Server-only Google service account (JSON) used to call playintegrity.googleapis.com. A secret:
   // it is never logged, returned, or sent to a client.
   const mobilePlayIntegrityServiceAccountJson = optionalServiceAccountJson(values, 'MOBILE_PLAY_INTEGRITY_SERVICE_ACCOUNT_JSON');
+  // Mobile 11: FCM push. The worker is off by default; FCM credentials are server-only secrets
+  // (a Firebase service account with the Cloud Messaging send permission), never sent to clients.
+  const mobilePushWorkerEnabled = booleanFlag(values, 'MOBILE_PUSH_WORKER_ENABLED', false);
+  const mobileFcmProjectId = values.MOBILE_FCM_PROJECT_ID?.trim() || null;
+  if (mobileFcmProjectId !== null && !/^[a-z][a-z0-9-]{4,29}$/.test(mobileFcmProjectId)) {
+    throw new Error('MOBILE_FCM_PROJECT_ID must be a Firebase project ID.');
+  }
+  const mobileFcmServiceAccountJson = optionalServiceAccountJson(values, 'MOBILE_FCM_SERVICE_ACCOUNT_JSON');
+  const mobilePushMaxAttempts = boundedInt(values, 'MOBILE_PUSH_MAX_ATTEMPTS', 5, 1, 10);
+  const mobilePushRetryBaseSeconds = boundedInt(values, 'MOBILE_PUSH_RETRY_BASE_SECONDS', 30, 1, 3600);
+  const mobilePushLeaseSeconds = boundedInt(values, 'MOBILE_PUSH_LEASE_SECONDS', 60, 10, 600);
+  const mobilePushPollIntervalMs = boundedInt(values, 'MOBILE_PUSH_POLL_INTERVAL_MS', 5000, 100, 60_000);
+  const mobilePushBatchSize = boundedInt(values, 'MOBILE_PUSH_BATCH_SIZE', 20, 1, 200);
+  const mobilePushRateLimitMax = boundedInt(values, 'MOBILE_PUSH_RATE_LIMIT_MAX', 30, 1, 1000);
+
   return {
     port, host, nodeEnv, corsOrigins, aiServiceUrl, aiServiceTimeoutMs,
     aiInternalAuthSecret, aiInternalAuthTokenTtlSeconds, aiInternalAuthIssuer, aiInternalAuthAudience,
@@ -299,6 +314,9 @@ export function validateEnv(values: NodeJS.ProcessEnv) {
     mobileAttestationMode, mobileChallengeTtlSeconds, mobileIntegrityTokenMaxAgeSeconds,
     mobileChallengesPerAppPerHour, mobileRateLimitIpMax, mobileRateLimitAppMax, mobileRateLimitWindowSeconds,
     mobilePlayIntegrityServiceAccountJson,
+    mobilePushWorkerEnabled, mobileFcmProjectId, mobileFcmServiceAccountJson,
+    mobilePushMaxAttempts, mobilePushRetryBaseSeconds, mobilePushLeaseSeconds,
+    mobilePushPollIntervalMs, mobilePushBatchSize, mobilePushRateLimitMax,
     mobileAccessTokenTtlSeconds, mobileRefreshTokenTtlSeconds,
     mobileAuthChallengesPerDevicePerHour, mobileAuthChallengesPerAppPerHour,
     mobileMessageRateLimitMax, mobileApiRateLimitMax, mobileMaxConversationsPerUser, mobileMaxMessagesPerConversation,

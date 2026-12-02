@@ -12,6 +12,7 @@ import { mobileAuthRouter } from '../modules/mobile-auth/mobile-auth.routes.js';
 import { mobileConfigRouter } from '../modules/mobile-config/mobile-config.routes.js';
 import { mobileConversationsRouter } from '../modules/mobile-conversations/mobile-conversations.routes.js';
 import { mobileIdentityRouter } from '../modules/mobile-identity/mobile-identity.routes.js';
+import { mobilePushRouter } from '../modules/mobile-push/mobile-push.routes.js';
 import { mobileInstallationsRouter } from '../modules/mobile-installations/mobile-installations.routes.js';
 import { platformAdminRouter } from '../modules/platform-admin/platform-admin.routes.js';
 import { internalRetrievalRouter } from '../modules/retrieval/retrieval.routes.js';
@@ -35,6 +36,8 @@ apiRouter.use('/mobile/auth', mobileAuthRouter);
 apiRouter.use('/mobile/conversations', mobileConversationsRouter);
 // Mobile 08: optional verified customer identity, authenticated by a Mobile 06 access token.
 apiRouter.use('/mobile/identity', mobileIdentityRouter);
+// Mobile 11: FCM token registration and notification preferences, authenticated by a Mobile 06 access token.
+apiRouter.use('/mobile/push', mobilePushRouter);
 apiRouter.use('/platform', platformAdminRouter);
 apiRouter.use('/internal/appointments', internalAppointmentsRouter);
 apiRouter.use('/internal/ingestion-jobs', internalIngestionJobsRouter);

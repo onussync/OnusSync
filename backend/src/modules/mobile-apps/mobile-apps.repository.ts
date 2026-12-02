@@ -340,6 +340,16 @@ export async function setMobileAppStatusForTenant(
           [businessId, appId],
         );
         revokedSessionCount = revoked.rowCount ?? 0;
+        // Mobile 11: a disabled app gets no push notifications; its tokens are removed with its sessions.
+        await client.query(
+          'DELETE FROM mobile_push_tokens WHERE business_id = $1 AND mobile_app_id = $2',
+          [businessId, appId],
+        );
+        await client.query(
+          `UPDATE mobile_push_deliveries SET status = 'skipped', last_error_code = 'app_disabled'
+            WHERE business_id = $1 AND mobile_app_id = $2 AND status = 'queued'`,
+          [businessId, appId],
+        );
       }
 
       await insertAuditEvent(client, {

@@ -5,6 +5,7 @@ import { env } from './config/env.js';
 import { closeDatabasePool } from './integrations/database/postgres.js';
 import { closeRedisClient } from './integrations/redis/redis.js';
 import { startRetentionWorker, stopRetentionWorker } from './modules/conversations/retention.worker.js';
+import { startMobilePushWorker, stopMobilePushWorker } from './modules/mobile-push/mobile-push.worker.js';
 import { startWebhookWorker, stopWebhookWorker } from './modules/webhooks/webhooks.worker.js';
 
 const host = env.host;
@@ -29,6 +30,12 @@ server.listen(env.port, host, () => {
   if (env.webhookWorkerEnabled) {
     startWebhookWorker();
     console.info('Webhook delivery worker started.');
+  }
+  // Opt-in (MOBILE_PUSH_WORKER_ENABLED=false by default): sends queued FCM notifications.
+  if (env.mobilePushWorkerEnabled) {
+    console.info(startMobilePushWorker()
+      ? 'Mobile push worker started.'
+      : 'Mobile push worker not started: MOBILE_FCM_PROJECT_ID and MOBILE_FCM_SERVICE_ACCOUNT_JSON are required.');
   }
   // Opt-in (RETENTION_WORKER_ENABLED=false by default): purges expired conversations and checkpoints.
   if (env.retentionWorkerEnabled) {
@@ -66,6 +73,7 @@ function shutdown(signal: NodeJS.Signals): void {
     try {
       // Let an in-flight delivery or retention batch record its outcome before the pool closes.
       await stopWebhookWorker();
+      await stopMobilePushWorker();
       await stopRetentionWorker();
     } catch {
       console.error('Webhook worker shutdown failed.');
