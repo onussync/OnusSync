@@ -143,7 +143,7 @@ function RecentConversationsCard({ membership }: { membership: UserMembershipSum
 
   return (
     <Card className="overview-activity__card">
-      <CardHeader title="Recent conversations" subtitle="Latest visitor and playground activity in this workspace." />
+      <CardHeader title="Recent conversations" subtitle="Latest visitor, mobile, and playground activity in this workspace." />
       <CardBody>
         <ActivityBody state={state} retry={retry} loadingLabel="Loading recent conversations" errorTitle="Unable to load conversations">
           {({ conversations }: { conversations: Conversation[] }) =>
@@ -162,7 +162,7 @@ function RecentConversationsCard({ membership }: { membership: UserMembershipSum
                         <span className="overview-activity__icon" aria-hidden="true"><Icon name="message" size={15} /></span>
                         <span className="overview-activity__main">
                           <span className="overview-activity__title">
-                            {conversation.channel === 'visitor' ? 'Visitor chat' : 'Playground chat'}
+                            {{ visitor: 'Visitor chat', mobile: 'Mobile chat', playground: 'Playground chat' }[conversation.channel]}
                           </span>
                           <span className="overview-activity__meta">
                             {conversation.messageCount} {conversation.messageCount === 1 ? 'message' : 'messages'} · Updated {formatActivityTime(conversation.updatedAt)}

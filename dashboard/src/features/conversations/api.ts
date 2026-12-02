@@ -1,10 +1,10 @@
 import { apiRequest, ApiClientError, type ApiRequestOptions } from '../../services/api/client.ts';
 import type { UserMembershipSummary } from '../auth/types';
-import { STATUSES, type Conversation, type ConversationHandoff, type Message, type Pagination, type Turn, type TurnConsentPayload } from './types.ts';
+import { CHANNELS, STATUSES, type Conversation, type ConversationHandoff, type Message, type Pagination, type Turn, type TurnConsentPayload } from './types.ts';
 const record = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 export function isConversation(v: unknown, businessId: string): v is Conversation {
   return record(v) && v.businessId === businessId && ['id', 'assistantId', 'assistantVersionId', 'createdAt', 'updatedAt'].every(k => typeof v[k] === 'string')
-    && (v.locationId === null || typeof v.locationId === 'string') && ['playground', 'visitor'].includes(String(v.channel))
+    && (v.locationId === null || typeof v.locationId === 'string') && CHANNELS.includes(v.channel as typeof CHANNELS[number])
     && (v.assignedOperatorUserId === undefined || v.assignedOperatorUserId === null || typeof v.assignedOperatorUserId === 'string')
     && (v.handoffReason === undefined || v.handoffReason === null || typeof v.handoffReason === 'string')
     && STATUSES.includes(v.status as typeof STATUSES[number]) && Number.isInteger(v.messageCount);

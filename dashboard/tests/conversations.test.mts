@@ -8,8 +8,11 @@ const membership={businessId:'b',businessName:'Business',membershipId:'m',role:'
 const conversation={id:'c',businessId:'b',assistantId:'a',assistantVersionId:'v',locationId:null,channel:'playground',status:'active',messageCount:0,createdAt:'2026-11-27',updatedAt:'2026-11-27'};
 const message={id:'msg',businessId:'b',conversationId:'c',sequenceNumber:1,role:'user',content:'Hello',metadata:{},createdAt:'2026-11-27'};
 const json=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status,headers:{'Content-Type':'application/json'}});
-test('conversation and message contracts reject wrong tenant, status, role and thread',()=>{
+test('conversation and message contracts reject wrong tenant, status, channel, role and thread',()=>{
  assert.equal(isConversation(conversation,'b'),true);assert.equal(isConversation({...conversation,businessId:'foreign'},'b'),false);
+ assert.equal(isConversation({...conversation,channel:'visitor'},'b'),true);
+ assert.equal(isConversation({...conversation,channel:'mobile'},'b'),true);
+ assert.equal(isConversation({...conversation,channel:'sms'},'b'),false);
  assert.equal(isConversation({...conversation,status:'deleted'},'b'),false);
  assert.equal(isMessage(message,'b','c'),true);assert.equal(isMessage({...message,conversationId:'other'},'b','c'),false);
  assert.equal(isMessage({...message,role:'admin'},'b','c'),false);

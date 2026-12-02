@@ -1,8 +1,10 @@
+export const CHANNELS = ['playground', 'visitor', 'mobile'] as const;
+export type ConversationChannel = typeof CHANNELS[number];
 export const STATUSES = ['active', 'pending_human', 'human_active', 'closed'] as const;
 export type ConversationStatus = typeof STATUSES[number];
 export interface Conversation {
   id: string; businessId: string; assistantId: string; assistantVersionId: string;
-  locationId: string | null; channel: 'playground' | 'visitor'; status: ConversationStatus;
+  locationId: string | null; channel: ConversationChannel; status: ConversationStatus;
   assignedOperatorUserId?: string | null; handoffReason?: string | null;
   messageCount: number; createdAt: string; updatedAt: string;
 }
