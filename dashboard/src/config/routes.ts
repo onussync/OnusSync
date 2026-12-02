@@ -14,6 +14,7 @@ export const ROUTES = {
   approvals: '/approvals',
   conversations: '/conversations',
   widget: '/widget',
+  mobileApps: '/mobile-apps',
   billing: '/billing',
   diagnostics: '/diagnostics',
 } as const;
@@ -107,6 +108,14 @@ export const DASHBOARD_NAV_ITEMS: readonly NavItemConfig[] = [
     label: 'Chat Widget',
     description: 'Choose and preview the visitor chat template for each website installation.',
     icon: 'message',
+    implemented: true,
+    section: 'workspace',
+  },
+  {
+    path: ROUTES.mobileApps,
+    label: 'Mobile Apps',
+    description: 'Register Android apps, copy their public app IDs, and enable or disable them.',
+    icon: 'smartphone',
     implemented: true,
     section: 'workspace',
   },

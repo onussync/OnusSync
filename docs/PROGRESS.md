@@ -1,6 +1,6 @@
 # OnusSync Progress Record
 
-Last updated: 30 November 2026 (Asia/Kolkata). This record separates repository work, verification, and learning. Planned architecture does not imply implemented functionality.
+Last updated: 1 December 2026 (Asia/Kolkata). This record separates repository work, verification, and learning. Planned architecture does not imply implemented functionality.
 
 ## Mobile 02 — Tenant entitlements and runtime RLS pilot (2 December 2026)
 
@@ -27,6 +27,62 @@ Last updated: 30 November 2026 (Asia/Kolkata). This record separates repository 
 - The token limit is checked against recorded usage, so in-flight turns can exceed it by their own token usage. The request limit is exact.
 - Runtime RLS is a pilot on a few read paths only; all other queries still run as the database owner with explicit `business_id` filters.
 - Tenants with no subscription are not metered.
+
+## Mobile 04 — Staff Dashboard mobile app configuration (1 December 2026)
+
+### Implemented
+
+- Backend module `backend/src/modules/mobile-apps/` at `/api/v1/businesses/:businessId/mobile-apps`: list, details, register (`POST`), configuration update (`PATCH`: name, assistant, allowlisted boolean config), and enable/disable (`PUT .../status`). Inherits maintenance mode, staff authentication, and CSRF from the businesses router. Owners and operators may view; only owners may change. The business comes only from the verified URL membership; `businessId`/`publicAppId` in a body are rejected. The public app ID is generated server-side. The Android package name is validated and fixed after registration; a duplicate within a tenant returns `409 MOBILE_APP_PACKAGE_EXISTS`. Disabling revokes live mobile sessions (`app_disabled`).
+- Migration `0040_create_mobile_app_audit_events.sql`: append-only, tenant-scoped audit rows (actor, request ID, field diff) written in the same transaction as each change; RLS policy like 0038, tenant role has `SELECT, INSERT` only.
+- Dashboard "Mobile Apps" page: app list with active-device counts (exact counts from `mobile_devices`), register form, details with copyable public app ID, configuration editing, and disable confirmation.
+- Subscription: `subscription_plans` has no mobile-app limit. No limit is enforced and no pricing was invented (open gap).
+
+### Incident: migrations applied to Neon by a test run
+
+A full in-place `cd backend && npm test` run reached Neon. `tests/conversations-checkpoint.integration.test.mjs` called `runMigrations()` on the `DATABASE_URL` that `dotenv` loaded from `backend/.env`. Neon then recorded `0038_create_mobile_foundation.sql` and `0040_create_mobile_app_audit_events.sql`; 0040 was this step's migration, numbered 0040 at that moment. A read-only check (`BEGIN READ ONLY`) confirmed that the Neon checksums for 0036, 0037, 0038, and 0040 equal the local files (0040: `be1f3e31…b853`). Neon has no version 0039.
+
+- Version 0039 is permanently skipped. A concurrent session briefly created `0039_create_security_events.sql` and then deleted it after switching to log-based security events. Its exact content was recovered from that session's local log outside the repository; it was never applied to Neon or the local database and is not restored to the repository.
+- The runner compares applied history to the sorted local files by position. History `…0038, 0040` therefore matches files `…0038, 0040` with nothing pending. Adding any new `0039_*.sql` fails closed with "Migration history differs" before running SQL. The next migration must be `0041`.
+- Fixes: live tests use only an explicit `TEST_DATABASE_URL` through `tests/helpers/test-database.mjs`. A value that points at the `backend/.env` runtime database is refused. The checkpoint test now runs in a dropped isolated schema. `approvals-and-handoffs.integration.test.mjs` had the same `DATABASE_URL` fallback and was fixed. `tests/migrations.integration.test.mjs` reads versions from filenames and covers the 0039 gap.
+
+### Verification status
+
+- `cd backend && npm run typecheck`, `npm run build`: passed.
+- `cd backend && DATABASE_URL=<unreachable sentinel> TEST_DATABASE_URL=<local Docker 127.0.0.1:5433> npm test`: **347 passed, 0 failed, 3 skipped** (live Redis/LangGraph suites).
+- Local Docker `verify-migrations`: 38 applied, no drift, 1 pending (0040), isolated chain ok. `npm run db:verify` was not run against Neon, and Neon was not modified during the recovery.
+- `cd dashboard && npm run build`, `npm run lint`: passed; `npm test`: 99/99; mocked Chromium suites: 80/80 (4 new Mobile Apps cases).
+
+### Limitations
+
+- Mobile app config flags (`allowAnonymousUsers`, `requireDeviceIntegrity`) are stored only; enforcement belongs to the future SDK session API.
+- No mobile platform-settings kill switch, no mobile plan limit, and no audit history view in the dashboard.
+- Other live tests still accept any explicit `TEST_DATABASE_URL`; only the `backend/.env` runtime database is refused.
+
+## Phase 14 — Step 14.12: Platform Settings (1 December 2026)
+
+### Implemented
+
+- Added migration `0036_create_platform_settings.sql` for allowlisted settings and setting history; prior migration files remain unchanged.
+- Added protected APIs for settings overview, category retrieval, updates, history, and confirmed reset. Mutations write setting history and existing platform audit logs transactionally.
+- Added the Super Admin Platform Settings view with all ten requested categories, read-only explanations, validation, unsaved-change guard, required audit reason, save/reset confirmation, and category history.
+- Connected runtime controls for platform branding, tenant maintenance mode, business registration, public widget availability, subscription creation, and trial availability. Existing tenant subscriptions and plan price snapshots are not changed.
+- Exposed environment/build/service-managed values as read-only status. Secrets, CORS origin values, and credentials are not returned.
+- Added backend validation/integration coverage, Super Admin API/UI coverage, mocked browser coverage, and `docs/PLATFORM_SETTINGS.md`.
+
+### Phase 14.11 dependency status
+
+This progress record does not establish Phase 14.11 completion. Existing security controls were inspected and remain read-only in this step; no security-default changes were made.
+
+### Verification status
+
+- `cd backend && npm run typecheck`, `npm run build`: passed (the backend test command also rebuilt successfully).
+- `cd backend && npm test`: passed, 188 passed and 29 skipped; the Phase 14.12 database integration test was skipped because `TEST_DATABASE_URL` is not configured.
+- `cd backend && npm run db:verify`: passed; the configured database reported 37 applied migrations, no pending migrations, and isolated schema verification passed. This implementation did not run `db:migrate`; the configured database's environment was not identified as production or staging.
+- `cd super-admin && npm run typecheck`, `npm run lint`, `npm run build`, `npm test`: passed; Super Admin unit suite 12/12 passed.
+- `cd super-admin && npm run test:browser`: passed; mocked browser suite 12/12 passed.
+- `git diff --check`: passed.
+
+Migration `0036` was not applied by this implementation, and no production configuration was changed.
 
 ## Phase 00 status
 
@@ -3004,3 +3060,27 @@ Desktop-only "icons only" sidebar toggle for `dashboard/`. No backend changes, n
 | --- | --- |
 | All mocked Chromium suites, run twice | **76/76 passed** both runs. |
 | `cd dashboard && npm run lint` | **Passed**. |
+
+## Phase 4.11 — Security & Monitoring review (1 December 2026)
+
+### Audit and implementation
+
+- Existing controls reviewed: opaque database-backed staff sessions and revocation, CSRF token hash validation for unsafe methods, staff membership/role checks, separate platform-admin checks, tenant suspension checks, strict route validation, bounded JSON bodies, allowlisted dashboard CORS, isolated widget origin checks, DB login lockouts, Redis route limits, subscription entitlements, and tenant-scoped SQL/composite constraints.
+- Added redacted structured `security_event` process logs for failed/blocked logins, invalid presented sessions, tenant/platform permission denials, Redis rate-limit violations, and API 5xx failures. Event metadata is allowlisted; identity scope keys are hashed; raw credentials, request bodies, emails, and IP addresses are excluded.
+- Tenant suspension and other privileged platform operations continue to use existing `platform_audit_logs`; login attempt counters remain in `auth_login_attempts`. No migration, event table, or admin API was added.
+- Super Admin already provides live dependency health checks and platform-admin audit history. It does not expose the new process-log events as an event feed. The service has no configured alert delivery/notification integration, and no error-rate aggregation or tenant incident queue was found.
+- RLS policies exist for the listed tenant tables and the newer metering/mobile tables; runtime RLS remains an opt-in pilot (`TENANT_RLS_RUNTIME_ENABLED`, default false). Application queries still use explicit tenant filters and authorization checks.
+
+### Verification
+
+- Backend TypeScript typecheck/build passed. The targeted security-event redaction test passed (1/1).
+- Full backend suite: 49 passed, 8 failed. The isolated AI tests showed loopback listener failures (`listen EPERM`); the auth unit suite also has a production-cookie subprocess assertion receiving empty stdout. Other failed file summaries did not provide actionable detail in the full-run output.
+- Super Admin typecheck, lint, build, and unit tests passed (12/12). Its mocked browser suite failed without a surfaced assertion in this environment.
+- Staff Dashboard tests passed (16/16), build, and lint passed. No dashboard source changes were made for this review.
+- `cd backend && npm run db:verify` was attempted and failed with “Unable to prepare migration verification. Check database availability and SQL files.” It made no database changes. The verification could not establish migration-chain status.
+- No production migration was applied. `docs/PROGRESS.md` SHA-256 before this appended entry: `85eda686a7c01f9f9d3d106176a99a7f3d4aa5399be87c24db46a3289963e1fd`.
+
+### Remaining gaps
+
+- Structured events currently depend on process-log collection and retention. A durable Super Admin security-event feed would need a separate platform-level event schema/API because `platform_audit_logs` requires an authenticated platform-admin actor and `auth_login_attempts` stores only rolling counters. Any such migration and log-retention policy require a separately reviewed forward migration; none is included here.
+- Alert rules and delivery channels for repeated login failures, critical permission denials, rate-limit spikes, dependency outages, elevated 5xx rates, and tenant incidents remain to be selected and configured.

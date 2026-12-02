@@ -12,6 +12,7 @@ import { DashboardHomePage } from './pages/DashboardHomePage';
 import { DiagnosticsPage } from './pages/DiagnosticsPage';
 import { LocationsPage } from './pages/LocationsPage';
 import { LoginPage } from './pages/LoginPage';
+import { MobileAppsPage } from './pages/MobileAppsPage';
 import { ModulePlaceholderPage } from './pages/ModulePlaceholderPage';
 import { AssistantsPage } from './pages/AssistantsPage';
 import { ApprovalsPage } from './pages/ApprovalsPage';
@@ -68,6 +69,7 @@ function DashboardRoutes() {
           <Route path={ROUTES.conversations} element={<ConversationsPage />} />
           <Route path={ROUTES.billing} element={<BillingPage />} />
           <Route path={ROUTES.widget} element={<WidgetPage />} />
+          <Route path={ROUTES.mobileApps} element={<MobileAppsPage />} />
           <Route
             path={ROUTES.diagnostics}
             element={<DiagnosticsPage system={system} onRefreshStatus={system.refresh} />}

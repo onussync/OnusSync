@@ -30,6 +30,7 @@ export type IconName =
   | 'fileText'
   | 'upload'
   | 'more'
+  | 'smartphone'
   | 'creditCard';
 
 interface IconProps extends SVGProps<SVGSVGElement> {
@@ -227,6 +228,8 @@ export function Icon({ name, size = 16, ...props }: IconProps) {
       );
     case 'more':
       return <svg {...common}><circle cx="12" cy="5" r="1" /><circle cx="12" cy="12" r="1" /><circle cx="12" cy="19" r="1" /></svg>;
+    case 'smartphone':
+      return <svg {...common}><rect x="5" y="2" width="14" height="20" rx="2" /><path d="M12 18h.01" /></svg>;
     case 'creditCard':
       return <svg {...common}><rect x="2" y="4" width="20" height="16" rx="2" /><path d="M2 10h20M7 15h3" /></svg>;
     case 'send':
