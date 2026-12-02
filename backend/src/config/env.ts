@@ -207,6 +207,11 @@ export function validateEnv(values: NodeJS.ProcessEnv) {
     3_600_000,
   );
 
+  // Mobile 12: number of reverse-proxy hops in front of the app (Render = 1). Every per-IP rate
+  // limiter keys on req.ip, which behind a proxy is the proxy's address unless Express is told how
+  // many hops to trust. 0 (default) trusts none, so X-Forwarded-For can never be spoofed.
+  const trustProxyHops = boundedInt(values, 'TRUST_PROXY_HOPS', 0, 0, 5);
+
   // Mobile 02: opt-in runtime RLS pilot. When true, selected read paths run through
   // runWithTenantRls (SET LOCAL ROLE onussync_tenant_app + app.current_business_id). Requires the
   // connecting database user to be allowed to SET ROLE onussync_tenant_app.
@@ -269,6 +274,7 @@ export function validateEnv(values: NodeJS.ProcessEnv) {
     webhookAllowLoopbackTargets, webhookSecretRotationGraceSeconds,
     retentionWorkerEnabled, retentionWorkerPollIntervalMs,
     tenantRlsRuntimeEnabled,
+    trustProxyHops,
     mobileAttestationMode, mobileChallengeTtlSeconds, mobileIntegrityTokenMaxAgeSeconds,
     mobileChallengesPerAppPerHour, mobileRateLimitIpMax, mobileRateLimitAppMax, mobileRateLimitWindowSeconds,
     mobilePlayIntegrityServiceAccountJson,

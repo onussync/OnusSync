@@ -11,6 +11,8 @@ import { HttpError } from './utils/http-error.js';
 export const app = express();
 
 app.disable('x-powered-by');
+// Needed for correct per-client rate limiting behind a reverse proxy; 0 trusts no forwarded headers.
+app.set('trust proxy', env.trustProxyHops);
 app.use(requestIdMiddleware);
 
 // Public widget API (Step 12.01): mounted before the dashboard CORS allowlist because it runs on

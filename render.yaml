@@ -62,3 +62,11 @@ services:
         value: "true"
       - key: WEBHOOK_ALLOW_LOOPBACK_TARGETS
         value: "false"
+      # Mobile 12: Render puts exactly one proxy in front of the service; required for per-client rate limits.
+      - key: TRUST_PROXY_HOPS
+        value: "1"
+      - key: MOBILE_ATTESTATION_MODE
+        value: enforce
+      # Mobile Play Integrity needs MOBILE_PLAY_INTEGRITY_SERVICE_ACCOUNT_JSON (secret).
+      - key: MOBILE_PLAY_INTEGRITY_SERVICE_ACCOUNT_JSON
+        sync: false

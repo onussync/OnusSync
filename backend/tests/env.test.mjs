@@ -31,6 +31,7 @@ const webhookDefaults = {
   webhookWorkerBatchSize: 10, webhookAllowLoopbackTargets: false, webhookSecretRotationGraceSeconds: 86_400,
   retentionWorkerEnabled: false, retentionWorkerPollIntervalMs: 60_000,
   tenantRlsRuntimeEnabled: false,
+  trustProxyHops: 0,
   mobileAttestationMode: 'app_config', mobileChallengeTtlSeconds: 300, mobileIntegrityTokenMaxAgeSeconds: 600,
   mobileChallengesPerAppPerHour: 600, mobileRateLimitIpMax: 20, mobileRateLimitAppMax: 120,
   mobileRateLimitWindowSeconds: 60, mobilePlayIntegrityServiceAccountJson: null,
@@ -140,7 +141,7 @@ test('the trackable example contains valid non-secret configuration', () => {
     'REDIS_RATE_LIMIT_ENABLED', 'REDIS_RATE_LIMIT_FAIL_CLOSED',
     'REDIS_RATE_LIMIT_LOGIN_MAX', 'REDIS_RATE_LIMIT_LOGIN_WINDOW_SECONDS',
     'REDIS_SINGLEFLIGHT_LOCK_TTL_SECONDS', 'REDIS_SINGLEFLIGHT_WAIT_MS', 'REDIS_URL',
-    'TENANT_RLS_RUNTIME_ENABLED',
+    'TENANT_RLS_RUNTIME_ENABLED', 'TRUST_PROXY_HOPS',
     'WEBHOOK_ALLOW_LOOPBACK_TARGETS', 'WEBHOOK_DELIVERY_TIMEOUT_MS', 'WEBHOOK_LEASE_SECONDS',
     'WEBHOOK_MAX_ATTEMPTS', 'WEBHOOK_RETRY_BASE_SECONDS', 'WEBHOOK_RETRY_MAX_SECONDS',
     'WEBHOOK_SECRET_ENCRYPTION_KEY', 'WEBHOOK_SECRET_ENCRYPTION_KEY_VERSION',
@@ -343,4 +344,12 @@ test('webhook settings: worker off by default, key required to enable, unsafe co
   assert.throws(() => validateEnvironment({ ...base, WEBHOOK_RETRY_BASE_SECONDS: '60', WEBHOOK_RETRY_MAX_SECONDS: '30' }));
   assert.throws(() => validateEnvironment({ ...base, WEBHOOK_LEASE_SECONDS: '10', WEBHOOK_DELIVERY_TIMEOUT_MS: '6000' }));
   assert.throws(() => validateEnvironment({ ...base, WEBHOOK_MAX_ATTEMPTS: '0' }));
+});
+
+test('TRUST_PROXY_HOPS defaults to trusting no proxy and is bounded', () => {
+  assert.equal(validateEnv({ NODE_ENV: 'test' }).trustProxyHops, 0);
+  assert.equal(validateEnv({ NODE_ENV: 'test', TRUST_PROXY_HOPS: '1' }).trustProxyHops, 1);
+  assert.throws(() => validateEnv({ NODE_ENV: 'test', TRUST_PROXY_HOPS: '-1' }));
+  assert.throws(() => validateEnv({ NODE_ENV: 'test', TRUST_PROXY_HOPS: 'true' }));
+  assert.throws(() => validateEnv({ NODE_ENV: 'test', TRUST_PROXY_HOPS: '99' }));
 });
