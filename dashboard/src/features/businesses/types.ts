@@ -53,3 +53,30 @@ export interface BusinessFormValues {
   retentionDays: string;
   openingHours: WeeklyOpeningHours | null;
 }
+
+export type LaunchChecklistStepKey =
+  | 'account_created'
+  | 'business_configured'
+  | 'assistant_created'
+  | 'knowledge_base_ready'
+  | 'chatbot_configured'
+  | 'website_integration_verified'
+  | 'test_conversation_successful'
+  | 'chatbot_live';
+
+export interface LaunchChecklistStep {
+  key: LaunchChecklistStepKey;
+  stepNumber: number;
+  title: string;
+  description: string;
+  completed: boolean;
+  detail: string;
+}
+
+export interface LaunchChecklistResponse {
+  businessId: string;
+  completedCount: number;
+  totalCount: number;
+  isLive: boolean;
+  steps: LaunchChecklistStep[];
+}

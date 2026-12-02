@@ -20,6 +20,7 @@ import {
   handleCreateBusinessLocation,
   handleGetBusiness,
   handleGetBusinessLocation,
+  handleGetLaunchChecklist,
   handleListBusinessLocations,
   handleListBusinessMembers,
   handleListUserBusinesses,
@@ -69,6 +70,11 @@ businessesRouter.get(
   '/:businessId/members',
   requireTenantMembership(['owner']),
   handleListBusinessMembers,
+);
+businessesRouter.get(
+  '/:businessId/launch-checklist',
+  requireTenantMembership(['owner', 'operator']),
+  handleGetLaunchChecklist,
 );
 
 businessesRouter.use('/:businessId/analytics', analyticsRouter);

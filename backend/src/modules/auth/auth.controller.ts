@@ -9,8 +9,22 @@ import {
   CSRF_COOKIE_NAME,
   SESSION_COOKIE_NAME,
 } from './auth.constants.js';
-import { getCurrentAuthContext, loginStaff, logoutStaff } from './auth.service.js';
-import { validateLoginInput } from './auth.validation.js';
+import { getCurrentAuthContext, loginStaff, logoutStaff, registerCustomer, type LoginResult } from './auth.service.js';
+import { validateLoginInput, validateRegisterInput } from './auth.validation.js';
+
+function sendAuthSessionResponse(res: Response, statusCode: number, result: LoginResult): void {
+  res.cookie(SESSION_COOKIE_NAME, result.sessionToken, buildSessionCookieOptions(env.authSessionTtlMs));
+  res.cookie(CSRF_COOKIE_NAME, result.csrfToken, buildCsrfCookieOptions(env.authSessionTtlMs));
+
+  res.status(statusCode).json({
+    user: result.user,
+    memberships: result.memberships,
+    session: {
+      expiresAt: result.expiresAt.toISOString(),
+      csrfToken: result.csrfToken,
+    },
+  });
+}
 
 export async function handleLogin(req: Request, res: Response): Promise<void> {
   res.set('Cache-Control', 'no-store');
@@ -22,17 +36,14 @@ export async function handleLogin(req: Request, res: Response): Promise<void> {
     requestId: req.requestId,
   });
 
-  res.cookie(SESSION_COOKIE_NAME, result.sessionToken, buildSessionCookieOptions(env.authSessionTtlMs));
-  res.cookie(CSRF_COOKIE_NAME, result.csrfToken, buildCsrfCookieOptions(env.authSessionTtlMs));
+  sendAuthSessionResponse(res, 200, result);
+}
 
-  res.status(200).json({
-    user: result.user,
-    memberships: result.memberships,
-    session: {
-      expiresAt: result.expiresAt.toISOString(),
-      csrfToken: result.csrfToken,
-    },
-  });
+export async function handleRegister(req: Request, res: Response): Promise<void> {
+  res.set('Cache-Control', 'no-store');
+  const input = validateRegisterInput(req.body);
+  const result = await registerCustomer(input);
+  sendAuthSessionResponse(res, 201, result);
 }
 
 export async function handleLogout(req: Request, res: Response): Promise<void> {

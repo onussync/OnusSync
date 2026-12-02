@@ -1,7 +1,10 @@
+import { useState } from 'react';
 import { Navigate, useLocation, useNavigate } from 'react-router-dom';
+import { Button } from '../components/ui/Button';
 import { Spinner } from '../components/ui/Spinner';
 import { ROUTES } from '../config/routes';
 import { LoginForm } from '../features/auth/components/LoginForm';
+import { RegisterForm } from '../features/auth/components/RegisterForm';
 import { AcceptInvitationForm } from '../features/auth/components/AcceptInvitationForm';
 import { useAuth } from '../features/auth/useAuth';
 import type { ThemePreference } from '../hooks/useTheme';
@@ -45,6 +48,9 @@ export function LoginPage({
   const navigate = useNavigate();
   const destination = resolvePostLoginPath(location.state);
   const acceptingInvitation = new URLSearchParams(location.hash.replace(/^#/, '')).has('token');
+  const [mode, setMode] = useState<'login' | 'register'>(() =>
+    new URLSearchParams(location.search).get('mode') === 'register' ? 'register' : 'login',
+  );
 
   if (status === 'loading') {
     return (
@@ -67,10 +73,42 @@ export function LoginPage({
       branding={branding}
       themePreference={themePreference}
       onSelectTheme={onSelectTheme}
-      title={acceptingInvitation ? 'Activate your account' : 'Welcome back'}
-      subtitle={acceptingInvitation ? 'Set a password to accept your secure invitation.' : `Sign in to manage your ${branding.productName} business workspace.`}
+      title={
+        acceptingInvitation
+          ? 'Activate your account'
+          : mode === 'register'
+            ? 'Create your workspace'
+            : 'Welcome back'
+      }
+      subtitle={
+        acceptingInvitation
+          ? 'Set a password to accept your secure invitation.'
+          : mode === 'register'
+            ? `Register your business and launch an AI chatbot on ${branding.productName}.`
+            : `Sign in to manage your ${branding.productName} business workspace.`
+      }
     >
-      {acceptingInvitation ? <AcceptInvitationForm /> : <LoginForm onSuccess={() => navigate(destination, { replace: true })} />}
+      {acceptingInvitation ? (
+        <AcceptInvitationForm />
+      ) : mode === 'register' ? (
+        <>
+          <RegisterForm onSuccess={() => navigate(destination, { replace: true })} />
+          <div style={{ marginTop: '1rem', textAlign: 'center' }}>
+            <Button type="button" variant="ghost" size="sm" onClick={() => setMode('login')}>
+              Already have an account? Sign in
+            </Button>
+          </div>
+        </>
+      ) : (
+        <>
+          <LoginForm onSuccess={() => navigate(destination, { replace: true })} />
+          <div style={{ marginTop: '1rem', textAlign: 'center' }}>
+            <Button type="button" variant="ghost" size="sm" onClick={() => setMode('register')}>
+              New customer? Create a workspace
+            </Button>
+          </div>
+        </>
+      )}
     </AuthLayout>
   );
 }

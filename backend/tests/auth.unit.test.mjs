@@ -15,7 +15,7 @@ Object.assign(process.env, {
 const { hashPassword, verifyDummyPassword, verifyPassword } = await import('../dist/utils/password.js');
 const { generateOpaqueToken, hashToken, safeTokenMatchesHash } = await import('../dist/utils/tokens.js');
 const { parseCookies } = await import('../dist/utils/cookies.js');
-const { validateLoginInput, validateUuid } = await import('../dist/modules/auth/auth.validation.js');
+const { validateLoginInput, validateRegisterInput, validateUuid } = await import('../dist/modules/auth/auth.validation.js');
 const { buildCsrfCookieOptions, buildSessionCookieOptions } = await import('../dist/modules/auth/auth.constants.js');
 const { requireAuth, requireCsrf } = await import('../dist/middlewares/auth.js');
 const { HttpError } = await import('../dist/utils/http-error.js');
@@ -93,6 +93,34 @@ test('login validation normalizes email, preserves password spaces, and rejects 
 
   assert.equal(validateUuid('550E8400-E29B-41D4-A716-446655440000', 'businessId'), '550e8400-e29b-41d4-a716-446655440000');
   assert.throws(() => validateUuid('not-a-uuid', 'businessId'), HttpError);
+});
+
+test('register validation normalizes email, defaults timezone, and enforces password length', () => {
+  assert.deepEqual(
+    validateRegisterInput({
+      email: '  Priya@TuneOnus.Test ',
+      displayName: ' Priya Sharma ',
+      businessName: ' TuneOnus Demo ',
+      password: 'correct-horse-battery-staple!',
+    }),
+    {
+      email: 'priya@tuneonus.test',
+      displayName: 'Priya Sharma',
+      businessName: 'TuneOnus Demo',
+      password: 'correct-horse-battery-staple!',
+      timezone: 'UTC',
+    },
+  );
+
+  for (const body of [
+    null,
+    { email: 'a@b.co', displayName: 'A', businessName: 'B', password: 'short' },
+    { email: 'a@b.co', displayName: ' ', businessName: 'B', password: 'x'.repeat(12) },
+    { email: 'a@b.co', displayName: 'A', businessName: 'B', password: 'x'.repeat(12), timezone: 'Invalid/Zone' },
+    { email: 'a@b.co', displayName: 'A', businessName: 'B', password: 'x'.repeat(12), extra: true },
+  ]) {
+    assert.throws(() => validateRegisterInput(body), HttpError);
+  }
 });
 
 test('cookie builders disable Secure outside production and require Secure in production', () => {

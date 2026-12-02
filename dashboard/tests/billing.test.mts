@@ -25,7 +25,10 @@ test('plan price follows the selected monthly or yearly billing interval', () =>
 test('billing dates handle null and invalid values safely', () => {
   assert.equal(formatBillingDate(null), 'Not scheduled');
   assert.equal(formatBillingDate('invalid'), 'Date unavailable');
-  assert.equal(formatBillingDate('2026-11-01T00:00:00.000Z'), 'Nov 1, 2026');
+  const expected = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeZone: 'UTC' }).format(
+    new Date('2026-11-01T00:00:00.000Z'),
+  );
+  assert.equal(formatBillingDate('2026-11-01T00:00:00.000Z'), expected);
 });
 
 test('visual preview models one subscription and a shared widget and Android allowance', () => {

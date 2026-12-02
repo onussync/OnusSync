@@ -1,7 +1,7 @@
 import { env } from '../../config/env.js';
 import type { AuthContext, AuthenticatedUser } from '../../types/express.js';
 import { HttpError } from '../../utils/http-error.js';
-import { verifyDummyPassword, verifyPassword } from '../../utils/password.js';
+import { verifyDummyPassword, verifyPassword, hashPassword } from '../../utils/password.js';
 import { generateOpaqueToken, hashToken, safeTokenMatchesHash } from '../../utils/tokens.js';
 import { logSecurityEvent } from '../../middlewares/error-handler.js';
 import {
@@ -12,6 +12,7 @@ import {
   findUserForLogin,
   listUserMemberships,
   recordFailedLoginAttempt,
+  registerCustomerAccount,
   revokeStaffSession,
   touchSessionLastSeen,
   type UserMembershipSummary,
@@ -160,5 +161,37 @@ export async function getCurrentAuthContext(
 
 export async function logoutStaff(sessionId: string): Promise<void> {
   await revokeStaffSession(sessionId);
+}
+
+export async function registerCustomer(params: {
+  email: string;
+  displayName: string;
+  password: string;
+  businessName: string;
+  timezone: string;
+}): Promise<LoginResult> {
+  const passwordHash = await hashPassword(params.password);
+  const sessionToken = generateOpaqueToken();
+  const csrfToken = generateOpaqueToken();
+  const expiresAt = new Date(Date.now() + env.authSessionTtlMs);
+
+  const created = await registerCustomerAccount({
+    email: params.email,
+    displayName: params.displayName,
+    passwordHash,
+    businessName: params.businessName,
+    timezone: params.timezone,
+    tokenHash: hashToken(sessionToken),
+    csrfTokenHash: hashToken(csrfToken),
+    expiresAt,
+  });
+
+  return {
+    user: created.user,
+    memberships: created.memberships,
+    sessionToken,
+    csrfToken,
+    expiresAt: created.expiresAt,
+  };
 }
 

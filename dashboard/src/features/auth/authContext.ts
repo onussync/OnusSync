@@ -4,6 +4,7 @@ import type {
   AuthStatus,
   AuthenticatedUser,
   LoginInput,
+  RegisterInput,
   UserMembershipSummary,
 } from './types';
 
@@ -16,6 +17,7 @@ export interface AuthContextValue {
   restoreError: string | null;
   clearSessionNotice: () => void;
   login: (input: LoginInput) => Promise<void>;
+  register: (input: RegisterInput) => Promise<void>;
   logout: () => Promise<void>;
   restoreSession: () => Promise<void>;
 }

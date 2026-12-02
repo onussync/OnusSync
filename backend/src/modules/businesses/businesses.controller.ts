@@ -7,6 +7,7 @@ import {
   createTenantLocation,
   getBusinessesForUser,
   getTenantBusinessProfile,
+  getTenantLaunchChecklist,
   getTenantLocationById,
   getTenantLocations,
   getTenantMembers,
@@ -197,4 +198,17 @@ export async function handleListBusinessMembers(req: Request, res: Response): Pr
       createdAt: member.createdAt.toISOString(),
     })),
   });
+}
+
+export async function handleGetLaunchChecklist(req: Request, res: Response): Promise<void> {
+  res.set('Cache-Control', 'no-store');
+  const tenant = requireVerifiedTenant(req);
+  const userId = req.auth?.user.id;
+
+  if (!userId) {
+    throw new HttpError(401, 'AUTHENTICATION_REQUIRED', 'Authentication is required.');
+  }
+
+  const checklist = await getTenantLaunchChecklist(tenant, userId);
+  res.status(200).json(checklist);
 }

@@ -1,5 +1,7 @@
+import type { PoolClient } from 'pg';
 import { postgresPool } from '../../integrations/database/postgres.js';
-import type { AuthContext, BusinessRole } from '../../types/express.js';
+import type { AuthContext, AuthenticatedUser, BusinessRole } from '../../types/express.js';
+import { HttpError } from '../../utils/http-error.js';
 
 export interface LoginUserRow {
   id: string;
@@ -228,5 +230,139 @@ export async function recordFailedLoginAttempt(params: {
 
 export async function clearLoginAttempts(scopeKey: string): Promise<void> {
   await postgresPool.query('DELETE FROM auth_login_attempts WHERE scope_key = $1', [scopeKey]);
+}
+
+export async function registerCustomerAccount(params: {
+  email: string;
+  displayName: string;
+  passwordHash: string;
+  businessName: string;
+  timezone: string;
+  tokenHash: string;
+  csrfTokenHash: string;
+  expiresAt: Date;
+}): Promise<{
+  user: AuthenticatedUser;
+  memberships: UserMembershipSummary[];
+  expiresAt: Date;
+}> {
+  let client: PoolClient;
+
+  try {
+    client = await postgresPool.connect();
+  } catch {
+    throw new HttpError(503, 'DATABASE_UNAVAILABLE', 'Database is unavailable.');
+  }
+
+  let inTransaction = false;
+
+  try {
+    await client.query('BEGIN');
+    inTransaction = true;
+
+    const existing = await client.query<{ id: string }>(
+      `SELECT id FROM users WHERE lower(email) = $1 LIMIT 1`,
+      [params.email],
+    );
+
+    if (existing.rows.length > 0) {
+      throw new HttpError(409, 'EMAIL_ALREADY_REGISTERED', 'An account with this email already exists.');
+    }
+
+    const userRes = await client.query<{ id: string; email: string; display_name: string }>(
+      `INSERT INTO users (email, display_name)
+       VALUES ($1, $2)
+       RETURNING id, email, display_name`,
+      [params.email, params.displayName],
+    );
+    const userRow = userRes.rows[0];
+
+    if (!userRow) {
+      throw new Error('Failed to create user.');
+    }
+
+    await client.query(
+      `INSERT INTO user_credentials (user_id, password_hash)
+       VALUES ($1, $2)`,
+      [userRow.id, params.passwordHash],
+    );
+
+    const bizRes = await client.query<{ id: string; name: string }>(
+      `INSERT INTO businesses (name, timezone)
+       VALUES ($1, $2)
+       RETURNING id, name`,
+      [params.businessName, params.timezone],
+    );
+    const bizRow = bizRes.rows[0];
+
+    if (!bizRow) {
+      throw new Error('Failed to create business workspace.');
+    }
+
+    const memberRes = await client.query<{ id: string; role: BusinessRole }>(
+      `INSERT INTO business_members (business_id, user_id, role)
+       VALUES ($1, $2, 'owner')
+       RETURNING id, role`,
+      [bizRow.id, userRow.id],
+    );
+    const memberRow = memberRes.rows[0];
+
+    if (!memberRow) {
+      throw new Error('Failed to create business owner membership.');
+    }
+
+    const sessionRes = await client.query<{ expires_at: Date }>(
+      `INSERT INTO staff_sessions (user_id, token_hash, csrf_token_hash, expires_at)
+       VALUES ($1, $2, $3, $4)
+       RETURNING expires_at`,
+      [userRow.id, params.tokenHash, params.csrfTokenHash, params.expiresAt],
+    );
+    const sessionRow = sessionRes.rows[0];
+
+    if (!sessionRow) {
+      throw new Error('Failed to create staff session.');
+    }
+
+    await client.query('COMMIT');
+    inTransaction = false;
+
+    return {
+      user: {
+        id: userRow.id,
+        email: userRow.email,
+        displayName: userRow.display_name,
+      },
+      memberships: [
+        {
+          membershipId: memberRow.id,
+          businessId: bizRow.id,
+          businessName: bizRow.name,
+          role: memberRow.role,
+        },
+      ],
+      expiresAt: sessionRow.expires_at,
+    };
+  } catch (error) {
+    if (inTransaction) {
+      try {
+        await client.query('ROLLBACK');
+      } catch {
+        // Ignore rollback failure when propagating the primary error.
+      }
+    }
+
+    if (
+      typeof error === 'object' &&
+      error !== null &&
+      'code' in error &&
+      (error as { code?: unknown }).code === '23505'
+    ) {
+      throw new HttpError(409, 'EMAIL_ALREADY_REGISTERED', 'An account with this email already exists.');
+    }
+
+    throw error;
+  } finally {
+    client.release();
+  }
 }
 

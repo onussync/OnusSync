@@ -29,5 +29,13 @@ export interface LoginInput {
   password: string;
 }
 
+export interface RegisterInput {
+  email: string;
+  displayName: string;
+  businessName: string;
+  password: string;
+  timezone?: string;
+}
+
 export type AuthStatus = 'loading' | 'authenticated' | 'unauthenticated';
 

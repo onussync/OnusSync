@@ -3,6 +3,7 @@ import type { UserMembershipSummary } from '../auth/types';
 import type {
   BusinessProfileResponse,
   CreateBusinessPayload,
+  LaunchChecklistResponse,
   UpdateBusinessPayload,
 } from './types';
 
@@ -33,6 +34,15 @@ export function updateBusinessProfile(
   return apiRequest<BusinessProfileResponse>(`/businesses/${businessId}`, {
     method: 'PATCH',
     body: payload,
+  });
+}
+
+export function getLaunchChecklist(
+  businessId: string,
+  signal?: AbortSignal,
+): Promise<LaunchChecklistResponse> {
+  return apiRequest<LaunchChecklistResponse>(`/businesses/${businessId}/launch-checklist`, {
+    signal,
   });
 }
 

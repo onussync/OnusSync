@@ -1,5 +1,5 @@
 import { apiRequest } from '../../services/api/client';
-import type { AuthContextPayload, LoginInput } from './types';
+import type { AuthContextPayload, LoginInput, RegisterInput } from './types';
 
 export function loginStaff(input: LoginInput): Promise<AuthContextPayload> {
   return apiRequest<AuthContextPayload>('/auth/login', {
@@ -7,6 +7,20 @@ export function loginStaff(input: LoginInput): Promise<AuthContextPayload> {
     body: {
       email: input.email,
       password: input.password,
+    },
+    skipUnauthorizedHandler: true,
+  });
+}
+
+export function registerCustomer(input: RegisterInput): Promise<AuthContextPayload> {
+  return apiRequest<AuthContextPayload>('/auth/register', {
+    method: 'POST',
+    body: {
+      email: input.email,
+      displayName: input.displayName,
+      businessName: input.businessName,
+      password: input.password,
+      ...(input.timezone ? { timezone: input.timezone } : {}),
     },
     skipUnauthorizedHandler: true,
   });

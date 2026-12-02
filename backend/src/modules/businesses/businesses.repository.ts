@@ -499,3 +499,118 @@ export async function listMembersForTenant(businessId: string): Promise<Business
     createdAt: row.created_at,
   }));
 }
+
+export interface LaunchChecklistCounts {
+  hasAccountCredentials: boolean;
+  businessConfigured: boolean;
+  publishedAssistantsCount: number;
+  indexedDocumentsCount: number;
+  activeInstallationsCount: number;
+  liveReadyInstallationsCount: number;
+  verifiedVisitorSessionsCount: number;
+  successfulTestConversationsCount: number;
+}
+
+export async function getLaunchChecklistCounts(
+  businessId: string,
+  userId: string,
+): Promise<LaunchChecklistCounts> {
+  const result = await postgresPool.query<{
+    has_account_credentials: boolean;
+    business_configured: boolean;
+    published_assistants_count: number;
+    indexed_documents_count: number;
+    active_installations_count: number;
+    live_ready_installations_count: number;
+    verified_visitor_sessions_count: number;
+    successful_test_conversations_count: number;
+  }>(
+    `SELECT
+       EXISTS (
+         SELECT 1
+         FROM business_members bm
+         INNER JOIN user_credentials uc ON uc.user_id = bm.user_id
+         WHERE bm.business_id = $1
+           AND bm.user_id = $2
+           AND bm.status = 'active'
+       ) AS has_account_credentials,
+       EXISTS (
+         SELECT 1
+         FROM businesses b
+         WHERE b.id = $1
+           AND b.status = 'active'
+           AND (
+             b.description IS NOT NULL
+             OR b.contact_email IS NOT NULL
+             OR b.website_url IS NOT NULL
+             OR b.opening_hours IS NOT NULL
+           )
+       ) AS business_configured,
+       (
+         SELECT COUNT(DISTINCT av.assistant_id)::int
+         FROM assistant_versions av
+         WHERE av.business_id = $1
+           AND av.status = 'published'
+       ) AS published_assistants_count,
+       (
+         SELECT COUNT(*)::int
+         FROM documents d
+         INNER JOIN document_versions dv ON dv.id = d.active_version_id
+         WHERE d.business_id = $1
+           AND d.deleted_at IS NULL
+           AND dv.status = 'ready'
+       ) AS indexed_documents_count,
+       (
+         SELECT COUNT(*)::int
+         FROM widget_installations wi
+         WHERE wi.business_id = $1
+           AND wi.status = 'active'
+           AND cardinality(wi.allowed_origins) > 0
+       ) AS active_installations_count,
+       (
+         SELECT COUNT(*)::int
+         FROM widget_installations wi
+         WHERE wi.business_id = $1
+           AND wi.status = 'active'
+           AND cardinality(wi.allowed_origins) > 0
+           AND EXISTS (
+             SELECT 1
+             FROM assistant_versions av
+             WHERE av.business_id = $1
+               AND av.assistant_id = wi.assistant_id
+               AND av.status = 'published'
+           )
+       ) AS live_ready_installations_count,
+       (
+         SELECT COUNT(*)::int
+         FROM visitor_sessions vs
+         WHERE vs.business_id = $1
+       ) AS verified_visitor_sessions_count,
+       (
+         SELECT COUNT(*)::int
+         FROM conversations c
+         WHERE c.business_id = $1
+           AND EXISTS (
+             SELECT 1
+             FROM conversation_messages cm
+             WHERE cm.business_id = $1
+               AND cm.conversation_id = c.id
+               AND cm.role = 'assistant'
+           )
+       ) AS successful_test_conversations_count`,
+    [businessId, userId],
+  );
+
+  const row = result.rows[0];
+
+  return {
+    hasAccountCredentials: row?.has_account_credentials ?? false,
+    businessConfigured: row?.business_configured ?? false,
+    publishedAssistantsCount: row?.published_assistants_count ?? 0,
+    indexedDocumentsCount: row?.indexed_documents_count ?? 0,
+    activeInstallationsCount: row?.active_installations_count ?? 0,
+    liveReadyInstallationsCount: row?.live_ready_installations_count ?? 0,
+    verifiedVisitorSessionsCount: row?.verified_visitor_sessions_count ?? 0,
+    successfulTestConversationsCount: row?.successful_test_conversations_count ?? 0,
+  };
+}

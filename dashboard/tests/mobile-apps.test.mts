@@ -20,11 +20,25 @@ const owner: UserMembershipSummary = { membershipId: 'm-1', businessId: 'biz-1',
 const operator: UserMembershipSummary = { ...owner, membershipId: 'm-2', role: 'operator' };
 const assistants = new Set([ASSISTANT_ID, OTHER_ASSISTANT]);
 
+const DEFAULT_UI_CONFIG = {
+  mode: 'prebuilt' as const,
+  theme: 'light' as const,
+  primaryColor: '#1A56DB',
+  secondaryColor: '#0F766E',
+  logoUrl: null,
+  headerTitle: 'Support Chat',
+  welcomeMessage: '',
+  language: 'en',
+  showHandoff: true,
+  suggestedQuestions: [],
+  composer: { placeholder: 'Ask a question…', borderRadius: 12 },
+};
+
 function serialized(overrides: Record<string, unknown> = {}) {
   return {
     id: APP_ID, businessId: 'biz-1', assistantId: ASSISTANT_ID, publicAppId: 'ma_abcdefghijklmnopqrstuvwxyz012345',
     name: 'Shop App', platform: 'android', androidPackageName: 'com.northstar.shop', status: 'active',
-    config: { allowAnonymousUsers: true, requireDeviceIntegrity: false }, activeDeviceCount: 2,
+    config: { allowAnonymousUsers: true, requireDeviceIntegrity: false, ui: DEFAULT_UI_CONFIG }, activeDeviceCount: 2,
     createdByUserId: 'user-1', createdAt: '2026-12-01T00:00:00.000Z', updatedAt: '2026-12-01T00:00:00.000Z', ...overrides,
   };
 }
@@ -45,7 +59,12 @@ test('create form: trims values, requires a business assistant, and builds the e
   const values = { ...emptyMobileAppForm(), name: '  Shop App ', androidPackageName: ' com.northstar.shop ', assistantId: ASSISTANT_ID };
   assert.deepEqual(validateCreateMobileAppForm(values, assistants), {
     errors: {},
-    payload: { name: 'Shop App', androidPackageName: 'com.northstar.shop', assistantId: ASSISTANT_ID, config: { allowAnonymousUsers: true, requireDeviceIntegrity: false } },
+    payload: {
+      name: 'Shop App',
+      androidPackageName: 'com.northstar.shop',
+      assistantId: ASSISTANT_ID,
+      config: { allowAnonymousUsers: true, requireDeviceIntegrity: false, ui: DEFAULT_UI_CONFIG },
+    },
   });
   const bad = validateCreateMobileAppForm({ ...emptyMobileAppForm(), assistantId: 'foreign' }, assistants);
   assert.equal(bad.payload, null);
@@ -54,8 +73,14 @@ test('create form: trims values, requires a business assistant, and builds the e
 
 test('edit form sends only changed fields and never the package name', () => {
   const saved = app();
-  assert.equal(hasChanges(validateEditMobileAppForm(saved, formFromMobileApp(saved), assistants).payload), false);
-  const values = { ...formFromMobileApp(saved), name: 'Shop', androidPackageName: 'com.evil.change', config: { allowAnonymousUsers: false, requireDeviceIntegrity: false } };
+  const initialForm = formFromMobileApp(saved);
+  assert.equal(hasChanges(validateEditMobileAppForm(saved, initialForm, assistants).payload), false);
+  const values = {
+    ...initialForm,
+    name: 'Shop',
+    androidPackageName: 'com.evil.change',
+    config: { ...initialForm.config, allowAnonymousUsers: false, requireDeviceIntegrity: false },
+  };
   assert.deepEqual(validateEditMobileAppForm(saved, values, assistants).payload, { name: 'Shop', config: { allowAnonymousUsers: false } });
   assert.equal(validateEditMobileAppForm(saved, { ...values, name: ' ' }, assistants).payload, null);
 });

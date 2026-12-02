@@ -1,6 +1,24 @@
 # OnusSync Progress Record
 
-Last updated: 1 December 2026 (Asia/Kolkata). This record separates repository work, verification, and learning. Planned architecture does not imply implemented functionality.
+Last updated: 2 December 2026 (Asia/Kolkata). This record separates repository work, verification, and learning. Planned architecture does not imply implemented functionality.
+
+## Step 1.1 — Render & Compose environment configuration alignment (2 December 2026)
+
+### Implemented
+
+- Updated `render.yaml` (`onussync-ai-backend`): renamed `QDRANT_URL` to `AI_QDRANT_URL`, `QDRANT_API_KEY` to `AI_QDRANT_API_KEY`, and `LANGSMITH_API_KEY` to `AI_LANGSMITH_API_KEY`, and removed the unused `LANGGRAPH_POSTGRES_DSN` binding. LangSmith tracing, LangGraph checkpointing, and Redis remain disabled by default.
+- Updated `compose.yaml` (`ai-backend`): renamed `AI_BACKEND_INTERNAL_API_URL` (with `/api/v1/internal` path) to `AI_BACKEND_SERVICE_URL: http://backend:3000`, `QDRANT_URL` to `AI_QDRANT_URL`, and `REDIS_URL` to `AI_REDIS_URL`, and removed `LANGGRAPH_POSTGRES_DSN`.
+
+### Verification status
+
+- `cd backend && npm run typecheck && npm run build`: passed.
+- `cd backend && node --test tests/env.test.mjs`: 17/17 passed.
+- `cd ai-backend && .venv/bin/python -m unittest tests/test_config.py -v`: 11/11 passed.
+- YAML syntax check on `render.yaml` and `compose.yaml`: passed.
+
+### Remaining / Render Dashboard actions
+
+- In the Render Dashboard for `onussync-ai-backend`, rename/set `AI_QDRANT_URL` and `AI_QDRANT_API_KEY` (and `AI_LANGSMITH_API_KEY` if retained), remove `QDRANT_URL`, `QDRANT_API_KEY`, `LANGGRAPH_POSTGRES_DSN`, and `LANGSMITH_API_KEY`, and ensure `AI_GEMINI_API_KEY` and `AI_INTERNAL_AUTH_SECRET` are set.
 
 ## Mobile 02 — Tenant entitlements and runtime RLS pilot (2 December 2026)
 
@@ -3084,3 +3102,24 @@ Desktop-only "icons only" sidebar toggle for `dashboard/`. No backend changes, n
 
 - Structured events currently depend on process-log collection and retention. A durable Super Admin security-event feed would need a separate platform-level event schema/API because `platform_audit_logs` requires an authenticated platform-admin actor and `auth_login_attempts` stores only rolling counters. Any such migration and log-retention policy require a separately reviewed forward migration; none is included here.
 - Alert rules and delivery channels for repeated login failures, critical permission denials, rate-limit spikes, dependency outages, elevated 5xx rates, and tenant incidents remain to be selected and configured.
+
+## Demo Readiness: Customer Self-Service Onboarding, Launch Checklist & Qdrant Cloud Verification (2 December 2026)
+
+### Implemented
+
+- **Customer Self-Service Registration (`POST /api/v1/auth/register`)**: Added `validateRegisterInput`, `registerCustomerAccount`, `registerCustomer`, `handleRegister`, and route mounting behind `requirePlatformMaintenanceOff`, `requireBusinessRegistrationEnabled`, and `registerRateLimiter`. Creates `users`, `user_credentials` (`scrypt`), an isolated `businesses` workspace, an `'owner'` row in `business_members`, and an active `staff_sessions` cookie session in one transaction. Preserved Super Admin invitation onboarding and staff invitations.
+- **Dashboard Registration UI**: Added `RegisterForm.tsx` and Sign In / Create Workspace switching on `LoginPage.tsx` (`?mode=register`, preserving `#token=` invitation acceptance).
+- **8-Step Customer Launch Checklist (`GET /api/v1/businesses/:businessId/launch-checklist`)**: Added `getLaunchChecklistCounts` and `getTenantLaunchChecklist` querying existing tables (`business_members`, `user_credentials`, `businesses`, `assistant_versions`, `documents`, `document_versions`, `widget_installations`, `visitor_sessions`, `conversations`, `conversation_messages`) with no duplicate tables, plus `LaunchChecklistCard.tsx` on `DashboardHomePage.tsx`.
+- **Qdrant Cloud Wiring**: Configured `AI_QDRANT_URL`, `AI_QDRANT_API_KEY`, and `AI_QDRANT_REQUEST_TIMEOUT_MS=15000` in `ai-backend/.env` using existing Qdrant Cloud credentials.
+
+### Verification
+
+| Check | Result | Notes |
+| --- | --- | --- |
+| `cd backend && npm run typecheck && npm run build` | **Passed** | `tsc` exited 0 |
+| `cd backend && node --test tests/auth.unit.test.mjs tests/businesses.unit.test.mjs tests/env.test.mjs tests/app.test.mjs` | **39/39 passed** | Includes `validateRegisterInput` unit test |
+| `cd backend && TEST_DATABASE_URL=... node --test tests/onboarding-checklist.integration.test.mjs tests/auth.integration.test.mjs tests/businesses.integration.test.mjs` | **12/12 passed** | Executed against isolated `127.0.0.1:5434/onussync_test` (`onussync-postgres-test-1`); verified registration -> duplicate 409 -> cross-tenant 403 -> logout -> login -> checklist 1/8 -> 2/8 -> 8/8 (`isLive: true`) |
+| `cd ai-backend && AI_QDRANT_REQUEST_TIMEOUT_MS=20000 .venv/bin/python -m unittest tests/test_ingestion_worker.py tests/test_retrieval.py` | **11 ran, OK (1 skipped)** | Verified worker + Qdrant Cloud connectivity |
+| Live Qdrant Cloud ingestion + Gemini `gemini-embedding-001` + vector search | **Passed** | Indexed 1 chunk into `onussync_chunks__embed-v1__d768`, retrieved 1 hit (score `0.6791193`), verified 0 cross-tenant hits, and deleted temporary test collection (`[]` remaining) |
+| `cd dashboard && npm run build` | **Passed** | `tsc -b && vite build` succeeded |
+| `cd dashboard && npm test` | **102/105 passed** | 3 pre-existing unrelated failures: `tests/billing.test.mts` (host locale date `'1 Nov 2026'` vs `'Nov 1, 2026'`) and `tests/mobile-apps.test.mts` (test fixtures missing `config.ui` fields) |

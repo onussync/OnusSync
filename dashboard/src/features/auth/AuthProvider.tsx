@@ -4,7 +4,7 @@ import {
   setCsrfToken,
   setUnauthorizedHandler,
 } from '../../services/api/client';
-import { fetchCurrentSession, loginStaff, logoutStaff } from './api';
+import { fetchCurrentSession, loginStaff, logoutStaff, registerCustomer } from './api';
 import { AuthContext } from './authContext';
 import { getSessionCheckDelayMs, SESSION_EXPIRED_NOTICE } from './sessionExpiry';
 import type {
@@ -13,6 +13,7 @@ import type {
   AuthStatus,
   AuthenticatedUser,
   LoginInput,
+  RegisterInput,
   UserMembershipSummary,
 } from './types';
 
@@ -194,6 +195,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     applyAuthenticatedPayload(payload);
   }, [applyAuthenticatedPayload]);
 
+  const register = useCallback(async (input: RegisterInput) => {
+    const payload = await registerCustomer(input);
+    applyAuthenticatedPayload(payload);
+  }, [applyAuthenticatedPayload]);
+
   const logout = useCallback(async () => {
     try {
       await logoutStaff();
@@ -235,6 +241,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         ...state,
         clearSessionNotice,
         login,
+        register,
         logout,
         restoreSession: handleManualRestore,
       }}
