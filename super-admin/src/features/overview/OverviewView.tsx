@@ -1,8 +1,20 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiClientError } from '../../services/api-client.ts';
-import { fetchPlatformOverview } from '../../services/platform-api.ts';
-import type { PlatformOverview, TenantStatus } from '../../types/platform.ts';
+import {
+  fetchPlatformAiUsageOverview,
+  fetchPlatformAuditLogs,
+  fetchPlatformBillingOverview,
+  fetchPlatformOverview,
+} from '../../services/platform-api.ts';
+import type {
+  PlatformAiUsageOverviewResponse,
+  PlatformAuditLogEntry,
+  PlatformBillingOverviewResponse,
+  PlatformOverview,
+  TenantStatus,
+} from '../../types/platform.ts';
 import { isAbortError } from '../../utils/pagination.ts';
+import { formatDateTime } from '../../utils/validation.ts';
 
 function formatUptime(seconds: number): string {
   const days = Math.floor(seconds / 86_400);
@@ -18,12 +30,32 @@ function formatUptime(seconds: number): string {
   return `${mins}m ${secs}s`;
 }
 
-interface OverviewViewProps {
-  onOpenTenants?: (status?: TenantStatus | '') => void;
+function getLast30DaysRange(): { from: string; to: string } {
+  const now = new Date();
+  const thirtyDaysAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
+  return {
+    from: thirtyDaysAgo.toISOString().slice(0, 10),
+    to: now.toISOString().slice(0, 10),
+  };
 }
 
-export function OverviewView({ onOpenTenants }: OverviewViewProps) {
+interface OverviewViewProps {
+  onOpenTenants?: (status?: TenantStatus | '') => void;
+  onOpenBilling?: () => void;
+  onOpenAiUsage?: () => void;
+  onOpenAuditLogs?: () => void;
+}
+
+export function OverviewView({
+  onOpenTenants,
+  onOpenBilling,
+  onOpenAiUsage,
+  onOpenAuditLogs,
+}: OverviewViewProps) {
   const [overview, setOverview] = useState<PlatformOverview | null>(null);
+  const [billingOverview, setBillingOverview] = useState<PlatformBillingOverviewResponse | null>(null);
+  const [aiUsageOverview, setAiUsageOverview] = useState<PlatformAiUsageOverviewResponse | null>(null);
+  const [recentAuditLogs, setRecentAuditLogs] = useState<PlatformAuditLogEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const activeControllerRef = useRef<AbortController | null>(null);
@@ -38,11 +70,26 @@ export function OverviewView({ onOpenTenants }: OverviewViewProps) {
     setLoading(true);
     setError(null);
     try {
-      const data = await fetchPlatformOverview({ signal: controller.signal });
+      const range = getLast30DaysRange();
+      const [overviewResult, billingResult, aiUsageResult, auditResult] = await Promise.allSettled([
+        fetchPlatformOverview({ signal: controller.signal }),
+        fetchPlatformBillingOverview({ signal: controller.signal }),
+        fetchPlatformAiUsageOverview(range, { signal: controller.signal }),
+        fetchPlatformAuditLogs({ limit: 5, offset: 0 }, { signal: controller.signal }),
+      ]);
+
       if (controller.signal.aborted || seq !== requestSeqRef.current) {
         return;
       }
-      setOverview(data);
+
+      if (overviewResult.status === 'rejected') {
+        throw overviewResult.reason;
+      }
+
+      setOverview(overviewResult.value);
+      setBillingOverview(billingResult.status === 'fulfilled' ? billingResult.value : null);
+      setAiUsageOverview(aiUsageResult.status === 'fulfilled' ? aiUsageResult.value : null);
+      setRecentAuditLogs(auditResult.status === 'fulfilled' ? auditResult.value.auditLogs : []);
     } catch (err) {
       if (isAbortError(err) || controller.signal.aborted || seq !== requestSeqRef.current) {
         return;
@@ -86,6 +133,12 @@ export function OverviewView({ onOpenTenants }: OverviewViewProps) {
       {error && (
         <div className="sa-alert error" role="alert">
           {error}
+        </div>
+      )}
+
+      {loading && !overview && (
+        <div className="sa-card" style={{ color: 'var(--color-text-muted)' }}>
+          Loading platform overview...
         </div>
       )}
 
@@ -220,6 +273,131 @@ export function OverviewView({ onOpenTenants }: OverviewViewProps) {
               <div className="sa-stat-value">{overview.usage.resources.bookings}</div>
             </div>
           </div>
+
+          {billingOverview && (
+            <>
+              <div className="sa-toolbar" style={{ justifyContent: 'space-between', margin: '20px 0 12px' }}>
+                <h3 style={{ margin: 0, fontSize: 15, color: 'var(--color-text-muted)' }}>
+                  Subscriptions &amp; Billing
+                </h3>
+                {onOpenBilling && (
+                  <button type="button" className="sa-link-btn" onClick={onOpenBilling}>
+                    Open Billing
+                  </button>
+                )}
+              </div>
+              <div className="sa-grid" style={{ marginBottom: 20 }}>
+                <div className="sa-card">
+                  <div className="sa-stat-label">Active Subscriptions</div>
+                  <div className="sa-stat-value">{billingOverview.subscriptions.active}</div>
+                  <div className="sa-stat-sub">
+                    Trialing: {billingOverview.subscriptions.trialing} · Total: {billingOverview.subscriptions.total}
+                  </div>
+                </div>
+                <div className="sa-card">
+                  <div className="sa-stat-label">Suspended / Cancelled</div>
+                  <div className="sa-stat-value">
+                    {billingOverview.subscriptions.suspended} / {billingOverview.subscriptions.cancelled}
+                  </div>
+                  <div className="sa-stat-sub">
+                    Open invoices: {billingOverview.invoices.open}
+                  </div>
+                </div>
+                <div className="sa-card">
+                  <div className="sa-stat-label">Active Plans</div>
+                  <div className="sa-stat-value">
+                    {billingOverview.plans.active} / {billingOverview.plans.total}
+                  </div>
+                  <div className="sa-stat-sub">Manual billing (gateway not configured)</div>
+                </div>
+              </div>
+            </>
+          )}
+
+          {aiUsageOverview && (
+            <>
+              <div className="sa-toolbar" style={{ justifyContent: 'space-between', margin: '20px 0 12px' }}>
+                <h3 style={{ margin: 0, fontSize: 15, color: 'var(--color-text-muted)' }}>
+                  AI Usage (Last 30 Days)
+                </h3>
+                {onOpenAiUsage && (
+                  <button type="button" className="sa-link-btn" onClick={onOpenAiUsage}>
+                    Open AI Usage &amp; Costs
+                  </button>
+                )}
+              </div>
+              <div className="sa-grid" style={{ marginBottom: 20 }}>
+                <div className="sa-card">
+                  <div className="sa-stat-label">Total Tokens</div>
+                  <div className="sa-stat-value">
+                    {aiUsageOverview.metrics.tokens.total.toLocaleString()}
+                  </div>
+                  <div className="sa-stat-sub">
+                    In: {aiUsageOverview.metrics.tokens.input.toLocaleString()} · Out:{' '}
+                    {aiUsageOverview.metrics.tokens.output.toLocaleString()}
+                  </div>
+                </div>
+                <div className="sa-card">
+                  <div className="sa-stat-label">AI Responses</div>
+                  <div className="sa-stat-value">
+                    {aiUsageOverview.metrics.totalResponses.toLocaleString()}
+                  </div>
+                  <div className="sa-stat-sub">
+                    Grounded: {aiUsageOverview.metrics.groundedResponses.toLocaleString()} · Cache hits:{' '}
+                    {(
+                      aiUsageOverview.metrics.exactCacheHits +
+                      aiUsageOverview.metrics.semanticCacheHits
+                    ).toLocaleString()}
+                  </div>
+                </div>
+                <div className="sa-card">
+                  <div className="sa-stat-label">Tool Failures</div>
+                  <div className="sa-stat-value">{aiUsageOverview.metrics.toolFailures}</div>
+                  <div className="sa-stat-sub">
+                    Avg latency:{' '}
+                    {aiUsageOverview.metrics.latencyMs.avg !== null
+                      ? `${Math.round(aiUsageOverview.metrics.latencyMs.avg)} ms`
+                      : 'Unavailable'}
+                  </div>
+                </div>
+              </div>
+            </>
+          )}
+
+          {recentAuditLogs.length > 0 && (
+            <section className="sa-card" style={{ marginTop: 20 }}>
+              <div className="sa-toolbar" style={{ justifyContent: 'space-between', marginBottom: 12 }}>
+                <h3 style={{ margin: 0, fontSize: 15 }}>Recent Platform Activity</h3>
+                {onOpenAuditLogs && (
+                  <button type="button" className="sa-link-btn" onClick={onOpenAuditLogs}>
+                    View all audit logs
+                  </button>
+                )}
+              </div>
+              <div className="sa-table-wrap">
+                <table className="sa-table">
+                  <thead>
+                    <tr>
+                      <th>Timestamp</th>
+                      <th>Actor</th>
+                      <th>Action</th>
+                      <th>Reason</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {recentAuditLogs.map((entry) => (
+                      <tr key={entry.id}>
+                        <td style={{ whiteSpace: 'nowrap' }}>{formatDateTime(entry.createdAt)}</td>
+                        <td>{entry.actorDisplayName || entry.actorEmail}</td>
+                        <td className="sa-mono">{entry.action}</td>
+                        <td>{entry.reason ?? '—'}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          )}
         </>
       )}
     </div>

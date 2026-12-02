@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { defaultBranding } from './config/branding.ts';
 import { AiUsageView } from './features/ai-usage/AiUsageView.tsx';
+import { AppsView } from './features/apps/AppsView.tsx';
 import { AssistantsView } from './features/assistants/AssistantsView.tsx';
 import { AuditLogsView } from './features/audit-logs/AuditLogsView.tsx';
 import { LoginForm } from './features/auth/LoginForm.tsx';
@@ -142,7 +143,14 @@ export function App() {
       onSelectTheme={updateThemePreference}
       onSignOut={() => void handleLogout()}
     >
-      {activeSection === 'overview' && <OverviewView onOpenTenants={handleOpenTenants} />}
+      {activeSection === 'overview' && (
+        <OverviewView
+          onOpenTenants={handleOpenTenants}
+          onOpenBilling={() => setActiveSection('billing')}
+          onOpenAiUsage={() => setActiveSection('ai-usage')}
+          onOpenAuditLogs={() => setActiveSection('audit-logs')}
+        />
+      )}
       {activeSection === 'tenants' && (
         <TenantsView
           key={`tenants-${tenantFilterVersion}`}
@@ -159,6 +167,7 @@ export function App() {
       {activeSection === 'widgets' && (
         <WidgetsView onViewAuditLogs={handleOpenTenantAuditLogs} />
       )}
+      {activeSection === 'apps' && <AppsView />}
       {activeSection === 'ai-usage' && <AiUsageView />}
       {activeSection === 'billing' && (
         <BillingView onViewAuditLogs={handleOpenTenantAuditLogs} />
