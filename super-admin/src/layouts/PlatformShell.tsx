@@ -11,6 +11,7 @@ export type PlatformSection =
   | 'assistants'
   | 'knowledge-bases'
   | 'widgets'
+  | 'apps'
   | 'ai-usage'
   | 'billing'
   | 'infrastructure'
@@ -36,6 +37,7 @@ const SECTION_TITLES: Record<PlatformSection, string> = {
   assistants: 'AI Assistants',
   'knowledge-bases': 'Knowledge Bases',
   widgets: 'Widgets',
+  apps: 'Mobile & Web Apps',
   'ai-usage': 'AI Usage & Costs',
   billing: 'Billing & Subscriptions',
   infrastructure: 'Infrastructure',
@@ -43,6 +45,13 @@ const SECTION_TITLES: Record<PlatformSection, string> = {
   users: 'Users & Access',
   'audit-logs': 'Platform Audit Logs',
 };
+
+const NAV_GROUPS: Array<{ label: string; sections: PlatformSection[] }> = [
+  { label: 'Overview', sections: ['overview'] },
+  { label: 'Tenants & Access', sections: ['tenants', 'users', 'billing'] },
+  { label: 'AI & Channels', sections: ['assistants', 'knowledge-bases', 'widgets', 'apps', 'ai-usage'] },
+  { label: 'System & Governance', sections: ['infrastructure', 'platform-settings', 'audit-logs'] },
+];
 
 export function PlatformShell({
   branding,
@@ -69,15 +78,20 @@ export function PlatformShell({
         </div>
 
         <nav className="platform-shell__nav" aria-label="Platform sections">
-          {(Object.keys(SECTION_TITLES) as PlatformSection[]).map((section) => (
-            <button
-              key={section}
-              type="button"
-              className={`platform-shell__nav-btn ${activeSection === section ? 'active' : ''}`}
-              onClick={() => onSelectSection(section)}
-            >
-              {SECTION_TITLES[section]}
-            </button>
+          {NAV_GROUPS.map((group) => (
+            <div key={group.label} className="platform-shell__nav-group">
+              <div className="platform-shell__nav-group-label">{group.label}</div>
+              {group.sections.map((section) => (
+                <button
+                  key={section}
+                  type="button"
+                  className={`platform-shell__nav-btn ${activeSection === section ? 'active' : ''}`}
+                  onClick={() => onSelectSection(section)}
+                >
+                  {SECTION_TITLES[section]}
+                </button>
+              ))}
+            </div>
           ))}
         </nav>
 

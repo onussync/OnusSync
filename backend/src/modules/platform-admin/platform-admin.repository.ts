@@ -33,6 +33,7 @@ import type {
   PlatformOverview,
   PlatformQdrantCollectionHealth,
   PlatformTenantDetail,
+  PlatformTenantMember,
   PlatformTenantSummary,
   PlatformUserAdminStatus,
   PlatformUserDetail,
@@ -208,6 +209,91 @@ export async function findPlatformTenantById(
   };
 }
 
+export async function listPlatformTenantMembers(
+  businessId: string,
+): Promise<PlatformTenantMember[] | null> {
+  const businessCheck = await postgresPool.query<{ id: string }>(
+    `SELECT id FROM businesses WHERE id = $1 LIMIT 1`,
+    [businessId],
+  );
+  if (!businessCheck.rows[0]) {
+    return null;
+  }
+
+  const result = await postgresPool.query<{
+    membership_id: string;
+    user_id: string;
+    business_id: string;
+    email: string;
+    display_name: string;
+    role: BusinessRole | 'staff';
+    invitation_type: 'business_owner' | 'staff' | null;
+    membership_status: 'pending' | 'active' | 'inactive';
+    has_credentials: boolean;
+    active_session_count: number;
+    last_seen_at: Date | null;
+    created_at: Date;
+    updated_at: Date;
+    deactivated_at: Date | null;
+  }>(
+    `SELECT
+       bm.id AS membership_id,
+       u.id AS user_id,
+       bm.business_id,
+       u.email,
+       u.display_name,
+       bm.role,
+       latest_invite.invitation_type,
+       bm.status AS membership_status,
+       EXISTS (SELECT 1 FROM user_credentials uc WHERE uc.user_id = u.id) AS has_credentials,
+       (
+         SELECT COUNT(*)::int
+         FROM staff_sessions ss
+         WHERE ss.user_id = u.id
+           AND ss.revoked_at IS NULL
+           AND ss.expires_at > CURRENT_TIMESTAMP
+       ) AS active_session_count,
+       (
+         SELECT MAX(ss.last_seen_at)
+         FROM staff_sessions ss
+         WHERE ss.user_id = u.id
+       ) AS last_seen_at,
+       bm.created_at,
+       bm.updated_at,
+       bm.deactivated_at
+     FROM business_members bm
+     INNER JOIN users u ON u.id = bm.user_id
+     LEFT JOIN LATERAL (
+       SELECT ai.invitation_type
+       FROM account_invitations ai
+       WHERE ai.membership_id = bm.id
+         AND ai.business_id = bm.business_id
+       ORDER BY ai.created_at DESC
+       LIMIT 1
+     ) latest_invite ON TRUE
+     WHERE bm.business_id = $1
+     ORDER BY CASE bm.role WHEN 'owner' THEN 0 WHEN 'operator' THEN 1 ELSE 2 END, bm.created_at ASC, bm.id ASC`,
+    [businessId],
+  );
+
+  return result.rows.map((row) => ({
+    membershipId: row.membership_id,
+    userId: row.user_id,
+    businessId: row.business_id,
+    email: row.email,
+    displayName: row.display_name,
+    role: row.role,
+    invitationType: row.invitation_type,
+    membershipStatus: row.membership_status,
+    accountStatus: row.has_credentials ? 'active' : 'pending_activation',
+    activeSessionCount: row.active_session_count,
+    lastSeenAt: row.last_seen_at ? row.last_seen_at.toISOString() : null,
+    createdAt: row.created_at.toISOString(),
+    updatedAt: row.updated_at.toISOString(),
+    deactivatedAt: row.deactivated_at ? row.deactivated_at.toISOString() : null,
+  }));
+}
+
 export async function transitionTenantStatusWithAudit(params: {
   businessId: string;
   targetStatus: TenantStatus;
@@ -323,6 +409,9 @@ export async function transitionTenantStatusWithAudit(params: {
 export async function listPlatformAuditLogs(params: {
   targetId?: string | undefined;
   action?: string | undefined;
+  actor?: string | undefined;
+  from?: Date | undefined;
+  to?: Date | undefined;
   limit: number;
   offset: number;
 }): Promise<{ auditLogs: PlatformAuditLogEntry[]; total: number }> {
@@ -339,10 +428,34 @@ export async function listPlatformAuditLogs(params: {
     conditions.push(`pal.action = $${values.length}`);
   }
 
+  if (params.actor) {
+    const uuidLike = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(params.actor);
+    if (uuidLike) {
+      values.push(params.actor.toLowerCase());
+      conditions.push(`pal.actor_user_id = $${values.length}`);
+    } else {
+      values.push(`%${params.actor}%`);
+      conditions.push(`(u.email ILIKE $${values.length} OR u.display_name ILIKE $${values.length})`);
+    }
+  }
+
+  if (params.from) {
+    values.push(params.from.toISOString());
+    conditions.push(`pal.created_at >= $${values.length}::timestamptz`);
+  }
+
+  if (params.to) {
+    values.push(params.to.toISOString());
+    conditions.push(`pal.created_at <= $${values.length}::timestamptz`);
+  }
+
   const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
 
   const countResult = await postgresPool.query<{ total: number }>(
-    `SELECT COUNT(*)::int AS total FROM platform_audit_logs pal ${whereClause}`,
+    `SELECT COUNT(*)::int AS total
+     FROM platform_audit_logs pal
+     INNER JOIN users u ON u.id = pal.actor_user_id
+     ${whereClause}`,
     values,
   );
 
@@ -523,6 +636,8 @@ async function insertPlatformAuditLog(
 
 export async function listPlatformUsers(params: {
   platformAdminStatus?: PlatformUserAdminStatus | undefined;
+  businessId?: string | undefined;
+  businessRole?: 'owner' | 'operator' | 'staff' | undefined;
   search?: string | undefined;
   limit: number;
   offset: number;
@@ -536,6 +651,24 @@ export async function listPlatformUsers(params: {
     conditions.push(`pa.status = 'revoked'`);
   } else if (params.platformAdminStatus === 'none') {
     conditions.push(`pa.id IS NULL`);
+  }
+
+  if (params.businessId || params.businessRole) {
+    const memberConditions: string[] = ['bm.user_id = u.id'];
+    if (params.businessId) {
+      values.push(params.businessId);
+      memberConditions.push(`bm.business_id = $${values.length}`);
+    }
+    if (params.businessRole === 'owner') {
+      memberConditions.push(`bm.role = 'owner'`);
+    } else if (params.businessRole === 'operator') {
+      memberConditions.push(`bm.role = 'operator'`);
+    } else if (params.businessRole === 'staff') {
+      memberConditions.push(
+        `bm.role = 'operator' AND EXISTS (SELECT 1 FROM account_invitations ai WHERE ai.membership_id = bm.id AND ai.invitation_type = 'staff')`,
+      );
+    }
+    conditions.push(`EXISTS (SELECT 1 FROM business_members bm WHERE ${memberConditions.join(' AND ')})`);
   }
 
   if (params.search) {
@@ -3596,6 +3729,45 @@ export async function listPlatformMobileApps() {
     publicAppId: row.public_app_id,
     name: row.name,
     androidPackageName: row.android_package_name,
+    status: row.status,
+    config: row.config,
+    updatedAt: row.updated_at.toISOString(),
+  }));
+}
+
+export async function listPlatformWebApps() {
+  const result = await postgresPool.query<{
+    id: string;
+    business_id: string;
+    business_name: string;
+    assistant_id: string;
+    assistant_name: string;
+    public_app_id: string;
+    name: string;
+    allowed_origins: string[];
+    status: string;
+    config: unknown;
+    updated_at: Date;
+  }>(
+    `SELECT w.id, w.business_id, b.name AS business_name, w.assistant_id,
+            a.display_name AS assistant_name, w.public_app_id, w.name,
+            w.allowed_origins, w.status, w.config, w.updated_at
+       FROM web_apps w
+       JOIN businesses b ON b.id = w.business_id
+       JOIN assistants a ON a.business_id = w.business_id AND a.id = w.assistant_id
+      ORDER BY w.updated_at DESC, w.id DESC
+      LIMIT 200`,
+  );
+
+  return result.rows.map((row) => ({
+    id: row.id,
+    businessId: row.business_id,
+    businessName: row.business_name,
+    assistantId: row.assistant_id,
+    assistantName: row.assistant_name,
+    publicAppId: row.public_app_id,
+    name: row.name,
+    allowedOrigins: row.allowed_origins,
     status: row.status,
     config: row.config,
     updatedAt: row.updated_at.toISOString(),

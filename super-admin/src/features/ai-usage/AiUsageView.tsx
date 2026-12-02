@@ -44,6 +44,15 @@ function getDefaultDateRange(): { from: string; to: string } {
   };
 }
 
+function escapeCsvCell(value: string | number | null | undefined): string {
+  const raw = value === null || value === undefined ? '' : String(value);
+  const safe = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+  if (/[",\n\r]/.test(safe)) {
+    return `"${safe.replace(/"/g, '""')}"`;
+  }
+  return safe;
+}
+
 export function AiUsageView() {
   const defaults = getDefaultDateRange();
 
@@ -256,6 +265,52 @@ export function AiUsageView() {
     });
   }
 
+  function handleExportCsv() {
+    if (!overview) {
+      return;
+    }
+    const headers = [
+      'Tenant ID',
+      'Tenant Name',
+      'Tenant Status',
+      'Total Responses',
+      'Completed Responses',
+      'Abstained Responses',
+      'Tool Failures',
+      'Input Tokens',
+      'Output Tokens',
+      'Total Tokens',
+      'Avg Latency (ms)',
+      'Estimated Cost (USD)',
+    ];
+    const rows = tenantRows.map((row) => [
+      row.businessId,
+      row.businessName,
+      row.businessStatus,
+      row.totalResponses,
+      row.completedResponses,
+      row.abstainedResponses,
+      row.toolFailures,
+      row.inputTokens,
+      row.outputTokens,
+      row.totalTokens,
+      row.latencyAvgMs ?? '',
+      row.estimatedCostUsd ?? 'Unavailable',
+    ]);
+    const csvContent = [headers, ...rows]
+      .map((line) => line.map(escapeCsvCell).join(','))
+      .join('\r\n');
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `onussync-ai-usage-${appliedFilters.from}-to-${appliedFilters.to}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  }
+
   const pagination = computePaginationInfo(tenantOffset, TENANT_PAGE_LIMIT, tenantTotal);
   const startItem = tenantTotal === 0 ? 0 : tenantOffset + 1;
   const endItem = Math.min(tenantTotal, tenantOffset + tenantRows.length);
@@ -267,12 +322,22 @@ export function AiUsageView() {
 
   return (
     <div className="sa-stack">
-      <div>
-        <h2 style={{ margin: '0 0 4px', fontSize: 18 }}>AI Usage &amp; Costs</h2>
-        <p style={{ margin: 0, fontSize: 13, color: 'var(--color-text-muted)' }}>
-          Platform-wide token consumption, response latency, provider/model breakdown, and
-          transparent cost availability.
-        </p>
+      <div className="sa-toolbar" style={{ justifyContent: 'space-between' }}>
+        <div>
+          <h2 style={{ margin: '0 0 4px', fontSize: 18 }}>AI Usage &amp; Costs</h2>
+          <p style={{ margin: 0, fontSize: 13, color: 'var(--color-text-muted)' }}>
+            Platform-wide token consumption, response latency, provider/model breakdown, and
+            transparent cost availability.
+          </p>
+        </div>
+        <button
+          type="button"
+          className="sa-btn"
+          disabled={loading || !overview}
+          onClick={handleExportCsv}
+        >
+          Export CSV
+        </button>
       </div>
 
       <div className="sa-card">

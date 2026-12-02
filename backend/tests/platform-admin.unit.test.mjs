@@ -68,6 +68,9 @@ test('validateListAuditLogsQuery validates targetId UUID', () => {
   assert.deepEqual(validateListAuditLogsQuery({ targetId: id, action: 'tenant.suspended' }), {
     targetId: id,
     action: 'tenant.suspended',
+    actor: undefined,
+    from: undefined,
+    to: undefined,
     limit: 25,
     offset: 0,
   });
@@ -89,6 +92,8 @@ test('requirePlatformAdmin rejects unauthenticated requests with 401', async () 
 test('validateListUsersQuery normalizes valid filters and rejects invalid ones', () => {
   assert.deepEqual(validateListUsersQuery({}), {
     platformAdminStatus: undefined,
+    businessId: undefined,
+    businessRole: undefined,
     search: undefined,
     limit: 25,
     offset: 0,
@@ -98,6 +103,8 @@ test('validateListUsersQuery normalizes valid filters and rejects invalid ones',
     validateListUsersQuery({ platformAdminStatus: 'active', search: '  alice ', limit: '15', offset: '5' }),
     {
       platformAdminStatus: 'active',
+      businessId: undefined,
+      businessRole: undefined,
       search: 'alice',
       limit: 15,
       offset: 5,
@@ -354,5 +361,93 @@ test('validateAiUsageScopeQuery, validateAiUsageTenantsQuery, and validateAiUsag
     HttpError,
   );
   assert.throws(() => validateAiUsageModelsQuery({ limit: '500' }), HttpError);
+});
+
+test('platformAdminRouter mounts GET /web-apps behind requireAuth, requireCsrf, and requirePlatformAdmin', async () => {
+  const fs = await import('node:fs');
+  const routesSource = fs.readFileSync(
+    new URL('../src/modules/platform-admin/platform-admin.routes.ts', import.meta.url),
+    'utf8',
+  );
+  const authUseIndex = routesSource.indexOf('platformAdminRouter.use(requireAuth, requireCsrf, requirePlatformAdmin)');
+  const webAppsRouteIndex = routesSource.indexOf("platformAdminRouter.get('/web-apps', listPlatformWebAppsHandler)");
+  assert.ok(authUseIndex !== -1, 'Expected platformAdminRouter auth middleware');
+  assert.ok(webAppsRouteIndex > authUseIndex, 'Expected /web-apps route to be mounted after auth middleware');
+
+  const controllerSource = fs.readFileSync(
+    new URL('../src/modules/platform-admin/platform-admin.controller.ts', import.meta.url),
+    'utf8',
+  );
+  assert.match(controllerSource, /export async function listPlatformWebAppsHandler/);
+  assert.match(controllerSource, /res\.set\('Cache-Control', 'no-store'\)/);
+});
+
+test('platformAdminRouter mounts GET /tenants/:businessId/members behind auth + tenant isolation', async () => {
+  const fs = await import('node:fs');
+  const routesSource = fs.readFileSync(
+    new URL('../src/modules/platform-admin/platform-admin.routes.ts', import.meta.url),
+    'utf8',
+  );
+  const authUseIndex = routesSource.indexOf('platformAdminRouter.use(requireAuth, requireCsrf, requirePlatformAdmin)');
+  const membersRouteIndex = routesSource.indexOf(
+    "platformAdminRouter.get('/tenants/:businessId/members', getTenantMembersHandler)",
+  );
+  assert.ok(authUseIndex !== -1);
+  assert.ok(membersRouteIndex > authUseIndex, 'Expected /tenants/:businessId/members after auth middleware');
+
+  const controllerSource = fs.readFileSync(
+    new URL('../src/modules/platform-admin/platform-admin.controller.ts', import.meta.url),
+    'utf8',
+  );
+  assert.match(controllerSource, /export async function getTenantMembersHandler/);
+  assert.match(controllerSource, /validateUuid\(req\.params\.businessId, 'businessId'\)/);
+
+  const repoSource = fs.readFileSync(
+    new URL('../src/modules/platform-admin/platform-admin.repository.ts', import.meta.url),
+    'utf8',
+  );
+  assert.match(repoSource, /WHERE bm\.business_id = \$1/);
+});
+
+test('validateListUsersQuery validates businessId and businessRole filters', () => {
+  const businessId = '11111111-1111-4111-8111-111111111111';
+  const parsed = validateListUsersQuery({
+    platformAdminStatus: 'none',
+    businessId,
+    businessRole: 'staff',
+    search: ' alice ',
+    limit: '20',
+    offset: '5',
+  });
+  assert.deepEqual(parsed, {
+    platformAdminStatus: 'none',
+    businessId,
+    businessRole: 'staff',
+    search: 'alice',
+    limit: 20,
+    offset: 5,
+  });
+
+  assert.throws(() => validateListUsersQuery({ businessId: 'invalid-uuid' }), HttpError);
+  assert.throws(() => validateListUsersQuery({ businessRole: 'superadmin' }), HttpError);
+});
+
+test('validateListAuditLogsQuery validates actor and date range filters', () => {
+  const parsed = validateListAuditLogsQuery({
+    actor: '  admin@onussync.test ',
+    from: '2026-12-01',
+    to: '2026-12-05',
+    limit: '50',
+    offset: '0',
+  });
+  assert.equal(parsed.actor, 'admin@onussync.test');
+  assert.equal(parsed.from?.toISOString(), '2026-12-01T00:00:00.000Z');
+  assert.equal(parsed.to?.toISOString(), '2026-12-05T23:59:59.999Z');
+
+  assert.throws(
+    () => validateListAuditLogsQuery({ from: '2026-12-10', to: '2026-12-01' }),
+    HttpError,
+  );
+  assert.throws(() => validateListAuditLogsQuery({ from: 'bad-date' }), HttpError);
 });
 

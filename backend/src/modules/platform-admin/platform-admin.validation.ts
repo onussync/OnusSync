@@ -23,6 +23,8 @@ const listTenantsQuerySchema = z.object({
 
 const listUsersQuerySchema = z.object({
   platformAdminStatus: z.enum(['active', 'revoked', 'none']).optional(),
+  businessId: z.string().trim().optional(),
+  businessRole: z.enum(['owner', 'operator', 'staff']).optional(),
   search: z.string().trim().max(120).optional(),
   limit: z.coerce.number().int().min(1).max(100).default(25),
   offset: z.coerce.number().int().min(0).max(100_000).default(0),
@@ -142,6 +144,9 @@ const updateUserMembershipBodySchema = z.object({
 const listAuditLogsQuerySchema = z.object({
   targetId: z.string().trim().optional(),
   action: z.string().trim().min(1).max(100).optional(),
+  actor: z.string().trim().max(200).optional(),
+  from: z.string().trim().optional(),
+  to: z.string().trim().optional(),
   limit: z.coerce.number().int().min(1).max(100).default(25),
   offset: z.coerce.number().int().min(0).max(100_000).default(0),
 });
@@ -183,9 +188,29 @@ export function validateActivateTenantBody(body: unknown): { reason: string | nu
   return { reason: parsed.data.reason ?? null };
 }
 
+function parseAuditDateBoundary(raw: string | undefined, boundary: 'from' | 'to'): Date | undefined {
+  if (!raw || raw.length === 0) {
+    return undefined;
+  }
+  if (DATE_ONLY_PATTERN.test(raw)) {
+    const parsed = new Date(`${raw}T${boundary === 'from' ? '00:00:00.000' : '23:59:59.999'}Z`);
+    if (!Number.isNaN(parsed.getTime())) {
+      return parsed;
+    }
+  }
+  const parsed = new Date(raw);
+  if (Number.isNaN(parsed.getTime())) {
+    throw new HttpError(400, 'VALIDATION_ERROR', `${boundary} must be a valid ISO date or timestamp.`);
+  }
+  return parsed;
+}
+
 export function validateListAuditLogsQuery(query: unknown): {
   targetId?: string | undefined;
   action?: string | undefined;
+  actor?: string | undefined;
+  from?: Date | undefined;
+  to?: Date | undefined;
   limit: number;
   offset: number;
 } {
@@ -197,10 +222,18 @@ export function validateListAuditLogsQuery(query: unknown): {
   const targetId = parsed.data.targetId && parsed.data.targetId.length > 0
     ? validateUuid(parsed.data.targetId, 'targetId')
     : undefined;
+  const from = parseAuditDateBoundary(parsed.data.from, 'from');
+  const to = parseAuditDateBoundary(parsed.data.to, 'to');
+  if (from && to && from.getTime() > to.getTime()) {
+    throw new HttpError(400, 'VALIDATION_ERROR', '"from" date must be on or before "to" date.');
+  }
 
   return {
     targetId,
     action: parsed.data.action,
+    actor: parsed.data.actor && parsed.data.actor.length > 0 ? parsed.data.actor : undefined,
+    from,
+    to,
     limit: parsed.data.limit,
     offset: parsed.data.offset,
   };
@@ -208,6 +241,8 @@ export function validateListAuditLogsQuery(query: unknown): {
 
 export function validateListUsersQuery(query: unknown): {
   platformAdminStatus?: PlatformUserAdminStatus | undefined;
+  businessId?: string | undefined;
+  businessRole?: 'owner' | 'operator' | 'staff' | undefined;
   search?: string | undefined;
   limit: number;
   offset: number;
@@ -217,8 +252,14 @@ export function validateListUsersQuery(query: unknown): {
     throw new HttpError(400, 'VALIDATION_ERROR', parsed.error.issues[0]?.message ?? 'Invalid query parameters.');
   }
 
+  const businessId = parsed.data.businessId && parsed.data.businessId.length > 0
+    ? validateUuid(parsed.data.businessId, 'businessId')
+    : undefined;
+
   return {
     platformAdminStatus: parsed.data.platformAdminStatus,
+    businessId,
+    businessRole: parsed.data.businessRole,
     search: parsed.data.search && parsed.data.search.length > 0 ? parsed.data.search : undefined,
     limit: parsed.data.limit,
     offset: parsed.data.offset,

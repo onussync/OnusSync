@@ -1,9 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiClientError } from '../../services/api-client.ts';
-import { fetchPlatformAuditLogs } from '../../services/platform-api.ts';
+import {
+  fetchPlatformAuditLogs,
+  fetchPlatformTenantMembers,
+} from '../../services/platform-api.ts';
 import type {
   PlatformAuditLogEntry,
   PlatformTenantDetail,
+  PlatformTenantMember,
   PlatformTenantSummary,
 } from '../../types/platform.ts';
 import { isAbortError } from '../../utils/pagination.ts';
@@ -32,6 +36,42 @@ export function TenantDetailPanel({
   const [logsError, setLogsError] = useState<string | null>(null);
   const logsControllerRef = useRef<AbortController | null>(null);
   const logsSeqRef = useRef(0);
+
+  const [members, setMembers] = useState<PlatformTenantMember[]>([]);
+  const [membersLoading, setMembersLoading] = useState(false);
+  const [membersError, setMembersError] = useState<string | null>(null);
+  const membersControllerRef = useRef<AbortController | null>(null);
+  const membersSeqRef = useRef(0);
+
+  const loadTenantMembers = useCallback(async (businessId: string) => {
+    membersControllerRef.current?.abort();
+    const controller = new AbortController();
+    membersControllerRef.current = controller;
+    const seq = ++membersSeqRef.current;
+
+    setMembersLoading(true);
+    setMembersError(null);
+    try {
+      const res = await fetchPlatformTenantMembers(businessId, { signal: controller.signal });
+      if (controller.signal.aborted || seq !== membersSeqRef.current) {
+        return;
+      }
+      setMembers(res.members);
+    } catch (err) {
+      if (isAbortError(err) || controller.signal.aborted || seq !== membersSeqRef.current) {
+        return;
+      }
+      setMembersError(
+        err instanceof ApiClientError
+          ? `${err.message} (${err.code})`
+          : 'Failed to load tenant staff and members.',
+      );
+    } finally {
+      if (!controller.signal.aborted && seq === membersSeqRef.current) {
+        setMembersLoading(false);
+      }
+    }
+  }, []);
 
   const loadTenantAuditHistory = useCallback(async (businessId: string) => {
     logsControllerRef.current?.abort();
@@ -75,14 +115,18 @@ export function TenantDetailPanel({
     }
     void Promise.resolve().then(() => {
       void loadTenantAuditHistory(tenantId);
+      void loadTenantMembers(tenantId);
     });
     return () => {
       logsControllerRef.current?.abort();
+      membersControllerRef.current?.abort();
     };
-  }, [tenantId, tenantUpdatedAt, loadTenantAuditHistory]);
+  }, [tenantId, tenantUpdatedAt, loadTenantAuditHistory, loadTenantMembers]);
 
   const visibleLogs = tenant ? recentLogs : [];
   const visibleLogsError = tenant ? logsError : null;
+  const visibleMembers = tenant ? members : [];
+  const visibleMembersError = tenant ? membersError : null;
 
   if (!loading && !error && !tenant) {
     return null;
@@ -193,6 +237,108 @@ export function TenantDetailPanel({
           </div>
 
           <BusinessAccountPanel businessId={tenant.id} />
+
+          <div className="sa-detail-section" aria-label="Tenant staff and members">
+            <div className="sa-toolbar" style={{ justifyContent: 'space-between', marginBottom: 10 }}>
+              <div>
+                <h4 style={{ margin: 0, fontSize: 14 }}>Tenant Staff &amp; Members</h4>
+                <div className="sa-stat-sub">
+                  Read-only roster of owner, operator, and staff memberships for this tenant
+                </div>
+              </div>
+              <button
+                type="button"
+                className="sa-btn"
+                disabled={membersLoading}
+                onClick={() => void loadTenantMembers(tenant.id)}
+              >
+                {membersLoading ? 'Refreshing...' : 'Refresh Members'}
+              </button>
+            </div>
+
+            {visibleMembersError && (
+              <div className="sa-alert error" role="alert">
+                {visibleMembersError}
+              </div>
+            )}
+
+            <div className="sa-table-wrap">
+              <table className="sa-table">
+                <thead>
+                  <tr>
+                    <th>Member</th>
+                    <th>Role</th>
+                    <th>Account Status</th>
+                    <th>Membership Status</th>
+                    <th>Active Sessions / Last Seen</th>
+                    <th>Joined</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {membersLoading && (
+                    <tr>
+                      <td colSpan={6} style={{ color: 'var(--color-text-muted)' }}>
+                        Loading tenant staff and members...
+                      </td>
+                    </tr>
+                  )}
+                  {!membersLoading && visibleMembers.length === 0 && !visibleMembersError && (
+                    <tr>
+                      <td colSpan={6} style={{ color: 'var(--color-text-muted)' }}>
+                        No staff or members assigned to this tenant.
+                      </td>
+                    </tr>
+                  )}
+                  {!membersLoading &&
+                    visibleMembers.map((member) => {
+                      const roleLabel =
+                        member.role === 'operator' && member.invitationType === 'staff'
+                          ? 'operator (staff)'
+                          : member.role;
+                      return (
+                        <tr key={member.membershipId}>
+                          <td>
+                            <div style={{ fontWeight: 600 }}>{member.displayName}</div>
+                            <div style={{ color: 'var(--color-text-muted)', fontSize: 12 }}>
+                              {member.email}
+                            </div>
+                          </td>
+                          <td>
+                            <span className="sa-badge">{roleLabel}</span>
+                          </td>
+                          <td>
+                            <span
+                              className={`sa-badge ${
+                                member.accountStatus === 'active' ? 'active' : 'pending'
+                              }`}
+                            >
+                              {member.accountStatus === 'active' ? 'Active' : 'Pending activation'}
+                            </span>
+                          </td>
+                          <td>
+                            <span className={`sa-badge ${member.membershipStatus}`}>
+                              {member.membershipStatus}
+                            </span>
+                            {member.deactivatedAt && (
+                              <div className="sa-stat-sub">
+                                Deactivated: {formatDateTime(member.deactivatedAt)}
+                              </div>
+                            )}
+                          </td>
+                          <td>
+                            <div>{member.activeSessionCount} active</div>
+                            <div className="sa-stat-sub">
+                              {member.lastSeenAt ? formatDateTime(member.lastSeenAt) : 'Never seen'}
+                            </div>
+                          </td>
+                          <td style={{ whiteSpace: 'nowrap' }}>{formatDateTime(member.createdAt)}</td>
+                        </tr>
+                      );
+                    })}
+                </tbody>
+              </table>
+            </div>
+          </div>
 
           <div className="sa-detail-section">
             <div className="sa-toolbar" style={{ justifyContent: 'space-between', marginBottom: 10 }}>

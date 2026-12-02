@@ -37,6 +37,23 @@ export interface PlatformUserDetail extends PlatformUserSummary {
   memberships: PlatformUserMembership[];
 }
 
+export interface PlatformTenantMember {
+  membershipId: string;
+  userId: string;
+  businessId: string;
+  email: string;
+  displayName: string;
+  role: BusinessRole | 'staff';
+  invitationType: 'business_owner' | 'staff' | null;
+  membershipStatus: 'pending' | 'active' | 'inactive';
+  accountStatus: 'active' | 'pending_activation';
+  activeSessionCount: number;
+  lastSeenAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  deactivatedAt: string | null;
+}
+
 export type PlatformAssistantPublishState = 'published' | 'draft_only';
 export type PlatformAssistantPublicAccessStatus = 'active' | 'disabled' | 'none';
 export type PlatformAssistantHealthStatus = 'healthy' | 'degraded' | 'unpublished' | 'suspended';

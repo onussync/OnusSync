@@ -42,6 +42,7 @@ import type {
   PlatformKnowledgeRetryResponse,
   PlatformOverview,
   PlatformTenantDetail,
+  PlatformTenantMember,
   PlatformTenantsResponse,
   PlatformTenantTransitionResponse,
   PlatformUserAdminStatus,
@@ -188,6 +189,18 @@ export function fetchPlatformTenantDetail(
   });
 }
 
+export function fetchPlatformTenantMembers(
+  businessId: string,
+  options?: { signal?: AbortSignal },
+) {
+  return apiRequest<{ businessId: string; members: PlatformTenantMember[] }>(
+    `/platform/tenants/${businessId}/members`,
+    {
+      signal: options?.signal,
+    },
+  );
+}
+
 export function suspendPlatformTenant(businessId: string, reason: string) {
   return apiRequest<PlatformTenantTransitionResponse>(
     `/platform/tenants/${businessId}/suspend`,
@@ -212,6 +225,9 @@ export function fetchPlatformAuditLogs(
   params: {
     targetId?: string;
     action?: string;
+    actor?: string;
+    from?: string;
+    to?: string;
     limit?: number;
     offset?: number;
   },
@@ -223,6 +239,15 @@ export function fetchPlatformAuditLogs(
   }
   if (params.action && params.action.trim()) {
     query.set('action', params.action.trim());
+  }
+  if (params.actor && params.actor.trim()) {
+    query.set('actor', params.actor.trim());
+  }
+  if (params.from && params.from.trim()) {
+    query.set('from', params.from.trim());
+  }
+  if (params.to && params.to.trim()) {
+    query.set('to', params.to.trim());
   }
   if (params.limit !== undefined) {
     query.set('limit', String(params.limit));
@@ -239,6 +264,8 @@ export function fetchPlatformAuditLogs(
 export function fetchPlatformUsers(
   params: {
     platformAdminStatus?: PlatformUserAdminStatus | '';
+    businessId?: string;
+    businessRole?: 'owner' | 'operator' | 'staff' | '';
     search?: string;
     limit?: number;
     offset?: number;
@@ -248,6 +275,12 @@ export function fetchPlatformUsers(
   const query = new URLSearchParams();
   if (params.platformAdminStatus) {
     query.set('platformAdminStatus', params.platformAdminStatus);
+  }
+  if (params.businessId && params.businessId.trim()) {
+    query.set('businessId', params.businessId.trim());
+  }
+  if (params.businessRole) {
+    query.set('businessRole', params.businessRole);
   }
   if (params.search && params.search.trim()) {
     query.set('search', params.search.trim());
@@ -1009,6 +1042,37 @@ export interface PlatformMobileAppOverview {
 export function fetchPlatformMobileApps(options?: { signal?: AbortSignal }) {
   return apiRequest<{ mobileApps: PlatformMobileAppOverview[] }>(
     '/platform/mobile-apps',
+    { signal: options?.signal },
+  );
+}
+
+export interface PlatformWebAppOverview {
+  id: string;
+  businessId: string;
+  businessName: string;
+  assistantId: string;
+  assistantName: string;
+  publicAppId: string;
+  name: string;
+  allowedOrigins: string[];
+  status: string;
+  config: {
+    ui?: {
+      mode?: string;
+      theme?: string;
+      primaryColor?: string;
+      secondaryColor?: string;
+      language?: string;
+      headerTitle?: string;
+      showHandoff?: boolean;
+    };
+  };
+  updatedAt: string;
+}
+
+export function fetchPlatformWebApps(options?: { signal?: AbortSignal }) {
+  return apiRequest<{ webApps: PlatformWebAppOverview[] }>(
+    '/platform/web-apps',
     { signal: options?.signal },
   );
 }

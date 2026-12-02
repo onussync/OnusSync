@@ -47,8 +47,23 @@
 .platform-shell__nav {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--space-3);
   flex: 1;
+}
+
+.platform-shell__nav-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.platform-shell__nav-group-label {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--color-text-muted);
+  padding: 4px 12px;
 }
 
 .platform-shell__nav-btn {

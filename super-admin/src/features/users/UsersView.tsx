@@ -55,6 +55,8 @@ export function UsersView({ currentUserId, onViewAuditLogs }: UsersViewProps) {
   const [searchInput, setSearchInput] = useState('');
   const [appliedSearch, setAppliedSearch] = useState('');
   const [adminStatusFilter, setAdminStatusFilter] = useState<PlatformUserAdminStatus | ''>('');
+  const [tenantFilter, setTenantFilter] = useState('');
+  const [businessRoleFilter, setBusinessRoleFilter] = useState<'' | 'owner' | 'operator' | 'staff'>('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [actionBanner, setActionBanner] = useState<string | null>(null);
@@ -85,6 +87,8 @@ export function UsersView({ currentUserId, onViewAuditLogs }: UsersViewProps) {
       const res = await fetchPlatformUsers(
         {
           platformAdminStatus: adminStatusFilter,
+          businessId: tenantFilter || undefined,
+          businessRole: businessRoleFilter || undefined,
           search: appliedSearch,
           limit: PAGE_LIMIT,
           offset,
@@ -110,7 +114,7 @@ export function UsersView({ currentUserId, onViewAuditLogs }: UsersViewProps) {
         setLoading(false);
       }
     }
-  }, [adminStatusFilter, appliedSearch, offset]);
+  }, [adminStatusFilter, tenantFilter, businessRoleFilter, appliedSearch, offset]);
 
   useEffect(() => {
     void Promise.resolve().then(() => {
@@ -178,6 +182,8 @@ export function UsersView({ currentUserId, onViewAuditLogs }: UsersViewProps) {
     setSearchInput('');
     setAppliedSearch('');
     setAdminStatusFilter('');
+    setTenantFilter('');
+    setBusinessRoleFilter('');
     setOffset(0);
   }
 
@@ -283,10 +289,42 @@ export function UsersView({ currentUserId, onViewAuditLogs }: UsersViewProps) {
             <option value="revoked">Revoked platform admins</option>
             <option value="none">Standard users</option>
           </select>
+          <select
+            className="sa-select"
+            style={{ width: 200 }}
+            aria-label="Filter by tenant"
+            value={tenantFilter}
+            onChange={(e) => {
+              setTenantFilter(e.target.value);
+              setOffset(0);
+            }}
+          >
+            <option value="">All tenants</option>
+            {tenants.map((tenant) => (
+              <option key={tenant.id} value={tenant.id}>
+                {tenant.name}
+              </option>
+            ))}
+          </select>
+          <select
+            className="sa-select"
+            style={{ width: 180 }}
+            aria-label="Filter by business role"
+            value={businessRoleFilter}
+            onChange={(e) => {
+              setBusinessRoleFilter(e.target.value as '' | 'owner' | 'operator' | 'staff');
+              setOffset(0);
+            }}
+          >
+            <option value="">All business roles</option>
+            <option value="owner">Owner</option>
+            <option value="operator">Operator</option>
+            <option value="staff">Staff</option>
+          </select>
           <button type="submit" className="sa-btn primary">
             Search
           </button>
-          {(appliedSearch || adminStatusFilter) && (
+          {(appliedSearch || adminStatusFilter || tenantFilter || businessRoleFilter) && (
             <button type="button" className="sa-btn" onClick={handleResetFilters}>
               Reset
             </button>

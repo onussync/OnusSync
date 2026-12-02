@@ -12,6 +12,7 @@ import { logoutStaff } from '../auth/auth.service.js';
 import { validateLoginInput, validateUuid } from '../auth/auth.validation.js';
 import {
   listPlatformMobileApps,
+  listPlatformWebApps,
 } from './platform-admin.repository.js';
 import {
   activatePlatformTenant,
@@ -34,6 +35,7 @@ import {
   getPlatformKnowledgeBases,
   getPlatformOverview,
   getPlatformTenantDetail,
+  getPlatformTenantMembers,
   getPlatformTenants,
   getPlatformUserDetail,
   getPlatformUsers,
@@ -122,6 +124,13 @@ export async function getTenantDetailHandler(req: Request, res: Response): Promi
   const tenant = await getPlatformTenantDetail(businessId);
   res.set('Cache-Control', 'no-store');
   res.status(200).json({ tenant });
+}
+
+export async function getTenantMembersHandler(req: Request, res: Response): Promise<void> {
+  const businessId = validateUuid(req.params.businessId, 'businessId');
+  const result = await getPlatformTenantMembers(businessId);
+  res.set('Cache-Control', 'no-store');
+  res.status(200).json(result);
 }
 
 export async function suspendTenantHandler(req: Request, res: Response): Promise<void> {
@@ -460,6 +469,12 @@ export async function listPlatformMobileAppsHandler(_req: Request, res: Response
   const mobileApps = await listPlatformMobileApps();
   res.set('Cache-Control', 'no-store');
   res.status(200).json({ mobileApps });
+}
+
+export async function listPlatformWebAppsHandler(_req: Request, res: Response): Promise<void> {
+  const webApps = await listPlatformWebApps();
+  res.set('Cache-Control', 'no-store');
+  res.status(200).json({ webApps });
 }
 
 export { env };

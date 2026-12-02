@@ -25,6 +25,12 @@ export function AuditLogsView({
   const [total, setTotal] = useState(0);
   const [offset, setOffset] = useState(0);
   const [actionFilter, setActionFilter] = useState('');
+  const [actorInput, setActorInput] = useState('');
+  const [appliedActor, setAppliedActor] = useState('');
+  const [fromInput, setFromInput] = useState('');
+  const [toInput, setToInput] = useState('');
+  const [appliedFrom, setAppliedFrom] = useState('');
+  const [appliedTo, setAppliedTo] = useState('');
   const [targetIdInput, setTargetIdInput] = useState(initialTargetId);
   const [appliedTargetId, setAppliedTargetId] = useState(
     initialTargetId && isValidUuid(initialTargetId) ? initialTargetId.trim().toLowerCase() : '',
@@ -51,6 +57,9 @@ export function AuditLogsView({
         {
           targetId: appliedTargetId || undefined,
           action: actionFilter || undefined,
+          actor: appliedActor || undefined,
+          from: appliedFrom || undefined,
+          to: appliedTo || undefined,
           limit: PAGE_LIMIT,
           offset,
         },
@@ -75,7 +84,7 @@ export function AuditLogsView({
         setLoading(false);
       }
     }
-  }, [actionFilter, appliedTargetId, offset]);
+  }, [actionFilter, appliedTargetId, appliedActor, appliedFrom, appliedTo, offset]);
 
   useEffect(() => {
     void Promise.resolve().then(() => {
@@ -94,25 +103,36 @@ export function AuditLogsView({
   function handleTargetSubmit(event: FormEvent) {
     event.preventDefault();
     const trimmed = targetIdInput.trim();
-    if (!trimmed) {
-      setTargetIdError(null);
-      setOffset(0);
-      setAppliedTargetId('');
-      onClearInitialTarget?.();
+    if (trimmed && !isValidUuid(trimmed)) {
+      setTargetIdError('Target ID must be a valid UUID.');
       return;
     }
-    if (!isValidUuid(trimmed)) {
-      setTargetIdError('Target ID must be a valid UUID.');
+    if (fromInput && toInput && fromInput > toInput) {
+      setTargetIdError('From date must be on or before To date.');
       return;
     }
     setTargetIdError(null);
     setOffset(0);
+    setAppliedActor(actorInput.trim());
+    setAppliedFrom(fromInput);
+    setAppliedTo(toInput);
+    if (!trimmed) {
+      setAppliedTargetId('');
+      onClearInitialTarget?.();
+      return;
+    }
     setAppliedTargetId(trimmed.toLowerCase());
   }
 
   function handleResetFilters() {
     setTargetIdInput('');
     setAppliedTargetId('');
+    setActorInput('');
+    setAppliedActor('');
+    setFromInput('');
+    setToInput('');
+    setAppliedFrom('');
+    setAppliedTo('');
     setTargetIdError(null);
     setActionFilter('');
     setOffset(0);
@@ -148,10 +168,10 @@ export function AuditLogsView({
       )}
 
       <div className="sa-card">
-        <form onSubmit={handleTargetSubmit} className="sa-toolbar">
+        <form onSubmit={handleTargetSubmit} className="sa-toolbar" style={{ flexWrap: 'wrap' }}>
           <input
             className="sa-input sa-mono"
-            style={{ maxWidth: 320 }}
+            style={{ maxWidth: 280 }}
             type="search"
             aria-label="Filter by target UUID"
             placeholder="Filter by target UUID..."
@@ -163,16 +183,95 @@ export function AuditLogsView({
               }
             }}
           />
+          <input
+            className="sa-input"
+            style={{ maxWidth: 220 }}
+            type="search"
+            aria-label="Filter by actor"
+            placeholder="Actor name, email, or UUID..."
+            value={actorInput}
+            onChange={(e) => setActorInput(e.target.value)}
+          />
+          <label style={{ fontSize: 12 }}>
+            From{' '}
+            <input
+              className="sa-input"
+              type="date"
+              aria-label="From date"
+              value={fromInput}
+              onChange={(e) => {
+                setFromInput(e.target.value);
+                if (targetIdError) {
+                  setTargetIdError(null);
+                }
+              }}
+            />
+          </label>
+          <label style={{ fontSize: 12 }}>
+            To{' '}
+            <input
+              className="sa-input"
+              type="date"
+              aria-label="To date"
+              value={toInput}
+              onChange={(e) => {
+                setToInput(e.target.value);
+                if (targetIdError) {
+                  setTargetIdError(null);
+                }
+              }}
+            />
+          </label>
           <select
             className="sa-select"
-            style={{ width: 200 }}
+            style={{ width: 240 }}
             aria-label="Filter by action"
             value={actionFilter}
             onChange={(e) => handleActionFilterChange(e.target.value)}
           >
             <option value="">All actions</option>
-            <option value="tenant.suspended">tenant.suspended</option>
-            <option value="tenant.activated">tenant.activated</option>
+            <optgroup label="Tenants & Accounts">
+              <option value="tenant.suspended">tenant.suspended</option>
+              <option value="tenant.activated">tenant.activated</option>
+              <option value="business.created">business.created</option>
+              <option value="account.invitation_created">account.invitation_created</option>
+              <option value="account.invitation_resent">account.invitation_resent</option>
+              <option value="account.invitation_revoked">account.invitation_revoked</option>
+              <option value="account.invitation_accepted">account.invitation_accepted</option>
+              <option value="account.staff_invited">account.staff_invited</option>
+              <option value="account.staff_activated">account.staff_activated</option>
+              <option value="account.staff_deactivated">account.staff_deactivated</option>
+            </optgroup>
+            <optgroup label="Users & Access">
+              <option value="platform_admin.granted">platform_admin.granted</option>
+              <option value="platform_admin.revoked">platform_admin.revoked</option>
+              <option value="user.sessions_revoked">user.sessions_revoked</option>
+              <option value="membership.added">membership.added</option>
+              <option value="membership.role_updated">membership.role_updated</option>
+              <option value="membership.removed">membership.removed</option>
+            </optgroup>
+            <optgroup label="Assistants, Knowledge & Widgets">
+              <option value="assistant.public_access_disabled">assistant.public_access_disabled</option>
+              <option value="assistant.public_access_enabled">assistant.public_access_enabled</option>
+              <option value="knowledge_base.cache_invalidated">knowledge_base.cache_invalidated</option>
+              <option value="knowledge_base.document_retry_queued">knowledge_base.document_retry_queued</option>
+              <option value="widget.disabled">widget.disabled</option>
+              <option value="widget.enabled">widget.enabled</option>
+            </optgroup>
+            <optgroup label="Billing & Settings">
+              <option value="billing.plan_created">billing.plan_created</option>
+              <option value="billing.plan_updated">billing.plan_updated</option>
+              <option value="billing.plan_activated">billing.plan_activated</option>
+              <option value="billing.plan_deactivated">billing.plan_deactivated</option>
+              <option value="billing.subscription_created">billing.subscription_created</option>
+              <option value="billing.subscription_plan_changed">billing.subscription_plan_changed</option>
+              <option value="billing.subscription_extended">billing.subscription_extended</option>
+              <option value="billing.subscription_cancelled">billing.subscription_cancelled</option>
+              <option value="billing.subscription_reactivated">billing.subscription_reactivated</option>
+              <option value="billing.subscription_suspended">billing.subscription_suspended</option>
+              <option value="settings.updated">settings.updated</option>
+              <option value="settings.reset">settings.reset</option>
+            </optgroup>
           </select>
           <button type="submit" className="sa-btn primary">
             Apply

@@ -137,6 +137,62 @@ test('B. Tenant Directory: search, status filter, pagination, detail inspection,
         return send({ tenant: { ...tenant, leadCount: 19, bookingCount: 7 } });
       }
 
+      if (path === `/platform/tenants/${TENANT_A_ID}/members` && method === 'GET') {
+        return send({
+          businessId: TENANT_A_ID,
+          members: [
+            {
+              membershipId: 'mem-1',
+              userId: 'user-owner-1',
+              businessId: TENANT_A_ID,
+              email: 'owner@alphadental.test',
+              displayName: 'Dr. Alice Owner',
+              role: 'owner',
+              invitationType: 'business_owner',
+              membershipStatus: 'active',
+              accountStatus: 'active',
+              activeSessionCount: 2,
+              lastSeenAt: '2026-12-01T09:00:00.000Z',
+              createdAt: '2026-11-01T00:00:00.000Z',
+              updatedAt: '2026-12-01T09:00:00.000Z',
+              deactivatedAt: null,
+            },
+            {
+              membershipId: 'mem-2',
+              userId: 'user-op-1',
+              businessId: TENANT_A_ID,
+              email: 'operator@alphadental.test',
+              displayName: 'Bob Operator',
+              role: 'operator',
+              invitationType: null,
+              membershipStatus: 'active',
+              accountStatus: 'active',
+              activeSessionCount: 1,
+              lastSeenAt: '2026-12-01T08:30:00.000Z',
+              createdAt: '2026-11-05T00:00:00.000Z',
+              updatedAt: '2026-12-01T08:30:00.000Z',
+              deactivatedAt: null,
+            },
+            {
+              membershipId: 'mem-3',
+              userId: 'user-staff-1',
+              businessId: TENANT_A_ID,
+              email: 'staff@alphadental.test',
+              displayName: 'Carol Staff',
+              role: 'operator',
+              invitationType: 'staff',
+              membershipStatus: 'pending',
+              accountStatus: 'pending_activation',
+              activeSessionCount: 0,
+              lastSeenAt: null,
+              createdAt: '2026-12-01T07:00:00.000Z',
+              updatedAt: '2026-12-01T07:00:00.000Z',
+              deactivatedAt: null,
+            },
+          ],
+        });
+      }
+
       if (path === `/platform/tenants/${TENANT_A_ID}/suspend` && method === 'POST') {
         if (failNextSuspend) {
           failNextSuspend = false;
@@ -189,9 +245,15 @@ test('B. Tenant Directory: search, status filter, pagination, detail inspection,
   await page.getByText('Alpha Dental').waitFor();
   assert.equal(await page.getByText('Beta Wellness').count(), 0);
 
-  // Tenant detail inspection & per-tenant audit history
+  // Tenant detail inspection, staff/members visibility & per-tenant audit history
   await page.getByRole('button', { name: 'Details' }).click();
   await page.getByRole('heading', { name: 'Tenant Details: Alpha Dental' }).waitFor();
+  await page.getByRole('heading', { name: 'Tenant Staff & Members' }).waitFor();
+  await page.getByText('Dr. Alice Owner').waitFor();
+  await page.getByText('Bob Operator').waitFor();
+  await page.getByText('Carol Staff').waitFor();
+  await page.getByText('operator (staff)').waitFor();
+  await page.getByText('Pending activation').waitFor();
   await page.getByText('Initial setup').waitFor();
 
   // Suspend modal: API error preserves modal & reason, then retry succeeds
@@ -297,6 +359,27 @@ test('C. Audit Logs: action filter, UUID validation, pagination, inspector, and 
   await page.getByText(`req-${AUDIT_1_ID.slice(0, 8)}`).waitFor();
   await page.getByText('"newStatus": "suspended"').waitFor();
   await page.getByRole('button', { name: 'Hide' }).click();
+
+  // Actor filter + invalid date range validation + valid date range
+  await page.getByLabel('From date').fill('2026-12-10');
+  await page.getByLabel('To date').fill('2026-12-01');
+  await page.getByRole('button', { name: 'Apply' }).click();
+  const dateAlert = await page.getByRole('alert').textContent();
+  assert.match(dateAlert ?? '', /From date must be on or before To date/);
+
+  await page.getByLabel('Filter by actor').fill('platform-admin@onussync.test');
+  await page.getByLabel('From date').fill('2026-12-01');
+  await page.getByLabel('To date').fill('2026-12-10');
+  await page.getByRole('button', { name: 'Apply' }).click();
+  assert.ok(
+    requests.some(
+      (r) =>
+        r.path === '/platform/audit-logs' &&
+        r.query.actor === 'platform-admin@onussync.test' &&
+        r.query.from === '2026-12-01' &&
+        r.query.to === '2026-12-10',
+    ),
+  );
 });
 
 test('D. Overview: health indicators, degraded status alert, and tenant quick navigation', async (t) => {
@@ -524,6 +607,23 @@ test('E. Users & Access: directory, user inspection, platform admin grant/revoke
   for (const req of mutationReqs) {
     assert.equal(req.csrf, TEST_ADMIN_SESSION.session.csrfToken);
   }
+
+  // Tenant and business-role filters
+  await page.getByLabel('Filter by tenant').selectOption(TENANT_A_ID);
+  await Promise.all([
+    page.waitForResponse(
+      (res) => res.url().includes('/platform/users') && res.url().includes('businessRole=staff'),
+    ),
+    page.getByLabel('Filter by business role').selectOption('staff'),
+  ]);
+  assert.ok(
+    requests.some(
+      (r) =>
+        r.path === '/platform/users' &&
+        r.query.businessId === TENANT_A_ID &&
+        r.query.businessRole === 'staff',
+    ),
+  );
 });
 
 test('F. AI Assistants: directory filters, detail inspection, usage/config overview, and public access toggle', async (t) => {
@@ -1129,7 +1229,7 @@ test('H. Widgets: directory filters, diagnostics, allowed origins, session stats
 });
 
 test('I. AI Usage & Costs: overview metrics, cost-unavailable state, filters, pagination, tenant detail, and error retry', async (t) => {
-  let failOverviewOnce = true;
+  let failOverviewOnce = false;
 
   const tenantAlpha = {
     businessId: TENANT_A_ID,
@@ -1343,11 +1443,39 @@ test('I. AI Usage & Costs: overview metrics, cost-unavailable state, filters, pa
           pagination: { total: 1, limit: 25, offset: 0 },
         });
       }
+      if (path === '/platform/ai-usage/channels' && method === 'GET') {
+        return send({
+          range: { from: '2026-11-01T00:00:00.000Z', to: '2026-12-01T23:59:59.999Z' },
+          channels: {
+            byChannel: {
+              widget: { requests: 30, inputTokens: 9000, outputTokens: 3200, totalTokens: 12200, cost: { configured: false, usd: null } },
+              mobile: { requests: 15, inputTokens: 4000, outputTokens: 1600, totalTokens: 5600, cost: { configured: false, usd: null } },
+              playground: { requests: 5, inputTokens: 1000, outputTokens: 500, totalTokens: 1500, cost: { configured: false, usd: null } },
+            },
+            total: { requests: 50, inputTokens: 14000, outputTokens: 5300, totalTokens: 19300, cost: { configured: false, usd: null } },
+            refundedRequests: 1,
+          },
+          tenants: [
+            {
+              businessId: TENANT_A_ID,
+              businessName: 'Alpha Dental',
+              usage: {
+                total: { requests: 42, inputTokens: 12000, outputTokens: 4500, totalTokens: 16500, cost: { configured: false, usd: null } },
+                byChannel: {
+                  widget: { requests: 28, inputTokens: 8000, outputTokens: 3000, totalTokens: 11000, cost: { configured: false, usd: null } },
+                  mobile: { requests: 14, inputTokens: 4000, outputTokens: 1500, totalTokens: 5500, cost: { configured: false, usd: null } },
+                },
+              },
+            },
+          ],
+        });
+      }
       return undefined;
     },
   });
 
-  await page.getByRole('button', { name: 'AI Usage & Costs' }).click();
+  failOverviewOnce = true;
+  await page.getByRole('button', { name: 'AI Usage & Costs', exact: true }).click();
   await page.getByRole('heading', { name: 'AI Usage & Costs', level: 2 }).waitFor();
 
   // Initial load error -> Retry
@@ -1355,8 +1483,11 @@ test('I. AI Usage & Costs: overview metrics, cost-unavailable state, filters, pa
   assert.match(errorAlert ?? '', /Query timeout \(TRANSIENT_FAILURE\)/);
   await page.getByRole('button', { name: 'Retry' }).click();
 
-  // Overview metrics & cost-unavailable banner appear
+  // Overview metrics, channel breakdown & cost-unavailable banner appear
   await page.getByText(/Estimated Cost: Unavailable\./).waitFor();
+  await page.getByRole('heading', { name: 'AI usage by channel' }).waitFor();
+  await page.getByText('Website widget').waitFor();
+  await page.getByText('Mobile app').waitFor();
   await page.getByText('19,300').first().waitFor();
   await page.getByText('gemini-2.5-flash-lite').first().waitFor();
 
@@ -1376,6 +1507,13 @@ test('I. AI Usage & Costs: overview metrics, cost-unavailable state, filters, pa
 
   const overviewReqs = requests.filter((r) => r.path === '/platform/ai-usage/overview');
   assert.ok(overviewReqs.length >= 2);
+
+  // Export CSV triggers download
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('button', { name: 'Export CSV' }).click(),
+  ]);
+  assert.match(download.suggestedFilename(), /^onussync-ai-usage-.*\.csv$/);
 });
 
 test('J. Billing & Subscriptions: overview, gateway-not-configured banner, plan CRUD, subscription assignment/actions, payments & invoices', async (t) => {
@@ -1724,6 +1862,123 @@ test('K. Infrastructure: renders service health cards, metrics, unavailable hist
     (r) => r.path === '/platform/infrastructure/overview' && r.query.refresh === 'true',
   );
   assert.equal(refreshReqs.length >= 1, true);
+});
+
+test('L. Mobile & Web Apps: Mobile Apps and Web Apps tabs, search, status filter, and error recovery', async (t) => {
+  let failAppsOnce = true;
+
+  const mobileApps = [
+    {
+      id: 'mob-1',
+      businessId: TENANT_A_ID,
+      businessName: 'Alpha Dental',
+      publicAppId: 'mob_alpha_001',
+      name: 'Alpha Patient App',
+      androidPackageName: 'com.alphadental.patient',
+      status: 'active',
+      config: { ui: { headerTitle: 'Dental Support', mode: 'prebuilt', theme: 'light', language: 'en', showHandoff: true } },
+      createdAt: '2026-11-15T10:00:00.000Z',
+      updatedAt: '2026-12-01T10:00:00.000Z',
+    },
+    {
+      id: 'mob-2',
+      businessId: TENANT_B_ID,
+      businessName: 'Beta Wellness',
+      publicAppId: 'mob_beta_002',
+      name: 'Beta Clinic Mobile',
+      androidPackageName: 'com.betawellness.app',
+      status: 'disabled',
+      config: { ui: { headerTitle: 'Wellness Help', mode: 'headless', theme: 'dark', language: 'es', showHandoff: false } },
+      createdAt: '2026-11-16T10:00:00.000Z',
+      updatedAt: '2026-12-01T11:00:00.000Z',
+    },
+  ];
+
+  const webApps = [
+    {
+      id: 'web-1',
+      businessId: TENANT_A_ID,
+      businessName: 'Alpha Dental',
+      assistantId: 'asst-1',
+      assistantName: 'Alpha Receptionist',
+      publicAppId: 'web_alpha_001',
+      name: 'Alpha Web Portal',
+      allowedOrigins: ['https://alphadental.example.com'],
+      status: 'active',
+      config: { ui: { headerTitle: 'Ask Alpha', mode: 'prebuilt', theme: 'light' } },
+      createdAt: '2026-11-17T10:00:00.000Z',
+      updatedAt: '2026-12-01T12:00:00.000Z',
+    },
+    {
+      id: 'web-2',
+      businessId: TENANT_B_ID,
+      businessName: 'Beta Wellness',
+      assistantId: 'asst-2',
+      assistantName: 'Beta Concierge',
+      publicAppId: 'web_beta_002',
+      name: 'Beta Booking SDK',
+      allowedOrigins: [],
+      status: 'disabled',
+      config: { ui: { headerTitle: 'Beta Chat', mode: 'headless', theme: 'dark' } },
+      createdAt: '2026-11-18T10:00:00.000Z',
+      updatedAt: '2026-12-01T13:00:00.000Z',
+    },
+  ];
+
+  const { page, requests } = await createSuperAdminFixture(t, {
+    authenticated: true,
+    api: ({ path, method, send }) => {
+      if (path === '/platform/mobile-apps' && method === 'GET') {
+        if (failAppsOnce) {
+          failAppsOnce = false;
+          return send({ error: { code: 'APPS_LOAD_FAILED', message: 'Apps query failed.' } }, 500);
+        }
+        return send({ mobileApps });
+      }
+      if (path === '/platform/web-apps' && method === 'GET') {
+        return send({ webApps });
+      }
+      return undefined;
+    },
+  });
+
+  await page.getByRole('button', { name: 'Mobile & Web Apps' }).click();
+  await page.getByRole('heading', { name: 'Mobile & Web Apps', level: 2 }).waitFor();
+
+  // Initial error state -> Refresh recovers
+  const alertText = await page.getByRole('alert').textContent();
+  assert.match(alertText ?? '', /Apps query failed\. \(APPS_LOAD_FAILED\)/);
+  await page.getByRole('button', { name: 'Refresh' }).click();
+
+  // Mobile Apps tab (default)
+  await page.getByRole('tab', { name: 'Mobile Apps (2)' }).waitFor();
+  await page.getByRole('tab', { name: 'Web Apps (2)' }).waitFor();
+  await page.getByText('Alpha Patient App').waitFor();
+  await page.getByText('com.alphadental.patient').waitFor();
+  await page.getByText('Beta Clinic Mobile').waitFor();
+
+  // Filter by status on Mobile Apps tab
+  await page.getByLabel('Filter by app status').selectOption('active');
+  await page.getByRole('tab', { name: 'Mobile Apps (1)' }).waitFor();
+  assert.equal(await page.getByText('Beta Clinic Mobile').count(), 0);
+
+  // Switch to Web Apps tab (status filter persists across tabs)
+  await page.getByRole('tab', { name: 'Web Apps (1)' }).click();
+  await page.getByText('Alpha Web Portal').waitFor();
+  await page.getByText('https://alphadental.example.com').waitFor();
+  await page.getByText('Alpha Receptionist').waitFor();
+  assert.equal(await page.getByText('Beta Booking SDK').count(), 0);
+
+  // Reset filters and search by origin/name
+  await page.getByRole('button', { name: 'Reset' }).click();
+  await page.getByRole('tab', { name: 'Web Apps (2)' }).waitFor();
+  await page.getByText('Beta Booking SDK').waitFor();
+  await page.getByLabel('Search apps').fill('alphadental.example.com');
+  await page.getByRole('tab', { name: 'Web Apps (1)' }).waitFor();
+  assert.equal(await page.getByText('Beta Booking SDK').count(), 0);
+
+  assert.ok(requests.some((r) => r.path === '/platform/mobile-apps'));
+  assert.ok(requests.some((r) => r.path === '/platform/web-apps'));
 });
 
 test('Q. Platform Settings: categories, validation, audited save/reset, history, and phone layout', async (t) => {

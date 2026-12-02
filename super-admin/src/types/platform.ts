@@ -134,6 +134,23 @@ export interface PlatformTenantDetail extends PlatformTenantSummary {
   bookingCount: number;
 }
 
+export interface PlatformTenantMember {
+  membershipId: string;
+  userId: string;
+  businessId: string;
+  email: string;
+  displayName: string;
+  role: BusinessRole | 'staff';
+  invitationType: 'business_owner' | 'staff' | null;
+  membershipStatus: 'pending' | 'active' | 'inactive';
+  accountStatus: 'active' | 'pending_activation';
+  activeSessionCount: number;
+  lastSeenAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  deactivatedAt: string | null;
+}
+
 export interface PlatformAccountInvitation {
   id: string;
   businessId: string;

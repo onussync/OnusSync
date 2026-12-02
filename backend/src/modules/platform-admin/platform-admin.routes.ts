@@ -21,6 +21,7 @@ import {
   getAssistantDetailHandler,
   getKnowledgeBaseDetailHandler,
   getTenantDetailHandler,
+  getTenantMembersHandler,
   getUserDetailHandler,
   getWidgetDetailHandler,
   grantPlatformAdminHandler,
@@ -29,6 +30,7 @@ import {
   listAuditLogsHandler,
   listKnowledgeBasesHandler,
   listPlatformMobileAppsHandler,
+  listPlatformWebAppsHandler,
   listTenantsHandler,
   listUsersHandler,
   listWidgetsHandler,
@@ -57,6 +59,7 @@ platformAdminRouter.use(requireAuth, requireCsrf, requirePlatformAdmin);
 platformAdminRouter.get('/overview', platformOverviewHandler);
 platformAdminRouter.get('/tenants', listTenantsHandler);
 platformAdminRouter.get('/tenants/:businessId', getTenantDetailHandler);
+platformAdminRouter.get('/tenants/:businessId/members', getTenantMembersHandler);
 platformAdminRouter.post('/tenants/:businessId/suspend', suspendTenantHandler);
 platformAdminRouter.post('/tenants/:businessId/activate', activateTenantHandler);
 platformAdminRouter.get('/users', listUsersHandler);
@@ -80,6 +83,7 @@ platformAdminRouter.post(
 );
 platformAdminRouter.get('/widgets', listWidgetsHandler);
 platformAdminRouter.get('/mobile-apps', listPlatformMobileAppsHandler);
+platformAdminRouter.get('/web-apps', listPlatformWebAppsHandler);
 platformAdminRouter.get('/widgets/:installationId', getWidgetDetailHandler);
 platformAdminRouter.post('/widgets/:installationId/disable', disableWidgetHandler);
 platformAdminRouter.post('/widgets/:installationId/enable', enableWidgetHandler);

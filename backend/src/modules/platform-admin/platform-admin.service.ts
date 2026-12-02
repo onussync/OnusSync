@@ -26,6 +26,7 @@ import {
   listPlatformAuditLogs,
   listPlatformKnowledgeBases,
   listPlatformTenants,
+  listPlatformTenantMembers,
   listPlatformUsers,
   listPlatformWidgets,
   queryPlatformAiUsageOverview,
@@ -53,6 +54,7 @@ import type {
   PlatformOverview,
   PlatformQdrantHealthSummary,
   PlatformTenantDetail,
+  PlatformTenantMember,
   PlatformUserAdminStatus,
   PlatformUserDetail,
   PlatformWidgetDetail,
@@ -156,6 +158,16 @@ export async function getPlatformTenantDetail(businessId: string): Promise<Platf
   return tenant;
 }
 
+export async function getPlatformTenantMembers(
+  businessId: string,
+): Promise<{ businessId: string; members: PlatformTenantMember[] }> {
+  const members = await listPlatformTenantMembers(businessId);
+  if (!members) {
+    throw new HttpError(404, 'BUSINESS_NOT_FOUND', 'Business not found.');
+  }
+  return { businessId, members };
+}
+
 export async function suspendPlatformTenant(params: {
   businessId: string;
   reason: string;
@@ -193,6 +205,9 @@ export async function activatePlatformTenant(params: {
 export async function getPlatformAuditLogs(params: {
   targetId?: string | undefined;
   action?: string | undefined;
+  actor?: string | undefined;
+  from?: Date | undefined;
+  to?: Date | undefined;
   limit: number;
   offset: number;
 }) {
@@ -267,6 +282,8 @@ export async function getPlatformOverview(): Promise<PlatformOverview> {
 
 export async function getPlatformUsers(params: {
   platformAdminStatus?: PlatformUserAdminStatus | undefined;
+  businessId?: string | undefined;
+  businessRole?: 'owner' | 'operator' | 'staff' | undefined;
   search?: string | undefined;
   limit: number;
   offset: number;
