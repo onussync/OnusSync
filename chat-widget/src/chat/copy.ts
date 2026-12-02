@@ -55,8 +55,9 @@ export interface FriendlyError {
 export function describeError(error: WidgetApiError): FriendlyError {
   switch (error.code) {
     case 'NETWORK_ERROR':
-    case 'TIMEOUT':
       return { message: 'We could not reach the chat service. Check your connection and try again.', retryable: true };
+    case 'TIMEOUT':
+      return { message: 'The chat service took too long to respond. Please try again.', retryable: true };
     case 'VISITOR_TURN_QUOTA_EXCEEDED':
       return { message: 'This chat has reached its message limit.', retryable: false };
     case 'VISITOR_CONVERSATION_QUOTA_EXCEEDED':

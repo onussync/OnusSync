@@ -186,6 +186,7 @@ export class ChatController {
 
   private async runStart(): Promise<void> {
     this.serviceBlocked = false;
+    const noticeBefore = this.state.notice;
     this.update({ status: 'starting', error: null });
 
     try {
@@ -199,7 +200,10 @@ export class ChatController {
         await this.ensureSession();
       }
 
-      this.update({ status: 'ready' });
+      this.update({
+        status: 'ready',
+        ...(noticeBefore !== null && this.state.notice === noticeBefore ? { notice: null } : {}),
+      });
     } catch (error) {
       this.update({ status: 'failed', error: { ...this.friendly(error), operation: 'start' } });
     }
@@ -346,6 +350,7 @@ export class ChatController {
 
   private async deliver(outgoing: Outgoing, statusRefreshed = false): Promise<void> {
     const localId = `local-${outgoing.idempotencyKey}`;
+    const noticeBefore = this.state.notice;
     this.failedSend = null;
     this.update({
       sending: true,
@@ -374,7 +379,10 @@ export class ChatController {
         this.mergeMessages([turn.userMessage, { ...turn.assistantMessage, actions: turn.actions }]);
         this.applyActions(turn.actions, outgoing.content);
       });
-      this.update({ sending: false });
+      this.update({
+        sending: false,
+        ...(noticeBefore !== null && this.state.notice === noticeBefore ? { notice: null } : {}),
+      });
     } catch (error) {
       const conflict =
         error instanceof WidgetApiError && error.status === 409 &&
@@ -423,6 +431,7 @@ export class ChatController {
 
   async requestHandoff(): Promise<void> {
     if (this.state.requestingHandoff) return;
+    const noticeBefore = this.state.notice;
     this.update({ requestingHandoff: true, error: null });
 
     try {
@@ -431,7 +440,10 @@ export class ChatController {
         const conversation = await this.deps.api.requestHandoff(token, conversationId);
         this.update({ conversationStatus: conversation.status });
       });
-      this.update({ requestingHandoff: false });
+      this.update({
+        requestingHandoff: false,
+        ...(noticeBefore !== null && this.state.notice === noticeBefore ? { notice: null } : {}),
+      });
     } catch (error) {
       this.update({ requestingHandoff: false, error: { ...this.friendly(error), operation: 'handoff' } });
     } finally {

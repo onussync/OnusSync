@@ -240,6 +240,23 @@ test('session expiry: a 401 renews the session once, starts a new conversation, 
   assert.equal(fake.callsTo('createSession').length, 3);
 });
 
+test('stale expired-session notice is cleared after successful recovery on retry or next send', async () => {
+  const { controller, fake } = createController();
+  await controller.start();
+  await controller.send('first');
+
+  fake.once('sendTurn', () => { throw httpError(401, 'VISITOR_SESSION_EXPIRED'); });
+  fake.once('sendTurn', () => { throw new WidgetApiError('timeout', 0, 'TIMEOUT'); });
+  await controller.send('second');
+  assert.match(controller.getState().notice ?? '', /new conversation has started/);
+  assert.equal(controller.getState().error?.operation, 'send');
+
+  await controller.retry();
+  assert.equal(controller.getState().error, null);
+  assert.equal(controller.getState().notice, null);
+  assert.deepEqual(controller.getState().messages.map((m) => m.content), ['second', 'Answer to: second']);
+});
+
 test('a token close to expiry is renewed before use (no failed request)', async () => {
   const { controller, fake, clock } = createController();
   await controller.start();

@@ -55,7 +55,10 @@ export function isServiceBlockedError(error: unknown): boolean {
 export interface WidgetApiOptions {
   apiBaseUrl: string;
   fetchImpl?: typeof fetch;
+  /** Default request timeout in milliseconds (defaults to 20,000 ms). */
   timeoutMs?: number;
+  /** Timeout for AI chat turn requests in milliseconds (defaults to 60,000 ms, or `timeoutMs` if set). */
+  chatTimeoutMs?: number;
 }
 
 export interface WidgetApi {
@@ -81,13 +84,14 @@ export interface WidgetApi {
 export function createWidgetApi(options: WidgetApiOptions): WidgetApi {
   const base = `${options.apiBaseUrl}/api/v1/widget`;
   const timeoutMs = options.timeoutMs ?? 20_000;
+  const chatTimeoutMs = options.chatTimeoutMs ?? options.timeoutMs ?? 60_000;
   const fetchImpl = options.fetchImpl ?? ((input, init) => globalThis.fetch(input, init));
 
   async function request<T>(
     method: 'GET' | 'POST',
     path: string,
     parse: (body: unknown) => T,
-    extra: { token?: string; body?: unknown; idempotencyKey?: string } = {},
+    extra: { token?: string; body?: unknown; idempotencyKey?: string; timeoutMs?: number } = {},
   ): Promise<T> {
     const headers: Record<string, string> = { accept: 'application/json' };
     if (extra.body !== undefined) headers['content-type'] = 'application/json';
@@ -95,7 +99,7 @@ export function createWidgetApi(options: WidgetApiOptions): WidgetApi {
     if (extra.idempotencyKey !== undefined) headers['idempotency-key'] = extra.idempotencyKey;
 
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    const timer = setTimeout(() => controller.abort(), extra.timeoutMs ?? timeoutMs);
     let response: Response;
 
     try {
@@ -157,6 +161,7 @@ export function createWidgetApi(options: WidgetApiOptions): WidgetApi {
       request('POST', `${conversationPath(id)}/turns`, parseTurn, {
         token,
         idempotencyKey,
+        timeoutMs: chatTimeoutMs,
         body: input.consent ? { content: input.content, consent: input.consent } : { content: input.content },
       }),
     sendHandoffMessage: (token, id, content, idempotencyKey) =>

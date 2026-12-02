@@ -74,6 +74,25 @@ test('API errors carry the backend code and Retry-After; network, timeout, and b
   });
   await assert.rejects(slow.createSession(INSTALLATION_ID), { kind: 'timeout', code: 'TIMEOUT' });
 
+  const splitTimeouts = createWidgetApi({
+    apiBaseUrl: 'https://api.example.com',
+    timeoutMs: 10,
+    chatTimeoutMs: 250,
+    fetchImpl: ((input: RequestInfo | URL, init?: RequestInit) => new Promise((resolve, reject) => {
+      init?.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')));
+      if (String(input).endsWith('/turns')) {
+        setTimeout(() => resolve(json({
+          userMessage: { id: 'u', sequenceNumber: 1, role: 'user', content: 'hi', citations: [], createdAt: 'x' },
+          assistantMessage: { id: 'a', sequenceNumber: 2, role: 'assistant', content: 'ok', citations: [], createdAt: 'x' },
+          answer: { grounded: false, status: 'completed' }, actions: [], idempotentReplay: false,
+        })), 25);
+      }
+    })) as typeof fetch,
+  });
+  await assert.rejects(splitTimeouts.createSession(INSTALLATION_ID), { kind: 'timeout', code: 'TIMEOUT' });
+  const turnResult = await splitTimeouts.sendTurn(TOKEN, 'c1', { content: 'hi' }, 'key-timeout');
+  assert.equal(turnResult.assistantMessage.content, 'ok');
+
   const garbage = createWidgetApi({ apiBaseUrl: 'https://api.example.com', fetchImpl: recordingFetch(() => new Response('<html>', { status: 200 })).fetchImpl });
   await assert.rejects(garbage.createSession(INSTALLATION_ID), { kind: 'invalid_response', code: 'INVALID_RESPONSE' });
 
@@ -114,10 +133,14 @@ test('visitor-facing copy: consent scopes, action outcomes, and errors without i
   assert.match(describeAction({ toolName: 'request_appointment_booking', status: 'rejected', code: 'SLOT_UNAVAILABLE' }) ?? '', /no longer available/);
   assert.equal(describeAction({ toolName: 'lookup_availability', status: 'recorded' }), null);
 
-  for (const code of ['NETWORK_ERROR', 'VISITOR_TURN_QUOTA_EXCEEDED', 'WIDGET_ORIGIN_DENIED', 'SOMETHING_NEW']) {
+  for (const code of ['NETWORK_ERROR', 'TIMEOUT', 'VISITOR_TURN_QUOTA_EXCEEDED', 'WIDGET_ORIGIN_DENIED', 'SOMETHING_NEW']) {
     const { message } = describeError(new WidgetApiError('http', 400, code));
     assert.equal(/[A-Z]{3,}_[A-Z]/.test(message), false, `${code} message has no internal code`);
   }
+  assert.notEqual(
+    describeError(new WidgetApiError('timeout', 0, 'TIMEOUT')).message,
+    describeError(new WidgetApiError('network', 0, 'NETWORK_ERROR')).message,
+  );
 });
 
 test('session storage: per installation, expired or corrupt entries are dropped, and a throwing store is tolerated', () => {
