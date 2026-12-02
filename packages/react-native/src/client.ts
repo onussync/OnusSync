@@ -15,6 +15,7 @@ import {
   parseSessionList,
   parseUnlinkResult,
 } from './api/schemas';
+import { PushApi } from './push/push-api';
 import { SessionManager } from './session-manager';
 import type { DeviceSecurity } from './security/device-security';
 import { createNativeDeviceSecurity } from './security/native-device-security';
@@ -69,6 +70,8 @@ function assertUuid(value: unknown, name: string): string {
 export class OnusSyncClient {
   readonly conversations: ConversationsApi;
   readonly identity: IdentityApi;
+  /** Android push notifications (Mobile 11). */
+  readonly push: PushApi;
 
   private readonly config: ResolvedConfig;
   private readonly internals: ClientInternals;
@@ -91,6 +94,7 @@ export class OnusSyncClient {
     this.internals = internals;
     this.conversations = new ConversationsApi(this);
     this.identity = new IdentityApi(this);
+    this.push = new PushApi(this, this.config.pushMessaging, this.config.deepLinkScheme);
   }
 
   // ---- State -----------------------------------------------------------------------------------
@@ -217,11 +221,13 @@ export class OnusSyncClient {
         sessionStarted: (info) => {
           this.sync({});
           this.callback((cb) => cb.onSessionStarted?.(info));
+          this.push.handleSessionStarted();
         },
         sessionRefreshed: (info) => this.callback((cb) => cb.onSessionRefreshed?.(info)),
         deviceInvalid: (error) => {
           this.sync({ status: 'revoked', error });
           this.callback((cb) => cb.onSessionEnded?.({ reason: 'device_revoked' }));
+          void this.push.handleSessionEnded();
         },
         storageProblem: (error) => this.callback((cb) => cb.onError?.(error)),
       },
@@ -360,6 +366,8 @@ export class OnusSyncClient {
     }
 
     await manager.discardSession();
+    // The server removed this device's push token with the session; drop the local FCM token too.
+    await this.push.handleSessionEnded();
     const wasIdentified = this.state.identified === true;
     this.sync({ hasSession: false, identified: false });
     this.callback((cb) => cb.onSessionEnded?.({ reason }));
@@ -378,6 +386,7 @@ export class OnusSyncClient {
 
     if (this.manager?.sessionId === sessionId) {
       await this.manager.discardSession();
+      await this.push.handleSessionEnded();
       this.sync({ hasSession: false, identified: false });
       this.callback((cb) => cb.onSessionEnded?.({ reason: 'session_revoked' }));
     }
@@ -401,6 +410,7 @@ export class OnusSyncClient {
     }
 
     await manager.resetDevice();
+    await this.push.handleSessionEnded();
     this.setState({ status: 'uninitialized', deviceRegistered: false, hasSession: false, identified: null, error: null });
     this.callback((cb) => cb.onSessionEnded?.({ reason: 'reset' }));
   }
@@ -429,7 +439,18 @@ export class ConversationsApi {
 
   /** Start a new conversation owned by this customer/device. The tenant comes from the session. */
   async create(): Promise<Conversation> {
-    return this.client.authed({ method: 'POST', path: '/conversations', body: {}, retry: 'none', parse: parseConversationEnvelope });
+    const manager = this.client.getManager();
+    const idempotencyKey = await manager.getOrCreateConversationCreateKey();
+    const conversation = await this.client.authed({
+      method: 'POST',
+      path: '/conversations',
+      body: {},
+      headers: { 'Idempotency-Key': idempotencyKey },
+      retry: 'safe',
+      parse: parseConversationEnvelope,
+    });
+    await manager.clearConversationCreateKey();
+    return conversation;
   }
 
   /** Newest first. Pass `nextCursor` back as `cursor` for the next page. */

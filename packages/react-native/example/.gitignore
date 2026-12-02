@@ -1,0 +1,10 @@
+node_modules/
+.export/
+.expo/
+android/
+# Firebase client config for YOUR Firebase project. Download it from the Firebase console; do not commit it.
+google-services.json
+
+# Android signing material (never commit)
+*.keystore
+*.jks

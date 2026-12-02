@@ -44,7 +44,11 @@ Every send carries an `Idempotency-Key`. If a response is lost, the automatic re
 
 ## Human handoff
 
-`requestHuman()` moves the conversation to `human`; the assistant stops answering, and the customer's messages are stored for the team. While in `human` mode the hook polls for operator replies (`pollIntervalMs`). There is no push channel: if you need background notifications, add your own push integration that calls `chat.reload()`. `returnToAi()` hands control back.
+`requestHuman()` moves the conversation to `human`; the assistant stops answering, and the customer's messages are stored for the team. While in `human` mode the hook polls for operator replies (`pollIntervalMs`). For background notifications when the app is closed or backgrounded, use `useOnusPush` / `client.push` ([push-notifications.md](push-notifications.md)).
+
+### Return-to-AI limitations
+
+`returnToAi()` calls `POST /conversations/:id/handoff/return-to-ai` to hand control back to the AI assistant. Whether a conversation can return to AI depends on the backend's handoff state machine (for example, once a human agent has accepted a handoff, returning to AI or terminating the accepted handoff may be restricted by the server with `CONFLICT`, and there is no separate accepted-handoff termination API in the SDK).
 
 ## Client API (no React)
 

@@ -25,6 +25,8 @@ Configuration is validated when the client is created; a mistake throws `INVALID
 | `retry.baseDelayMs` | 500 | Exponential backoff with full jitter. |
 | `retry.maxDelayMs` | 8000 | Cap for any wait, including `Retry-After`. |
 | `callbacks` | none | See below. |
+| `deepLinkScheme` | none | Custom URL scheme (e.g. `myshop`) for notification deep links (`myshop://conversations/<id>`). |
+| `pushMessaging` | Firebase | Advanced/testing seam to replace the `@react-native-firebase/messaging` bridge. |
 | `allowInsecureHttp` | false | Development only (for example an emulator reaching `http://10.0.2.2:3000`). Android also blocks cleartext unless your app allows it. |
 | `fetch`, `security` | platform | Advanced/testing seams. |
 
@@ -44,6 +46,10 @@ Automatically, with backoff: network errors, timeouts, `429 RATE_LIMIT_EXCEEDED`
 | `onIdentityChanged({identified})` | Customer linked or unlinked. |
 | `onError(error)` | Every SDK error that reaches the app. |
 | `onRetry({attempt, delayMs, error})` | A transient failure is being retried. |
+| `onNotificationReceived(notification)` | A push notification arrived in the foreground (identifiers only). |
+| `onNotificationOpened(notification)` | User tapped a push notification (background or cold start). |
+| `onPushTokenRegistered({outcome})` | FCM token was `registered`, `rotated`, or `updated` with the server. |
+| `onPushPermissionChanged({permission})` | Android notification permission changed. |
 
 A callback that throws is ignored; it cannot break the SDK.
 
@@ -65,3 +71,4 @@ All failures are `OnusSyncError` with `code`, `retryable`, optional `status`, `s
 | Integrity | `ATTESTATION_REQUIRED`, `ATTESTATION_FAILED`, `ATTESTATION_UNAVAILABLE` |
 | Chat | `CONVERSATION_CLOSED`, `MESSAGE_LIMIT_REACHED`, `ASSISTANT_UNAVAILABLE`, `REQUEST_IN_PROGRESS` |
 | Identity | `IDENTITY_PROVIDER_FAILED`, `IDENTITY_ASSERTION_REJECTED`, `IDENTITY_NONCE_INVALID`, `IDENTITY_ALREADY_LINKED`, `LOGOUT_INCOMPLETE` |
+| Push | `PUSH_UNAVAILABLE` |

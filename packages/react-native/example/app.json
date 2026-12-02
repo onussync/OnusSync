@@ -1,0 +1,24 @@
+{
+  "expo": {
+    "name": "OnusSync Example",
+    "slug": "onussync-example",
+    "version": "0.1.0",
+    "platforms": [
+      "android"
+    ],
+    "orientation": "portrait",
+    "android": {
+      "package": "com.onussync.example",
+      "googleServicesFile": "./google-services.json",
+      "permissions": [
+        "POST_NOTIFICATIONS"
+      ]
+    },
+    "plugins": [
+      "expo-asset",
+      "@onus-sync/react-native",
+      "@react-native-firebase/app"
+    ],
+    "scheme": "onussync-example"
+  }
+}

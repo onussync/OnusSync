@@ -226,8 +226,14 @@ export function useOnusChat(options: UseOnusChatOptions = {}): UseOnusChat {
       if (conversationId) {
         target = await api.get(conversationId);
       } else if (resumeLatest) {
-        const page = await api.list({ limit: 10 });
-        target = page.conversations.find((c) => c.status !== 'closed') ?? null;
+        let cursor: string | undefined;
+
+        do {
+          const page = await api.list({ limit: 10, cursor });
+          if (token !== generation.current) return;
+          target = page.conversations.find((c) => c.status !== 'closed') ?? null;
+          cursor = target ? undefined : page.nextCursor ?? undefined;
+        } while (!target && cursor);
       }
 
       if (token !== generation.current) return;

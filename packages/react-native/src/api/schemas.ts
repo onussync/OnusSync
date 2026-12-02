@@ -1,4 +1,5 @@
 import { OnusSyncError } from '../errors';
+import type { PushPreferences, PushRegistrationStatus } from '../push/types';
 import type {
   ActionOutcome,
   Citation,
@@ -146,6 +147,7 @@ export interface IssuedSession {
   accessTokenExpiresAt: number;
   refreshToken: string;
   refreshTokenExpiresAt: number;
+  refreshOperationId: string;
 }
 
 export function parseSession(raw: unknown): IssuedSession {
@@ -159,6 +161,7 @@ export function parseSession(raw: unknown): IssuedSession {
     accessTokenExpiresAt: Date.parse(isoDate(session.accessTokenExpiresAt, 'session.accessTokenExpiresAt')),
     refreshToken: matching(session.refreshToken, 'session.refreshToken', REFRESH_TOKEN_PATTERN),
     refreshTokenExpiresAt: Date.parse(isoDate(session.refreshTokenExpiresAt, 'session.refreshTokenExpiresAt')),
+    refreshOperationId: uuid(session.refreshOperationId, 'session.refreshOperationId'),
   };
 }
 
@@ -327,6 +330,37 @@ export function parseUnlinkResult(raw: unknown): { unlinked: boolean } {
   if (body.identified !== false) fail('identified', 'expected false');
 
   return { unlinked: boolean(body.unlinked, 'unlinked') };
+}
+
+// ---- Push (Mobile 11) --------------------------------------------------------------------------
+
+export function parsePushPreferences(raw: unknown, path = 'preferences'): PushPreferences {
+  const body = path === 'preferences' && 'preferences' in object(raw, 'response') ? object((raw as Obj).preferences, path) : object(raw, path);
+
+  return {
+    handoffReplies: boolean(body.handoffReplies, 'handoffReplies'),
+    handoffStatus: boolean(body.handoffStatus, 'handoffStatus'),
+    conversationUpdates: boolean(body.conversationUpdates, 'conversationUpdates'),
+  };
+}
+
+export function parseRegisterResult(raw: unknown): { status: 'registered' | 'rotated' | 'updated'; preferences: PushPreferences } {
+  const body = object(raw, 'response');
+
+  return {
+    status: oneOf<'registered' | 'rotated' | 'updated'>(body.status, 'status', ['registered', 'rotated', 'updated']),
+    preferences: parsePushPreferences(body.preferences, 'preferences'),
+  };
+}
+
+export function parsePushRegistration(raw: unknown): PushRegistrationStatus {
+  const body = object(raw, 'response');
+
+  return {
+    registered: boolean(body.registered, 'registered'),
+    preferences: parsePushPreferences(body.preferences, 'preferences'),
+    lastRegisteredAt: body.lastRegisteredAt === null ? null : isoDate(body.lastRegisteredAt, 'lastRegisteredAt'),
+  };
 }
 
 // ---- Remote UI Config ----------------------------------------------------------------------------

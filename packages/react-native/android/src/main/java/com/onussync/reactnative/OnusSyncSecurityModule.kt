@@ -18,6 +18,7 @@ import java.nio.charset.StandardCharsets
 import java.security.KeyPairGenerator
 import java.security.KeyStore
 import java.security.MessageDigest
+import java.security.ProviderException
 import java.security.SecureRandom
 import java.security.Signature
 import java.security.spec.ECGenParameterSpec
@@ -94,6 +95,9 @@ class OnusSyncSecurityModule(private val context: ReactApplicationContext) :
     try {
       createSigningKey(alias, strongBox)
     } catch (error: StrongBoxUnavailableException) {
+      createSigningKey(alias, false)
+    } catch (error: ProviderException) {
+      if (!strongBox) throw error
       createSigningKey(alias, false)
     }
   }
@@ -205,7 +209,8 @@ class OnusSyncSecurityModule(private val context: ReactApplicationContext) :
 
   @ReactMethod
   fun secureDelete(name: String, promise: Promise) = run(promise, "E_STORAGE") {
-    prefs().edit().remove(name).commit()
+    val deleted = prefs().edit().remove(name).commit()
+    if (!deleted) throw IllegalStateException("Secure storage delete failed.")
     promise.resolve(null)
   }
 

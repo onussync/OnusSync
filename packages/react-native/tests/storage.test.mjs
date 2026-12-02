@@ -120,6 +120,26 @@ test('a secure-storage write failure for a rotated session is reported but the w
   assert.ok(events.some((e) => e.name === 'error' && e.info.code === 'STORAGE_ERROR'));
 });
 
+test('a failed rotated-session write removes the retired session blob so restart cannot replay it', async () => {
+  const { client, backend, security } = createHarness();
+  await client.initialize();
+  backend.advance(20 * 60_000);
+  security.control.storageWriteError = new Error('disk full');
+
+  await client.conversations.list();
+
+  const sessionKey = 'onussync.pub_app_0123456789abcdef.session';
+  assert.equal(security.store.has(sessionKey), false);
+  assert.equal(client.getState().hasSession, true, 'the rotated credentials remain usable in memory');
+
+  security.control.storageWriteError = null;
+  const restarted = createHarness({ backend, security });
+  await restarted.client.initialize();
+
+  assert.equal(backend.counters.refreshReuseDetected, 0);
+  assert.equal(backend.counters.authentications, 2, 'the device key establishes a fresh session');
+});
+
 test('a failed device-record write aborts registration instead of leaving an unrecoverable half state', async () => {
   const { client, security } = createHarness();
   security.control.storageWriteError = new Error('keystore locked');

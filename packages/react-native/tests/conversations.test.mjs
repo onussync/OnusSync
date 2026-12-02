@@ -25,6 +25,32 @@ test('anonymous customers can create a conversation, send a message and receive 
   assert.equal(client.getState().identified, false);
 });
 
+test('conversation creation sends a unique key and recovers a lost response without a duplicate', async () => {
+  const { client, backend } = await ready();
+  backend.dropResponse(/POST \/conversations$/, 1);
+  const conversation = await client.conversations.create();
+  const requests = backend.requestsTo('POST /conversations');
+
+  assert.equal(requests.length, 2);
+  assert.match(requests[0].headers.get('idempotency-key'), /^m_[0-9a-f]{32}$/);
+  assert.equal(requests[0].headers.get('idempotency-key'), requests[1].headers.get('idempotency-key'));
+  assert.equal(backend.conversations.size, 1);
+  assert.ok(backend.conversations.has(conversation.id));
+});
+
+test('concurrent creation retries share one pending key; completed calls get a fresh key', async () => {
+  const { client, backend } = await ready();
+  const [a, b] = await Promise.all([client.conversations.create(), client.conversations.create()]);
+  assert.equal(a.id, b.id);
+  assert.equal(backend.conversations.size, 1);
+
+  const next = await client.conversations.create();
+  assert.notEqual(next.id, a.id);
+  assert.equal(backend.conversations.size, 2);
+  const keys = backend.requestsTo('POST /conversations').map((request) => request.headers.get('idempotency-key'));
+  assert.notEqual(keys[0], keys.at(-1));
+});
+
 test('message history is returned in order and paginates forward with afterSequence', async () => {
   const { client } = await ready();
   const { id } = await client.conversations.create();

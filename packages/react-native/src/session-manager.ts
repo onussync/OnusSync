@@ -29,7 +29,7 @@ interface StoredDevice {
   registeredAt: number;
 }
 
-type StoredSession = IssuedSession;
+type StoredSession = Omit<IssuedSession, 'refreshOperationId'> & { refreshOperationId?: string };
 
 export interface SessionEvents {
   deviceRegistered(info: { deviceId: string; integrityStatus: string }): void;
@@ -51,6 +51,7 @@ export class SessionManager {
   private readonly keyAlias: string;
   private readonly deviceStorageName: string;
   private readonly sessionStorageName: string;
+  private readonly conversationCreateStorageName: string;
 
   constructor(
     private readonly config: ResolvedConfig,
@@ -64,6 +65,7 @@ export class SessionManager {
     this.keyAlias = `${namespace}.device-key`;
     this.deviceStorageName = `${namespace}.device`;
     this.sessionStorageName = `${namespace}.session`;
+    this.conversationCreateStorageName = `${namespace}.conversation-create`;
   }
 
   get deviceRegistered(): boolean {
@@ -169,6 +171,31 @@ export class SessionManager {
   /** Generate a fresh random identifier (idempotency keys). */
   async randomId(): Promise<string> {
     return this.security.randomHex(16);
+  }
+
+  /** Persist one pending create key so an ambiguous response can be retried after restart. */
+  async getOrCreateConversationCreateKey(): Promise<string> {
+    return this.singleFlight('conversation-create-key', async () => {
+      await this.load();
+      const current = await this.security.secureGet(this.conversationCreateStorageName);
+      if (current && /^m_[0-9a-f]{32}$/.test(current)) return current;
+
+      const key = `m_${await this.randomId()}`;
+      try {
+        await this.security.secureSet(this.conversationCreateStorageName, key);
+      } catch (cause) {
+        throw new OnusSyncError('STORAGE_ERROR', 'Could not safely persist the conversation creation key.', { cause });
+      }
+      return key;
+    });
+  }
+
+  async clearConversationCreateKey(): Promise<void> {
+    try {
+      await this.security.secureDelete(this.conversationCreateStorageName);
+    } catch (cause) {
+      throw new OnusSyncError('STORAGE_ERROR', 'Could not clear the completed conversation creation key.', { cause });
+    }
   }
 
   // ---- Registration (Mobile 05) ----------------------------------------------------------------
@@ -298,13 +325,23 @@ export class SessionManager {
 
   private async refresh(current: StoredSession): Promise<StoredSession> {
     try {
+      const operationId = current.refreshOperationId ?? formatUuid(await this.security.randomHex(16));
+      const pending = { ...current, refreshOperationId: operationId };
+      this.session = pending;
+      if (current.refreshOperationId === undefined) {
+        const persisted = await this.persist(this.sessionStorageName, JSON.stringify(pending));
+        if (!persisted) {
+          throw new OnusSyncError('STORAGE_ERROR', 'Could not safely persist the refresh operation ID.', { retryable: true });
+        }
+      }
+
       // Retried never: the server rotates the refresh token, so a blind repeat after an ambiguous
-      // failure would present an already-rotated token. If that happens the server revokes the
-      // session and the next attempt re-authenticates with the device key.
+      // failure must reuse this generation's operation ID so the server can return the same pair.
       const issued = await this.transport.request({
         method: 'POST',
         path: '/auth/sessions/refresh',
         body: { publicAppId: this.config.publicAppId, refreshToken: current.refreshToken },
+        headers: { 'X-Refresh-Operation-Id': operationId },
         retry: 'none',
         parse: parseSession,
       });
@@ -344,19 +381,28 @@ export class SessionManager {
 
   private async storeSession(issued: IssuedSession): Promise<void> {
     this.session = issued;
-    await this.persist(this.sessionStorageName, JSON.stringify(issued));
+    const persisted = await this.persist(this.sessionStorageName, JSON.stringify(issued));
+
+    // A refresh has already retired the previous refresh token on the server. If persisting its
+    // replacement fails, remove the old blob so a process restart authenticates with the device
+    // key instead of replaying that retired token and triggering refresh-reuse revocation.
+    if (!persisted) {
+      await this.safely(() => this.security.secureDelete(this.sessionStorageName));
+    }
   }
 
   /**
    * Persist, and fail loudly for registration state. For rotated sessions the in-memory copy is
    * still correct, so a write failure is reported rather than discarding a working session.
    */
-  private async persist(name: string, value: string): Promise<void> {
+  private async persist(name: string, value: string): Promise<boolean> {
     try {
       await this.security.secureSet(name, value);
+      return true;
     } catch (error) {
       if (name === this.deviceStorageName) throw error;
       this.events.storageProblem(error instanceof OnusSyncError ? error : new OnusSyncError('STORAGE_ERROR', 'Secure storage write failed.', { cause: error }));
+      return false;
     }
   }
 
@@ -452,6 +498,17 @@ function parseStoredSession(raw: string | null): StoredSession | null {
     refreshToken: value.refreshToken,
     accessTokenExpiresAt: value.accessTokenExpiresAt,
     refreshTokenExpiresAt: value.refreshTokenExpiresAt,
+    ...(typeof value.refreshOperationId === 'string' && UUID.test(value.refreshOperationId)
+      ? { refreshOperationId: value.refreshOperationId }
+      : {}),
   };
+}
+
+function formatUuid(hex: string): string {
+  const value = hex.toLowerCase();
+  if (!/^[0-9a-f]{32}$/.test(value)) {
+    throw new OnusSyncError('STORAGE_ERROR', 'Secure random generation failed.');
+  }
+  return `${value.slice(0, 8)}-${value.slice(8, 12)}-${value.slice(12, 16)}-${value.slice(16, 20)}-${value.slice(20)}`;
 }
 

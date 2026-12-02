@@ -1,4 +1,6 @@
 import { OnusSyncError } from './errors';
+import { isValidDeepLinkScheme } from './push/notification';
+import type { PushMessaging } from './push/types';
 import type { DeviceSecurity } from './security/device-security';
 import type { OnusSyncCallbacks } from './types';
 
@@ -27,6 +29,13 @@ export interface OnusSyncConfig {
   sendTimeoutMs?: number;
   retry?: RetryConfig;
   callbacks?: OnusSyncCallbacks;
+  /**
+   * URL scheme your app registers for notification deep links, for example `myshop`. Notifications
+   * then carry `myshop://conversations/<id>`. Omit to receive only the conversation ID.
+   */
+  deepLinkScheme?: string;
+  /** Advanced/testing: replace the FCM bridge (default wraps @react-native-firebase/messaging). */
+  pushMessaging?: PushMessaging;
   /** Development only: permit `http://` (for example an emulator reaching `10.0.2.2`). */
   allowInsecureHttp?: boolean;
 
@@ -46,6 +55,8 @@ export interface ResolvedConfig {
   callbacks: OnusSyncCallbacks;
   fetch: typeof fetch | undefined;
   security: DeviceSecurity | undefined;
+  deepLinkScheme: string | null;
+  pushMessaging: PushMessaging | undefined;
 }
 
 const PUBLIC_APP_ID_PATTERN = /^[A-Za-z0-9_-]{16,64}$/;
@@ -93,6 +104,10 @@ export function resolveConfig(config: OnusSyncConfig): ResolvedConfig {
     invalid('playIntegrityCloudProjectNumber must be the numeric Google Cloud project number.');
   }
 
+  if (config.deepLinkScheme !== undefined && !isValidDeepLinkScheme(config.deepLinkScheme)) {
+    invalid('deepLinkScheme must be a custom URL scheme such as "myshop" (not http, https, or another system scheme).');
+  }
+
   const retry = config.retry ?? {};
 
   return {
@@ -109,5 +124,7 @@ export function resolveConfig(config: OnusSyncConfig): ResolvedConfig {
     callbacks: config.callbacks ?? {},
     fetch: config.fetch,
     security: config.security,
+    deepLinkScheme: config.deepLinkScheme ?? null,
+    pushMessaging: config.pushMessaging,
   };
 }

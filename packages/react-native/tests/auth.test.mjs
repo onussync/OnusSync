@@ -32,6 +32,7 @@ test('refresh sends only the refresh token and publicAppId, and the rotated pair
   const [refresh] = backend.requestsTo('POST /auth/sessions/refresh');
   assert.deepEqual(Object.keys(refresh.body).sort(), ['publicAppId', 'refreshToken']);
   assert.equal(refresh.body.refreshToken, before.refreshToken);
+  assert.equal(refresh.headers.get('x-refresh-operation-id'), before.refreshOperationId);
   assert.equal(refresh.headers.get('authorization'), null);
 
   const after = JSON.parse([...security.store.entries()].find(([k]) => k.endsWith('.session'))[1]);
@@ -87,6 +88,7 @@ test('refresh-token reuse is contained: the replayed token is rejected and the S
   // An attacker (or a stale copy) replays the retired refresh token.
   const replay = await backend.fetch('https://api.onussync.test/api/v1/mobile/auth/sessions/refresh', {
     method: 'POST',
+    headers: { 'X-Refresh-Operation-Id': '99999999-9999-4999-8999-999999999999' },
     body: JSON.stringify({ publicAppId: backend.app.publicAppId, refreshToken: stale.refreshToken }),
   });
   assert.equal(replay.status, 401);
@@ -110,6 +112,48 @@ test('a refresh that fails on the network keeps the stored session and succeeds 
 
   await client.conversations.list();
   assert.equal(backend.counters.refreshes, 1);
+});
+
+test('a lost refresh response is recovered by replaying the same operation ID and token pair', async () => {
+  const { client, backend, security } = createHarness();
+  await client.initialize();
+  backend.advance(20 * MINUTE);
+  backend.dropResponse(/auth\/sessions\/refresh/, 1);
+
+  await rejectsWithCode(client.conversations.list(), 'NETWORK_ERROR');
+  const pending = JSON.parse([...security.store.entries()].find(([k]) => k.endsWith('.session'))[1]);
+  assert.ok(pending.refreshOperationId);
+
+  await client.conversations.list();
+  const attempts = backend.requestsTo('POST /auth/sessions/refresh');
+  assert.equal(attempts.length, 2);
+  assert.equal(attempts[0].headers.get('x-refresh-operation-id'), attempts[1].headers.get('x-refresh-operation-id'));
+  assert.equal(attempts[0].body.refreshToken, attempts[1].body.refreshToken);
+  assert.equal(backend.counters.refreshes, 1);
+  assert.equal(backend.counters.refreshReuseDetected, 0);
+});
+
+test('same operation ID replays the identical refresh response; an expired replay window refuses it', async () => {
+  const { client, backend, security } = createHarness();
+  await client.initialize();
+  const first = JSON.parse([...security.store.entries()].find(([k]) => k.endsWith('.session'))[1]);
+  backend.advance(20 * MINUTE);
+  await client.conversations.list();
+  const rotated = JSON.parse([...security.store.entries()].find(([k]) => k.endsWith('.session'))[1]);
+  const headers = { 'X-Refresh-Operation-Id': first.refreshOperationId };
+  const body = JSON.stringify({ publicAppId: backend.app.publicAppId, refreshToken: first.refreshToken });
+  const replay = await backend.fetch('https://api.onussync.test/api/v1/mobile/auth/sessions/refresh', { method: 'POST', headers, body });
+  assert.equal(replay.status, 200);
+  assert.deepEqual((await replay.json()).session, {
+    sessionId: rotated.sessionId, tokenType: 'Bearer', accessToken: rotated.accessToken,
+    accessTokenExpiresAt: new Date(rotated.accessTokenExpiresAt).toISOString(), refreshToken: rotated.refreshToken,
+    refreshTokenExpiresAt: new Date(rotated.refreshTokenExpiresAt).toISOString(), refreshOperationId: rotated.refreshOperationId,
+  });
+
+  backend.advance(61_000);
+  const expired = await backend.fetch('https://api.onussync.test/api/v1/mobile/auth/sessions/refresh', { method: 'POST', headers, body });
+  assert.equal(expired.status, 401);
+  assert.equal(backend.counters.refreshReuseDetected, 0, 'a matching late retry is expired, not theft');
 });
 
 test('a session revoked server-side is replaced by a new one without user action', async () => {

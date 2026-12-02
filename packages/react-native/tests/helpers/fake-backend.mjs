@@ -30,13 +30,17 @@ export function createFakeBackend(options = {}) {
   const endUsers = new Map();
   const conversations = new Map();
   const idempotency = new Map();
+  const conversationCreates = new Map();
   const nonces = new Map();
+  // Mobile 11: one FCM token per device, and the generic payloads the server would send.
+  const pushTokens = new Map();
+  const pushOutbox = [];
   const identityPair = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
   const identityKeys = new Map([['key-1', identityPair.publicKey]]);
 
   const log = [];
   const faults = [];
-  const counters = { aiCalls: 0, refreshes: 0, refreshReuseDetected: 0, registrations: 0, authentications: 0 };
+  const counters = { aiCalls: 0, refreshes: 0, refreshReuseDetected: 0, registrations: 0, authentications: 0, pushRegistrations: 0 };
 
   const newEndUser = (externalUserId = null) => {
     const user = { id: randomUUID(), externalUserId };
@@ -96,6 +100,8 @@ export function createFakeBackend(options = {}) {
       accessToken: `oma_${b64url(randomBytes(32))}`,
       accessExpiresAt: now.value + ACCESS_TTL_MS,
       refreshToken: `omr_${b64url(randomBytes(32))}`,
+      refreshOperationId: randomUUID(),
+      replayByToken: new Map(),
       refreshExpiresAt: now.value + REFRESH_TTL_MS,
       retired: new Set(),
       revoked: false,
@@ -112,6 +118,7 @@ export function createFakeBackend(options = {}) {
     accessTokenExpiresAt: iso(session.accessExpiresAt),
     refreshToken: session.refreshToken,
     refreshTokenExpiresAt: iso(session.refreshExpiresAt),
+    refreshOperationId: session.refreshOperationId,
   });
 
   function authenticate(headers) {
@@ -127,6 +134,10 @@ export function createFakeBackend(options = {}) {
     return { session, device };
   }
 
+  const liveSessions = (deviceId) => [...sessionsById.values()].filter((s) => s.deviceId === deviceId && !s.revoked);
+  const dropTokenIfSignedOut = (deviceId) => {
+    if (liveSessions(deviceId).length === 0) pushTokens.delete(deviceId);
+  };
   const revokeDeviceSessions = (deviceId) => {
     let count = 0;
     for (const session of sessionsById.values()) {
@@ -135,6 +146,7 @@ export function createFakeBackend(options = {}) {
         count += 1;
       }
     }
+    pushTokens.delete(deviceId);
     return count;
   };
 
@@ -234,14 +246,18 @@ export function createFakeBackend(options = {}) {
       return json(201, { session: serializeSession(issueSession(device)) });
     },
 
-    'POST /auth/sessions/refresh': ({ body }) => {
+    'POST /auth/sessions/refresh': ({ body, headers }) => {
       const input = strict(body, ['publicAppId', 'refreshToken']);
       requireApp(input.publicAppId);
       const owner = [...sessionsById.values()].find((s) => s.refreshToken === input.refreshToken || s.retired.has(input.refreshToken));
       const invalid = () => stop(401, 'MOBILE_REFRESH_TOKEN_INVALID', 'The refresh token is not valid.');
       if (!owner || owner.revoked) invalid();
       if (owner.retired.has(input.refreshToken)) {
-        // Reuse of a rotated token: assume theft and revoke the whole device.
+        const replay = owner.replayByToken.get(input.refreshToken);
+        if (replay && headers.get('x-refresh-operation-id') === replay.operationId) {
+          if (now.value <= replay.until) return json(200, { session: replay.response });
+          invalid(); // Same operation outside its recovery window is expired, not a theft signal.
+        }
         counters.refreshReuseDetected += 1;
         revokeDeviceSessions(owner.deviceId);
         invalid();
@@ -249,14 +265,20 @@ export function createFakeBackend(options = {}) {
       if (owner.refreshExpiresAt <= now.value) invalid();
       const device = devices.get(owner.deviceId);
       if (device.status !== 'active') stop(403, 'MOBILE_DEVICE_REVOKED', 'This device is no longer allowed.');
+      if (headers.get('x-refresh-operation-id') !== owner.refreshOperationId) invalid();
       counters.refreshes += 1;
+      const oldToken = owner.refreshToken;
+      const operationId = owner.refreshOperationId;
       owner.retired.add(owner.refreshToken);
       sessionsByAccess.delete(owner.accessToken);
       owner.accessToken = `oma_${b64url(randomBytes(32))}`;
       owner.accessExpiresAt = now.value + ACCESS_TTL_MS;
       owner.refreshToken = `omr_${b64url(randomBytes(32))}`;
+      owner.refreshOperationId = randomUUID();
       sessionsByAccess.set(owner.accessToken, owner);
-      return json(200, { session: serializeSession(owner) });
+      const response = serializeSession(owner);
+      owner.replayByToken.set(oldToken, { operationId, response, until: now.value + 60_000 });
+      return json(200, { session: response });
     },
 
     'GET /auth/sessions': ({ headers }) => {
@@ -270,12 +292,14 @@ export function createFakeBackend(options = {}) {
       const target = sessionsById.get(params.id);
       if (!target || target.deviceId !== device.id || target.revoked) stop(404, 'MOBILE_SESSION_NOT_FOUND', 'Session not found.');
       target.revoked = true;
+      dropTokenIfSignedOut(device.id);
       return json(204);
     },
 
     'POST /auth/logout': ({ headers }) => {
-      const { session } = authenticate(headers);
+      const { session, device } = authenticate(headers);
       session.revoked = true;
+      dropTokenIfSignedOut(device.id);
       return json(204);
     },
 
@@ -284,10 +308,18 @@ export function createFakeBackend(options = {}) {
     'POST /conversations': ({ headers, body }) => {
       const { device } = authenticate(headers);
       strict(body ?? {}, []);
+      const clientKey = headers.get('idempotency-key');
+      if (typeof clientKey !== 'string' || !/^[A-Za-z0-9_.:-]{1,128}$/.test(clientKey)) {
+        stop(400, 'IDEMPOTENCY_KEY_REQUIRED', 'A valid Idempotency-Key header is required.');
+      }
+      const createKey = `${device.endUserId}:${clientKey}`;
+      const existing = conversationCreates.get(createKey);
+      if (existing) return json(200, { conversation: serializeConversation(existing), idempotentReplay: true });
       const conversation = { id: randomUUID(), endUserId: device.endUserId, status: 'active', messages: [], createdAt: now.value };
       conversations.set(conversation.id, conversation);
+      conversationCreates.set(createKey, conversation);
       now.value += 1000;
-      return json(201, { conversation: serializeConversation(conversation) });
+      return json(201, { conversation: serializeConversation(conversation), idempotentReplay: false });
     },
 
     'GET /conversations': ({ headers, query }) => {
@@ -361,6 +393,46 @@ export function createFakeBackend(options = {}) {
       if (conversation.status === 'closed') stop(409, 'CONVERSATION_CLOSED', 'Closed conversations cannot return to AI.');
       conversation.status = 'active';
       return json(200, { conversation: serializeConversation(conversation) });
+    },
+
+    'PUT /push/token': ({ headers, body }) => {
+      const { device } = authenticate(headers);
+      const input = strict(body, ['token', 'appVersionName', 'preferences']);
+      if (typeof input.token !== 'string' || !/^[A-Za-z0-9_:.-]{20,4096}$/.test(input.token)) stop(400, 'VALIDATION_ERROR', 'token is not a valid FCM registration token.');
+      const prefs = input.preferences === undefined ? {} : strict(input.preferences, ['handoffReplies', 'handoffStatus', 'conversationUpdates']);
+      for (const [deviceId, entry] of pushTokens) {
+        if (entry.token === input.token && deviceId !== device.id) stop(409, 'PUSH_TOKEN_CONFLICT', 'This push token cannot be registered for this device.');
+      }
+      const existing = pushTokens.get(device.id);
+      const preferences = { handoffReplies: true, handoffStatus: true, conversationUpdates: true, ...(existing?.preferences ?? {}), ...prefs };
+      const status = !existing ? 'registered' : existing.token === input.token ? 'updated' : 'rotated';
+      pushTokens.set(device.id, { token: input.token, preferences, registeredAt: now.value });
+      counters.pushRegistrations += 1;
+      return json(status === 'registered' ? 201 : 200, { status, preferences });
+    },
+
+    'GET /push/token': ({ headers }) => {
+      const { device } = authenticate(headers);
+      const entry = pushTokens.get(device.id);
+      return json(200, {
+        registered: Boolean(entry),
+        preferences: entry?.preferences ?? { handoffReplies: true, handoffStatus: true, conversationUpdates: true },
+        lastRegisteredAt: entry ? iso(entry.registeredAt) : null,
+      });
+    },
+
+    'DELETE /push/token': ({ headers }) => {
+      pushTokens.delete(authenticate(headers).device.id);
+      return json(204);
+    },
+
+    'PATCH /push/preferences': ({ headers, body }) => {
+      const { device } = authenticate(headers);
+      const input = strict(body, ['handoffReplies', 'handoffStatus', 'conversationUpdates']);
+      const entry = pushTokens.get(device.id);
+      if (!entry) stop(404, 'PUSH_TOKEN_NOT_REGISTERED', 'No push token is registered for this device.');
+      entry.preferences = { ...entry.preferences, ...input };
+      return json(200, { preferences: entry.preferences });
     },
 
     'GET /identity': ({ headers }) => {
@@ -493,6 +565,8 @@ export function createFakeBackend(options = {}) {
     endUsers,
     conversations,
     sessionsById,
+    pushTokens,
+    pushOutbox,
     identityPrivateKey: identityPair.privateKey,
 
     requestsTo: (route) => log.filter((entry) => entry.route === route),
@@ -517,6 +591,12 @@ export function createFakeBackend(options = {}) {
       const conversation = conversations.get(conversationId);
       conversation.status = 'human_active';
       addMessage(conversation, 'operator', text);
+      // The server's generic push: identifiers only (see backend buildFcmMessage), addressed by token.
+      const device = [...devices.values()].find((d) => d.endUserId === conversation.endUserId);
+      const entry = device && pushTokens.get(device.id);
+      if (entry?.preferences.handoffReplies) {
+        pushOutbox.push({ token: entry.token, data: { onussync: '1', type: 'handoff_reply', conversationId } });
+      }
     },
     closeConversation: (conversationId) => {
       conversations.get(conversationId).status = 'closed';

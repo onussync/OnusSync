@@ -26,5 +26,8 @@
 - [ ] Two devices, same customer: shared history.
 - [ ] R8-minified release build works (native module not stripped).
 
+## Push notifications (if enabled)
+See the checklist in [docs/MOBILE_PUSH_NOTIFICATIONS.md](../../../docs/MOBILE_PUSH_NOTIFICATIONS.md): production `google-services.json`, FCM service account on the backend, and the real-device delivery checks (foreground, background, killed, logout, revoke).
+
 ## Known limitations
 See the README.

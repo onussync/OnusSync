@@ -1,5 +1,6 @@
 import { OnusSyncClient } from '../../dist/index.js';
 import { createFakeBackend } from './fake-backend.mjs';
+import { createFakePush } from './fake-push.mjs';
 import { createFakeSecurity } from './fake-security.mjs';
 
 export const BASE_URL = 'https://api.onussync.test';
@@ -8,6 +9,7 @@ export const BASE_URL = 'https://api.onussync.test';
 export function createHarness(options = {}) {
   const backend = options.backend ?? createFakeBackend(options.backendOptions);
   const security = options.security ?? createFakeSecurity(options.securityOptions);
+  const push = createFakePush(options.pushOptions);
   const sleeps = [];
   const events = [];
   const record = (name) => (info) => events.push({ name, info });
@@ -19,6 +21,8 @@ export function createHarness(options = {}) {
         baseUrl: BASE_URL,
         fetch: backend.fetch,
         security,
+        pushMessaging: push.messaging,
+        deepLinkScheme: 'shopapp',
         retry: { maxRetries: 2, baseDelayMs: 10, maxDelayMs: 100 },
         callbacks: {
           onStateChange: record('state'),
@@ -29,6 +33,10 @@ export function createHarness(options = {}) {
           onIdentityChanged: record('identityChanged'),
           onError: record('error'),
           onRetry: record('retry'),
+          onNotificationReceived: record('notificationReceived'),
+          onNotificationOpened: record('notificationOpened'),
+          onPushTokenRegistered: record('pushTokenRegistered'),
+          onPushPermissionChanged: record('pushPermissionChanged'),
         },
         ...options.config,
         ...overrides,
@@ -42,7 +50,7 @@ export function createHarness(options = {}) {
     );
   }
 
-  return { backend, security, sleeps, events, makeClient, client: makeClient() };
+  return { backend, security, push, sleeps, events, makeClient, client: makeClient() };
 }
 
 export const eventNames = (events) => events.map((e) => e.name).filter((n) => n !== 'state');

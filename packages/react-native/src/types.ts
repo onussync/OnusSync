@@ -1,4 +1,5 @@
 import type { OnusSyncError } from './errors';
+import type { OnusNotification, PushPermission } from './push/types';
 
 // ---- Conversations -------------------------------------------------------------------------------
 
@@ -184,4 +185,11 @@ export interface OnusSyncCallbacks {
   onError?: (error: OnusSyncError) => void;
   /** A transient failure is being retried automatically. */
   onRetry?: (info: { attempt: number; delayMs: number; error: OnusSyncError }) => void;
+  /** A notification arrived while the app was in the foreground. Carries identifiers only, never message text. */
+  onNotificationReceived?: (notification: OnusNotification) => void;
+  /** The user tapped a notification (background or cold start). Fetch the content with `client.conversations`. */
+  onNotificationOpened?: (notification: OnusNotification) => void;
+  /** The FCM token was registered, rotated, or refreshed with the server. Never receives the token. */
+  onPushTokenRegistered?: (info: { outcome: 'registered' | 'rotated' | 'updated' }) => void;
+  onPushPermissionChanged?: (info: { permission: PushPermission }) => void;
 }

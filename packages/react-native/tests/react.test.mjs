@@ -172,6 +172,25 @@ test('useOnusChat: resumes the latest open conversation with its history on moun
   await unmount();
 });
 
+test('useOnusChat: resumes an open conversation older than the first page of closed conversations', async () => {
+  const first = createHarness();
+  await first.client.initialize();
+  const open = await first.client.conversations.create();
+
+  for (let i = 0; i < 12; i += 1) {
+    const closed = await first.client.conversations.create();
+    first.backend.closeConversation(closed.id);
+  }
+
+  const restarted = createHarness({ backend: first.backend, security: first.security });
+  const { seen, unmount } = await mount(restarted.client);
+  await settle(() => seen.current.chat.conversation?.id === open.id, 'older open conversation');
+
+  const pages = first.backend.requestsTo('GET /conversations');
+  assert.ok(pages.some((request) => request.url.searchParams.get('cursor')), 'resume reads the next cursor page');
+  await unmount();
+});
+
 test('useOnusChat: long history loads in pages up to a cap, then loadMoreHistory continues', async () => {
   const first = createHarness();
   await first.client.initialize();
