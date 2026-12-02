@@ -1,0 +1,46 @@
+export type OnusLocale = 'en' | 'ta';
+
+export interface OnusStrings {
+  headerTitle: string;
+  headerSubtitleAi: string;
+  headerSubtitlePendingHuman: string;
+  headerSubtitleHumanActive: string;
+  headerSubtitleClosed: string;
+  statusConnecting: string;
+  statusOffline: string;
+  statusExpired: string;
+  statusUnavailable: string;
+  statusError: string;
+  composerPlaceholder: string;
+  composerClosedPlaceholder: string;
+  composerOfflinePlaceholder: string;
+  sendLabel: string;
+  sendingLabel: string;
+  failedRetryLabel: string;
+  typingIndicator: string;
+  loadMoreLabel: string;
+  newChatLabel: string;
+  talkToHumanLabel: string;
+  returnToAiLabel: string;
+  handoffPendingNotice: string;
+  handoffActiveNotice: string;
+  handoffAcceptedNotice: string;
+  emptyTitle: string;
+  emptySubtitle: string;
+  loadingHistory: string;
+  retryButton: string;
+  reconnectButton: string;
+  dismissLabel: string;
+  roleAssistant: string;
+  roleOperator: string;
+  historyTitle: string;
+  historyEmptyTitle: string;
+  historyEmptySubtitle: string;
+  historyLoadMore: string;
+  historyStatusActive: string;
+  historyStatusPendingHuman: string;
+  historyStatusHumanActive: string;
+  historyStatusClosed: string;
+  openChatLabel: string;
+  closeChatLabel: string;
+}
