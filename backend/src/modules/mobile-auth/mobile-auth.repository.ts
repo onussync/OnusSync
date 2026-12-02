@@ -2,6 +2,8 @@ import { randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import { postgresPool } from '../../integrations/database/postgres.js';
 import { HttpError } from '../../utils/http-error.js';
+import { decryptRefreshReplay, encryptRefreshReplay, type RefreshReplayPayload } from './mobile-auth.crypto.js';
+import { removePushRegistrationInTransaction } from '../mobile-push/mobile-push.repository.js';
 import type { ResolvedMobileApp } from '../mobile-installations/mobile-installations.repository.js';
 
 // Storage for mobile device authentication and sessions (Mobile 06). The public paths resolve the
@@ -233,6 +235,7 @@ export interface SessionTimes {
 
 export interface CreatedSession extends SessionTimes {
   sessionId: string;
+  refreshOperationId: string;
 }
 
 /**
@@ -297,13 +300,13 @@ export async function createSession(params: {
       [app.businessId, params.deviceId],
     );
 
-    const inserted = await client.query<{ access_expires_at: Date; refresh_expires_at: Date }>(
+    const inserted = await client.query<{ access_expires_at: Date; refresh_expires_at: Date; refresh_operation_id: string }>(
       `INSERT INTO mobile_sessions
          (business_id, mobile_app_id, mobile_device_id, mobile_end_user_id, family_id,
           access_token_hash, refresh_token_hash, access_expires_at, refresh_expires_at)
        VALUES ($1, $2, $3, $4, $5, $6, $7,
                now() + make_interval(secs => $8), now() + make_interval(secs => $9))
-       RETURNING access_expires_at, refresh_expires_at`,
+       RETURNING access_expires_at, refresh_expires_at, refresh_operation_id`,
       [app.businessId, app.id, params.deviceId, endUserId, familyId, params.accessTokenHash,
         params.refreshTokenHash, params.accessTtlSeconds, params.refreshTtlSeconds],
     );
@@ -317,13 +320,16 @@ export async function createSession(params: {
       sessionId: familyId,
       accessExpiresAt: inserted.rows[0]!.access_expires_at,
       refreshExpiresAt: inserted.rows[0]!.refresh_expires_at,
+      refreshOperationId: inserted.rows[0]!.refresh_operation_id,
     };
   });
 }
 
 export type RefreshResult =
-  | ({ kind: 'rotated'; sessionId: string; businessId: string } & SessionTimes)
+  | ({ kind: 'rotated'; sessionId: string; businessId: string; refreshOperationId: string } & SessionTimes)
+  | { kind: 'replayed'; businessId: string; session: RefreshReplayPayload }
   | { kind: 'invalid' }
+  | { kind: 'replay_expired' }
   | { kind: 'reuse'; businessId: string }
   | { kind: 'tenant_suspended' }
   | { kind: 'app_disabled' };
@@ -337,9 +343,14 @@ export type RefreshResult =
 export async function rotateRefreshToken(params: {
   publicAppId: string;
   refreshTokenHash: string;
+  refreshOperationId: string | null;
   newAccessTokenHash: string;
   newRefreshTokenHash: string;
+  newRefreshOperationId: string;
+  newAccessToken: string;
+  newRefreshToken: string;
   accessTtlSeconds: number;
+  replayEncryptionKey: Buffer;
   requestId: string | null;
 }): Promise<RefreshResult> {
   return inTransaction(async (client) => {
@@ -347,9 +358,13 @@ export async function rotateRefreshToken(params: {
       id: string; business_id: string; mobile_app_id: string; mobile_device_id: string;
       mobile_end_user_id: string; family_id: string; rotated_at: Date | null; revoked_at: Date | null;
       expired: boolean; public_app_id: string; app_status: string; business_status: string; device_status: string;
+      refresh_operation_id: string; replay_active: boolean; refresh_replay_ciphertext: string | null;
     }>(
       `SELECT s.id, s.business_id, s.mobile_app_id, s.mobile_device_id, s.mobile_end_user_id, s.family_id,
               s.rotated_at, s.revoked_at, s.refresh_expires_at <= now() AS expired,
+              s.refresh_operation_id,
+              (s.refresh_replay_until IS NOT NULL AND s.refresh_replay_until > now()) AS replay_active,
+              s.refresh_replay_ciphertext,
               a.public_app_id, a.status AS app_status, b.status AS business_status, d.status AS device_status
          FROM mobile_sessions s
          JOIN mobile_apps a ON a.business_id = s.business_id AND a.id = s.mobile_app_id
@@ -371,17 +386,6 @@ export async function rotateRefreshToken(params: {
       return { kind: 'invalid' };
     }
 
-    if (row.rotated_at) {
-      // A rotated refresh token was presented again: treat the family as compromised.
-      await revokeFamily(client, row.business_id, row.family_id, 'refresh_reuse');
-      await insertAudit(client, {
-        businessId: row.business_id, mobileAppId: row.mobile_app_id, actorUserId: null,
-        action: 'mobile_session.refresh_reuse_detected',
-        changes: { deviceId: row.mobile_device_id, sessionId: row.family_id }, requestId: params.requestId,
-      });
-      return { kind: 'reuse', businessId: row.business_id };
-    }
-
     if (row.expired) {
       return { kind: 'invalid' };
     }
@@ -399,20 +403,71 @@ export async function rotateRefreshToken(params: {
       return { kind: 'app_disabled' };
     }
 
+    if (row.rotated_at) {
+      if (params.refreshOperationId !== null && row.refresh_operation_id === params.refreshOperationId) {
+        if (row.replay_active && row.refresh_replay_ciphertext) {
+          return {
+            kind: 'replayed',
+            businessId: row.business_id,
+            session: decryptRefreshReplay(row.refresh_replay_ciphertext, params.replayEncryptionKey),
+          };
+        }
+
+        if (row.refresh_replay_ciphertext !== null) {
+          await client.query(
+            `UPDATE mobile_sessions SET refresh_replay_until = NULL, refresh_replay_ciphertext = NULL
+              WHERE id = $1 AND business_id = $2`,
+            [row.id, row.business_id],
+          );
+        }
+
+        return { kind: 'replay_expired' };
+      }
+
+      // A rotated refresh token was presented again: treat the family as compromised.
+      await revokeFamily(client, row.business_id, row.family_id, 'refresh_reuse');
+      await insertAudit(client, {
+        businessId: row.business_id, mobileAppId: row.mobile_app_id, actorUserId: null,
+        action: 'mobile_session.refresh_reuse_detected',
+        changes: { deviceId: row.mobile_device_id, sessionId: row.family_id }, requestId: params.requestId,
+      });
+      return { kind: 'reuse', businessId: row.business_id };
+    }
+
+    if (params.refreshOperationId !== null && params.refreshOperationId !== row.refresh_operation_id) {
+      return { kind: 'invalid' };
+    }
+
     await client.query(
       'UPDATE mobile_sessions SET rotated_at = now(), last_used_at = now() WHERE id = $1 AND business_id = $2',
       [row.id, row.business_id],
     );
-    const inserted = await client.query<{ access_expires_at: Date; refresh_expires_at: Date }>(
+    const inserted = await client.query<{ access_expires_at: Date; refresh_expires_at: Date; refresh_operation_id: string }>(
       `INSERT INTO mobile_sessions
          (business_id, mobile_app_id, mobile_device_id, mobile_end_user_id, family_id,
-          access_token_hash, refresh_token_hash, access_expires_at, refresh_expires_at)
+          access_token_hash, refresh_token_hash, access_expires_at, refresh_expires_at, refresh_operation_id)
        SELECT business_id, mobile_app_id, mobile_device_id, mobile_end_user_id, family_id, $3, $4,
-              LEAST(now() + make_interval(secs => $5), refresh_expires_at), refresh_expires_at
+              LEAST(now() + make_interval(secs => $5), refresh_expires_at), refresh_expires_at, $6
          FROM mobile_sessions
         WHERE id = $1 AND business_id = $2
-       RETURNING access_expires_at, refresh_expires_at`,
-      [row.id, row.business_id, params.newAccessTokenHash, params.newRefreshTokenHash, params.accessTtlSeconds],
+       RETURNING access_expires_at, refresh_expires_at, refresh_operation_id`,
+      [row.id, row.business_id, params.newAccessTokenHash, params.newRefreshTokenHash, params.accessTtlSeconds, params.newRefreshOperationId],
+    );
+
+    const issued: RefreshReplayPayload = {
+      sessionId: row.family_id,
+      tokenType: 'Bearer',
+      accessToken: params.newAccessToken,
+      accessTokenExpiresAt: inserted.rows[0]!.access_expires_at.toISOString(),
+      refreshToken: params.newRefreshToken,
+      refreshTokenExpiresAt: inserted.rows[0]!.refresh_expires_at.toISOString(),
+      refreshOperationId: inserted.rows[0]!.refresh_operation_id,
+    };
+    const replayCiphertext = encryptRefreshReplay(issued, params.replayEncryptionKey);
+    await client.query(
+      `UPDATE mobile_sessions SET refresh_replay_until = now() + interval '60 seconds', refresh_replay_ciphertext = $3
+        WHERE id = $1 AND business_id = $2`,
+      [row.id, row.business_id, replayCiphertext],
     );
     await client.query(
       'UPDATE mobile_devices SET last_seen_at = now() WHERE id = $1 AND business_id = $2',
@@ -430,6 +485,7 @@ export async function rotateRefreshToken(params: {
       businessId: row.business_id,
       accessExpiresAt: inserted.rows[0]!.access_expires_at,
       refreshExpiresAt: inserted.rows[0]!.refresh_expires_at,
+      refreshOperationId: inserted.rows[0]!.refresh_operation_id,
     };
   });
 }
@@ -441,6 +497,17 @@ async function revokeFamily(client: PoolClient, businessId: string, familyId: st
       RETURNING mobile_app_id, mobile_device_id`,
     [businessId, familyId, reason],
   );
+  const device = result.rows[0];
+
+  // Mobile 11: a compromised family (refresh reuse) must not leave a push token behind.
+  if (device) {
+    await removePushRegistrationInTransaction(
+      client,
+      { businessId, mobileAppId: device.mobile_app_id, mobileDeviceId: device.mobile_device_id },
+      'logout', null, { onlyIfNoLiveSession: true },
+    );
+  }
+
   return result.rowCount ?? 0;
 }
 
@@ -546,6 +613,13 @@ export async function revokeDeviceSession(params: {
       return false;
     }
 
+    // Mobile 11: signing the last session out removes the device's push token in the same transaction.
+    await removePushRegistrationInTransaction(
+      client,
+      { businessId: params.businessId, mobileAppId: params.mobileAppId, mobileDeviceId: params.deviceId },
+      params.reason === 'admin' ? 'admin' : 'logout', params.actor.requestId, { onlyIfNoLiveSession: true },
+    );
+
     await insertAudit(client, {
       businessId: params.businessId, mobileAppId: params.mobileAppId, actorUserId: params.actor.userId,
       action: 'mobile_session.revoked',
@@ -604,6 +678,13 @@ export async function revokeAllDeviceSessions(params: {
       `UPDATE mobile_sessions SET revoked_at = now(), revoke_reason = $4
         WHERE business_id = $1 AND mobile_app_id = $2 AND mobile_device_id = $3 AND revoked_at IS NULL`,
       [params.businessId, params.mobileAppId, params.deviceId, params.reason],
+    );
+
+    // Mobile 11: every session is gone (and the device may be), so the push token goes with them.
+    await removePushRegistrationInTransaction(
+      client,
+      { businessId: params.businessId, mobileAppId: params.mobileAppId, mobileDeviceId: params.deviceId },
+      deviceRevoked ? 'device_revoked' : params.reason === 'admin' ? 'admin' : 'logout', params.actor.requestId,
     );
 
     if (deviceRevoked || (revoked.rowCount ?? 0) > 0) {

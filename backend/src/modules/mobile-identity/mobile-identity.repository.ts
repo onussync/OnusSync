@@ -194,6 +194,15 @@ export async function createIdentityNonce(params: {
   const { scope } = params;
 
   return inTransaction(async (client) => {
+    const device = await client.query(
+      `SELECT 1 FROM mobile_devices
+        WHERE id = $1 AND business_id = $2 AND mobile_app_id = $3
+        FOR UPDATE`,
+      [scope.mobileDeviceId, scope.businessId, scope.mobileAppId],
+    );
+
+    if (device.rowCount !== 1) return null;
+
     await client.query(
       `DELETE FROM mobile_identity_nonces
         WHERE business_id = $1 AND mobile_device_id = $2 AND expires_at < now() - interval '1 hour'`,

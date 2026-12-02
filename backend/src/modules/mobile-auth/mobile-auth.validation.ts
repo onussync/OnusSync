@@ -93,3 +93,8 @@ export function parseBearerToken(header: string | undefined): string | null {
 export function validateSessionIdParam(value: unknown): string {
   return validateUuid(value, 'sessionId');
 }
+
+export function validateRefreshOperationId(value: unknown): string | null {
+  if (value === undefined) return null;
+  return validateUuid(value, 'X-Refresh-Operation-Id');
+}

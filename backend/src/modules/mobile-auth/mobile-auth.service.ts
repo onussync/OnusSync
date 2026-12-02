@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { env } from '../../config/env.js';
 import { logSecurityEvent } from '../../middlewares/error-handler.js';
 import { HttpError } from '../../utils/http-error.js';
@@ -12,7 +13,7 @@ import {
   findMobileAppByPublicId,
   type ResolvedMobileApp,
 } from '../mobile-installations/mobile-installations.repository.js';
-import { buildAuthSigningMessage, generateTokenPair, hashToken } from './mobile-auth.crypto.js';
+import { buildAuthSigningMessage, deriveRefreshReplayKey, generateTokenPair, hashToken } from './mobile-auth.crypto.js';
 import {
   checkAccessToken,
   consumeAuthChallenge,
@@ -123,6 +124,7 @@ export interface IssuedSession {
   accessTokenExpiresAt: Date;
   refreshToken: string;
   refreshTokenExpiresAt: Date;
+  refreshOperationId: string;
 }
 
 export async function authenticateDevice(input: CreateSessionInput, requestId: string | null): Promise<IssuedSession> {
@@ -193,17 +195,28 @@ export async function authenticateDevice(input: CreateSessionInput, requestId: s
     accessTokenExpiresAt: session.accessExpiresAt,
     refreshToken: tokens.refreshToken,
     refreshTokenExpiresAt: session.refreshExpiresAt,
+    refreshOperationId: session.refreshOperationId,
   };
 }
 
-export async function refreshSession(input: RefreshSessionInput, requestId: string | null): Promise<IssuedSession> {
+export async function refreshSession(
+  input: RefreshSessionInput,
+  refreshOperationId: string | null,
+  requestId: string | null,
+): Promise<IssuedSession> {
   const tokens = generateTokenPair();
+  const nextOperationId = randomUUID();
   const result = await rotateRefreshToken({
     publicAppId: input.publicAppId,
     refreshTokenHash: hashToken(input.refreshToken),
+    refreshOperationId,
     newAccessTokenHash: tokens.accessTokenHash,
     newRefreshTokenHash: tokens.refreshTokenHash,
+    newRefreshOperationId: nextOperationId,
+    newAccessToken: tokens.accessToken,
+    newRefreshToken: tokens.refreshToken,
     accessTtlSeconds: env.mobileAccessTokenTtlSeconds,
+    replayEncryptionKey: deriveRefreshReplayKey(env.aiInternalAuthSecret),
     requestId,
   });
 
@@ -217,6 +230,18 @@ export async function refreshSession(input: RefreshSessionInput, requestId: stri
         accessTokenExpiresAt: result.accessExpiresAt,
         refreshToken: tokens.refreshToken,
         refreshTokenExpiresAt: result.refreshExpiresAt,
+        refreshOperationId: result.refreshOperationId,
+      };
+    case 'replayed':
+      logSecurityEvent({ eventType: 'mobile.session_refreshed', severity: 'info', requestId, metadata: {} });
+      return {
+        sessionId: result.session.sessionId,
+        tokenType: result.session.tokenType,
+        accessToken: result.session.accessToken,
+        accessTokenExpiresAt: new Date(result.session.accessTokenExpiresAt),
+        refreshToken: result.session.refreshToken,
+        refreshTokenExpiresAt: new Date(result.session.refreshTokenExpiresAt),
+        refreshOperationId: result.session.refreshOperationId,
       };
     case 'reuse':
       logSecurityEvent({ eventType: 'mobile.refresh_reuse_detected', severity: 'critical', businessId: result.businessId, requestId, metadata: {} });

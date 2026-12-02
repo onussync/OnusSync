@@ -211,6 +211,7 @@ test('live mobile conversations', { skip: !databaseUrl && 'TEST_DATABASE_URL is 
     return { id, publicAppId, businessId, packageName };
   };
   const appA = await makeApp(bizA, assistantA, 'com.alpha.app');
+  const appA2 = await makeApp(bizA, assistantA, 'com.alpha.secondapp');
   const appStaffOnly = await makeApp(bizX, assistantStaffOnly, 'com.alpha.staffonly');
   const appDisable = await makeApp(bizA, assistantA, 'com.alpha.disable');
   const appB = await makeApp(bizB, assistantB, 'com.beta.app');
@@ -242,7 +243,7 @@ test('live mobile conversations', { skip: !databaseUrl && 'TEST_DATABASE_URL is 
     const headers = (extra = {}) => ({ authorization: `Bearer ${accessToken}`, ...extra });
     const user = {
       app: appInfo, deviceId, endUserId, accessToken, refreshToken, sessionId: session.json.session.sessionId, headers,
-      create: () => call('POST', '/mobile/conversations', headers(), {}),
+      create: (key = nextKey()) => call('POST', '/mobile/conversations', headers({ 'idempotency-key': key }), {}),
       list: (query = '') => call('GET', `/mobile/conversations${query}`, headers()),
       get: (id) => call('GET', `/mobile/conversations/${id}`, headers()),
       history: (id, query = '') => call('GET', `/mobile/conversations/${id}/messages${query}`, headers()),
@@ -365,6 +366,7 @@ test('live mobile conversations', { skip: !databaseUrl && 'TEST_DATABASE_URL is 
       assert.equal(errorCode(rejected), 'VALIDATION_ERROR');
     }
     assert.equal(errorCode(await call('POST', '/mobile/conversations', userA1.headers(), [])), 'VALIDATION_ERROR');
+    assert.equal(errorCode(await call('POST', '/mobile/conversations', userA1.headers({ 'idempotency-key': 'bad key' }), {})), 'IDEMPOTENCY_KEY_REQUIRED');
     // Security event, without identifiers beyond the tenant.
     assert.ok(logged.some((line) => line.includes('"eventType":"mobile.conversation_created"') && line.includes(bizA)));
 
@@ -373,6 +375,38 @@ test('live mobile conversations', { skip: !databaseUrl && 'TEST_DATABASE_URL is 
     const unavailable = await staffOnly.create();
     assert.equal(unavailable.status, 409);
     assert.equal(errorCode(unavailable), 'MOBILE_ASSISTANT_UNAVAILABLE');
+  });
+
+  await t.test('mobile conversation creation is idempotent across replay, concurrency, apps and end users', async () => {
+    const beforeCount = (await postgresPool.query(
+      'SELECT count(*)::int AS n FROM conversations WHERE business_id = $1 AND mobile_end_user_id = $2 AND idempotency_key IS NOT NULL',
+      [bizA, userA1.endUserId],
+    )).rows[0].n;
+    const key = nextKey();
+    const first = await userA1.create(key);
+    assert.equal(first.status, 201, first.text);
+    assert.equal(first.json.idempotentReplay, false);
+
+    const replay = await userA1.create(key);
+    assert.equal(replay.status, 200, replay.text);
+    assert.equal(replay.json.idempotentReplay, true);
+    assert.equal(replay.json.conversation.id, first.json.conversation.id);
+
+    const concurrentKey = nextKey();
+    const simultaneous = await Promise.all([userA1.create(concurrentKey), userA1.create(concurrentKey)]);
+    assert.ok(simultaneous.every((response) => response.status === 200 || response.status === 201));
+    assert.equal(simultaneous[0].json.conversation.id, simultaneous[1].json.conversation.id);
+    assert.equal((await postgresPool.query(
+      'SELECT count(*)::int AS n FROM conversations WHERE business_id = $1 AND mobile_end_user_id = $2 AND idempotency_key IS NOT NULL',
+      [bizA, userA1.endUserId],
+    )).rows[0].n, beforeCount + 2, 'one row per logical creation key');
+
+    const otherUser = await userA2.create(key);
+    const otherApp = await (await newUser(appA2)).create(key);
+    const otherTenant = await userB1.create(key);
+    assert.notEqual(otherUser.json.conversation.id, first.json.conversation.id);
+    assert.notEqual(otherApp.json.conversation.id, first.json.conversation.id);
+    assert.notEqual(otherTenant.json.conversation.id, first.json.conversation.id);
   });
 
   await t.test('messages: shared turn engine, customer policy at the AI boundary, safe response', async () => {
@@ -441,6 +475,13 @@ test('live mobile conversations', { skip: !databaseUrl && 'TEST_DATABASE_URL is 
     assert.equal(aiCalls(), calls, 'a replay does not call the AI');
     assert.equal((await postgresPool.query('SELECT count(*)::int AS n FROM tenant_ai_usage_periods WHERE business_id = $1', [bizA])).rows[0].n, usageBefore);
     assert.equal(errorCode(await u.send(u.conversationId, { content: 'different text' }, key)), 'IDEMPOTENCY_KEY_CONFLICT');
+    assert.equal(
+      errorCode(await u.send(u.conversationId, {
+        content: 'replay me',
+        consent: { granted: true, consentText: 'Yes, contact me', scope: ['lead_capture'] },
+      }, key)),
+      'IDEMPOTENCY_KEY_CONFLICT',
+    );
 
     // Two simultaneous sends of the same message: the AI runs exactly once, two rows are stored.
     const racing = await withConversation(userA1);

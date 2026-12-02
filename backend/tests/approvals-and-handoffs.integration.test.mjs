@@ -419,6 +419,52 @@ test(
     assert.equal(retAi.status, 200);
     assert.equal(retAi.json.conversation.status, 'active');
 
+    // Operator cannot reply after handoff ended
+    const postEndOpMsg = await postJson(
+      `${baseUrl}/businesses/${bizId}/conversations/${convId}/operator-messages`,
+      { content: 'Late operator message' },
+      winnerHeaders,
+    );
+    assert.equal(postEndOpMsg.status, 409);
+    assert.equal(postEndOpMsg.json.error.code, 'CONVERSATION_NOT_IN_HANDOFF');
+
+    // Race operator message against return-to-ai inside a fresh handoff
+    const handoffExec2 = await executeToolProposals({
+      businessId: bizId,
+      locationId: null,
+      conversationId: convId,
+      userId: op1Id,
+      allowedTools: ['request_human_handoff'],
+      turnIdempotencyKey: 'turn-handoff-2',
+      aiRequestId: 'ai-req-handoff-2',
+      proposals: [
+        {
+          toolName: 'request_human_handoff',
+          argumentsJson: JSON.stringify({ reason: 'Race test handoff' }),
+        },
+      ],
+    });
+    assert.equal(handoffExec2[0].status, 'executed');
+
+    const [raceMsg, raceEnd] = await Promise.all([
+      postJson(
+        `${baseUrl}/businesses/${bizId}/conversations/${convId}/operator-messages`,
+        { content: 'Racing operator message' },
+        ownerHeaders,
+      ),
+      postJson(
+        `${baseUrl}/businesses/${bizId}/conversations/${convId}/handoff/return-to-ai`,
+        {},
+        ownerHeaders,
+      ),
+    ]);
+    assert.equal(raceEnd.status, 200);
+    assert.equal(raceEnd.json.conversation.status, 'active');
+    assert.ok(
+      raceMsg.status === 201 || (raceMsg.status === 409 && raceMsg.json.error.code === 'CONVERSATION_NOT_IN_HANDOFF'),
+      `unexpected raceMsg status ${raceMsg.status}: ${JSON.stringify(raceMsg.json)}`,
+    );
+
     // Cross-tenant approval access blocked (403)
     const crossTenant = await fetch(`${baseUrl}/businesses/${foreignBizId}/approvals`, {
       headers: ownerHeaders,

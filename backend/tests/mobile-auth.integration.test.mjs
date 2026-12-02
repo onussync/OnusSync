@@ -124,7 +124,11 @@ test('live mobile device authentication and sessions', { skip: !databaseUrl && '
     assert.equal(res.status, 201, res.text);
     return res.body.session;
   }
-  const refresh = (device, session) => post('/sessions/refresh', { publicAppId: device.app.publicAppId, refreshToken: session.refreshToken });
+  const refresh = (device, session, operationId = session.refreshOperationId) => post(
+    '/sessions/refresh',
+    { publicAppId: device.app.publicAppId, refreshToken: session.refreshToken },
+    operationId ? { 'x-refresh-operation-id': operationId } : undefined,
+  );
   const probe = (session) => get('/sessions', bearer(session.accessToken));
   const secrets = new Set();
   const track = (session) => { secrets.add(session.accessToken); secrets.add(session.refreshToken); return session; };
@@ -395,7 +399,7 @@ test('live mobile device authentication and sessions', { skip: !databaseUrl && '
     const first = track(await login(device));
     const second = track((await refresh(device, first)).body.session);
 
-    const reuse = await refresh(device, first); // the attacker replays the already-rotated token
+    const reuse = await refresh(device, first, randomUUID()); // a different operation ID is token theft/reuse
     assert.equal(reuse.status, 401);
     assert.equal(code(reuse), 'MOBILE_REFRESH_TOKEN_INVALID');
     assert.equal((await probe(second)).status, 401, 'the legitimate access token is revoked too');
@@ -412,21 +416,57 @@ test('live mobile device authentication and sessions', { skip: !databaseUrl && '
     assert.equal((await probe(fresh)).status, 200);
   });
 
-  await t.test('concurrent refreshes of one token: exactly one rotation, the rest are treated as reuse', async () => {
+  await t.test('concurrent refreshes of one token and operation ID replay one response without forking', async () => {
     const device = await addDevice(appA);
     const session = track(await login(device));
     const results = await Promise.all(Array.from({ length: 8 }, () => refresh(device, session)));
-    const winners = results.filter((r) => r.status === 200);
-    assert.equal(winners.length, 1, results.map((r) => r.status).join(','));
-    results.filter((r) => r.status !== 200).forEach((r) => { assert.equal(r.status, 401); assert.equal(code(r), 'MOBILE_REFRESH_TOKEN_INVALID'); });
-    track(winners[0].body.session);
+    assert.ok(results.every((r) => r.status === 200), results.map((r) => r.status).join(','));
+    const returned = results.map((r) => r.body.session);
+    assert.ok(returned.every((s) => s.accessToken === returned[0].accessToken && s.refreshToken === returned[0].refreshToken));
+    track(returned[0]);
 
     const rows = await familyRows(session.sessionId);
     assert.equal(rows.length, 2, 'the family never forked');
-    assert.equal(rows.filter((row) => !row.rotated_at && !row.revoked_at).length, 0, 'no live token survives a detected race');
-    assert.equal((await probe(winners[0].body.session)).status, 401);
+    assert.equal(rows.filter((row) => !row.rotated_at && !row.revoked_at).length, 1, 'exactly one child token is live');
+    assert.equal((await probe(returned[0])).status, 200);
     const events = (await auditActions(appA.id)).filter((event) => event.action === 'mobile_session.refresh_reuse_detected' && event.changes.sessionId === session.sessionId);
-    assert.equal(events.length, 1);
+    assert.equal(events.length, 0, 'same-operation retries are not classified as theft');
+
+    const stolen = await refresh(device, session, randomUUID());
+    assert.equal(stolen.status, 401);
+    assert.equal((await probe(returned[0])).status, 401, 'a different operation ID still revokes the family');
+  });
+
+  await t.test('lost refresh response retries return the same encrypted cached pair; expired cache is rejected', async () => {
+    const device = await addDevice(appA);
+    const first = track(await login(device));
+    const operationId = first.refreshOperationId;
+    const firstAttempt = await refresh(device, first, operationId);
+    assert.equal(firstAttempt.status, 200);
+    const replay = await refresh(device, first, operationId);
+    assert.equal(replay.status, 200);
+    assert.deepEqual(replay.body.session, firstAttempt.body.session);
+
+    await postgresPool.query(
+      `UPDATE mobile_sessions SET refresh_replay_until = now() - interval '1 second'
+        WHERE refresh_token_hash = $1`,
+      [sha256(first.refreshToken)],
+    );
+    const expiredReplay = await refresh(device, first, operationId);
+    assert.equal(expiredReplay.status, 401);
+    assert.equal(code(expiredReplay), 'MOBILE_REFRESH_TOKEN_INVALID');
+    assert.equal((await probe(firstAttempt.body.session)).status, 200, 'matching expired replay does not revoke the live child');
+  });
+
+  await t.test('replaying a rotated token without X-Refresh-Operation-Id is treated as reuse even inside the replay window', async () => {
+    const device = await addDevice(appA);
+    const first = track(await login(device));
+    const rotated = track((await refresh(device, first, first.refreshOperationId)).body.session);
+
+    const missingOpId = await refresh(device, first, null);
+    assert.equal(missingOpId.status, 401);
+    assert.equal(code(missingOpId), 'MOBILE_REFRESH_TOKEN_INVALID');
+    assert.equal((await probe(rotated)).status, 401, 'omitting X-Refresh-Operation-Id on a rotated token revokes the family');
   });
 
   await t.test('refresh rejects unknown, expired, wrong-app, and cross-tenant tokens without side effects', async () => {

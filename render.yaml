@@ -68,6 +68,8 @@ services:
       # TEMPORARY: device attestation is skipped. Set back to enforce before a public release.
       - key: MOBILE_ATTESTATION_MODE
         value: disabled
+      # Mobile APIs are only rate limited when Redis is enabled. Provision Redis, then set these:
+      #   REDIS_ENABLED=true, REDIS_URL (secret, rediss://)
       # Mobile Play Integrity needs MOBILE_PLAY_INTEGRITY_SERVICE_ACCOUNT_JSON (secret).
       - key: MOBILE_PLAY_INTEGRITY_SERVICE_ACCOUNT_JSON
         sync: false

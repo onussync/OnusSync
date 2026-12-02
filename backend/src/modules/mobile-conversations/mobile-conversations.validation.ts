@@ -37,6 +37,13 @@ function boundedInt(raw: unknown, name: string, fallback: number, min: number, m
 
 export const validateConversationId = (value: unknown): string => validateUuid(value, 'conversationId');
 
+export function validateConversationCreateIdempotencyKey(value: string | undefined): string {
+  if (value === undefined || !/^[A-Za-z0-9_.:-]{1,128}$/.test(value)) {
+    throw new HttpError(400, 'IDEMPOTENCY_KEY_REQUIRED', 'A valid Idempotency-Key header is required.');
+  }
+  return value;
+}
+
 /** Creating a conversation takes no input: the app, tenant, assistant and owner all come from the session. */
 export function validateCreateConversationBody(body: unknown): void {
   const record = plainObject(body ?? {});

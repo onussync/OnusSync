@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import { postgresPool, queryWithTenantScope } from '../../integrations/database/postgres.js';
 import { HttpError } from '../../utils/http-error.js';
@@ -68,7 +69,8 @@ async function inTransaction<T>(work: (client: PoolClient) => Promise<T>): Promi
 export async function createMobileConversation(
   scope: MobileScope,
   limits: { maxConversationsPerUser: number; defaultRetentionDays: number },
-): Promise<MobileConversationRecord> {
+  clientKey: string,
+): Promise<{ conversation: MobileConversationRecord; created: boolean }> {
   return inTransaction(async (client) => {
     const owner = await client.query(
       `SELECT 1 FROM mobile_end_users
@@ -79,6 +81,24 @@ export async function createMobileConversation(
 
     if (owner.rowCount !== 1) {
       throw new HttpError(401, 'MOBILE_SESSION_INVALID', 'The session is not valid.', { 'WWW-Authenticate': 'Bearer' });
+    }
+
+    // The persisted key is namespaced by trusted session identity; raw client keys are never
+    // stored, and keys from other mobile users/apps cannot collide in this tenant-wide index.
+    const idempotencyKey = `mobile:${createHash('sha256')
+      .update(`${scope.mobileAppId}:${scope.mobileEndUserId}:${clientKey}`, 'utf8')
+      .digest('hex')}`;
+    const previous = await client.query<ConversationRow>(
+      `SELECT id, status, message_count, created_at, last_message_at
+         FROM conversations
+        WHERE business_id = $1 AND mobile_end_user_id = $2 AND channel = 'mobile'
+          AND idempotency_key = $3 AND deleted_at IS NULL
+        LIMIT 1`,
+      [scope.businessId, scope.mobileEndUserId, idempotencyKey],
+    );
+
+    if (previous.rows[0]) {
+      return { conversation: mapConversation(previous.rows[0]), created: false };
     }
 
     await assertTenantServiceAvailable(client, scope.businessId);
@@ -137,9 +157,9 @@ export async function createMobileConversation(
     const inserted = await client.query<ConversationRow>(
       `INSERT INTO conversations (
          business_id, location_id, assistant_id, assistant_version_id,
-         channel, status, created_by_user_id, mobile_end_user_id, retain_until
+         channel, status, created_by_user_id, mobile_end_user_id, idempotency_key, retain_until
        )
-       VALUES ($1, $2, $3, $4, 'mobile', 'active', NULL, $5, CURRENT_TIMESTAMP + ($6 * interval '1 day'))
+       VALUES ($1, $2, $3, $4, 'mobile', 'active', NULL, $5, $6, CURRENT_TIMESTAMP + ($7 * interval '1 day'))
        RETURNING id, status, message_count, created_at, last_message_at`,
       [
         scope.businessId,
@@ -147,6 +167,7 @@ export async function createMobileConversation(
         profile.assistant_id,
         published.id,
         scope.mobileEndUserId,
+        idempotencyKey,
         profile.retention_days ?? limits.defaultRetentionDays,
       ],
     );
@@ -156,7 +177,7 @@ export async function createMobileConversation(
       throw new Error('Failed to create mobile conversation.');
     }
 
-    return mapConversation(row);
+    return { conversation: mapConversation(row), created: true };
   });
 }
 

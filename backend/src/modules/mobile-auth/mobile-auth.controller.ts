@@ -15,6 +15,7 @@ import {
   validateAuthChallengeRequest,
   validateCreateSession,
   validateRefreshSession,
+  validateRefreshOperationId,
   validateSessionIdParam,
 } from './mobile-auth.validation.js';
 
@@ -37,6 +38,7 @@ function serializeSession(session: IssuedSession) {
     accessTokenExpiresAt: session.accessTokenExpiresAt.toISOString(),
     refreshToken: session.refreshToken,
     refreshTokenExpiresAt: session.refreshTokenExpiresAt.toISOString(),
+    refreshOperationId: session.refreshOperationId,
   };
 }
 
@@ -61,7 +63,8 @@ export async function handleCreateSession(req: Request, res: Response): Promise<
 
 export async function handleRefreshSession(req: Request, res: Response): Promise<void> {
   res.set('Cache-Control', 'no-store');
-  const session = await refreshSession(validateRefreshSession(req.body), req.requestId ?? null);
+  const operationId = validateRefreshOperationId(req.header('x-refresh-operation-id'));
+  const session = await refreshSession(validateRefreshSession(req.body), operationId, req.requestId ?? null);
 
   res.status(200).json({ session: serializeSession(session) });
 }

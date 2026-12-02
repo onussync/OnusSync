@@ -63,21 +63,24 @@ async function requireOwned(
 export async function startConversation(
   session: MobileSessionContext,
   requestId: string | null,
-): Promise<MobileConversationRecord> {
-  const conversation = await createMobileConversation(scopeOf(session), {
+  idempotencyKey: string,
+): Promise<{ conversation: MobileConversationRecord; created: boolean }> {
+  const result = await createMobileConversation(scopeOf(session), {
     maxConversationsPerUser: env.mobileMaxConversationsPerUser,
     defaultRetentionDays: env.conversationRetentionDays,
-  });
+  }, idempotencyKey);
 
-  logSecurityEvent({
-    eventType: 'mobile.conversation_created',
-    severity: 'info',
-    businessId: session.businessId,
-    requestId,
-    metadata: {},
-  });
+  if (result.created) {
+    logSecurityEvent({
+      eventType: 'mobile.conversation_created',
+      severity: 'info',
+      businessId: session.businessId,
+      requestId,
+      metadata: {},
+    });
+  }
 
-  return conversation;
+  return result;
 }
 
 export function listConversations(

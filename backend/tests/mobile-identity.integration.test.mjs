@@ -141,7 +141,7 @@ test('live mobile customer identity', { skip: !databaseUrl && 'TEST_DATABASE_URL
       nonce: () => call('POST', '/mobile/identity/nonces', headers(), {}),
       link: (assertion, extra = {}) => call('POST', '/mobile/identity/link', headers(), { assertion, ...extra }),
       unlink: () => call('POST', '/mobile/identity/unlink', headers(), {}),
-      createConversation: () => call('POST', '/mobile/conversations', headers(), {}),
+      createConversation: () => call('POST', '/mobile/conversations', { ...headers(), 'idempotency-key': randomUUID() }, {}),
       list: () => call('GET', '/mobile/conversations?limit=50', headers()),
       get: (id) => call('GET', `/mobile/conversations/${id}`, headers()),
       history: (id, query = '') => call('GET', `/mobile/conversations/${id}/messages${query}`, headers()),
@@ -262,6 +262,19 @@ test('live mobile customer identity', { skip: !databaseUrl && 'TEST_DATABASE_URL
     assert.equal(stored.mobile_device_id, user.deviceId);
     assert.equal(stored.business_id, bizA);
     assert.ok(!JSON.stringify(stored).includes(nonce.json.nonce), 'the raw nonce is not stored');
+
+    // Concurrent nonce issuance respects per-device hourly cap without racing past it.
+    const { createIdentityNonce } = await import('../dist/modules/mobile-identity/mobile-identity.repository.js');
+    const raceUser = await newUser(appA);
+    const raceResults = await Promise.all(
+      Array.from({ length: 10 }, () => createIdentityNonce({
+        scope: { businessId: bizA, mobileAppId: appA.id, mobileDeviceId: raceUser.deviceId },
+        nonceHash: sha256(randomUUID()),
+        ttlSeconds: 300,
+        perDeviceCap: 3,
+      })),
+    );
+    assert.equal(raceResults.filter((r) => r !== null).length, 3, 'at most perDeviceCap nonces are issued concurrently');
 
     const token = await assertionFor(user, keyA, 'cust-100', { nonce: nonce.json.nonce });
     const linked = await user.link(token);

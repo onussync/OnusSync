@@ -14,6 +14,7 @@ import type { MobileConversationRecord } from './mobile-conversations.types.js';
 import {
   validateConversationId,
   validateCreateConversationBody,
+  validateConversationCreateIdempotencyKey,
   validateHandoffInput,
   validateListConversationsQuery,
   validateMessageInput,
@@ -37,9 +38,13 @@ const requestIdOf = (req: Request): string | null => req.requestId ?? null;
 export async function handleCreateConversation(req: Request, res: Response): Promise<void> {
   const session = requireSessionContext(req);
   validateCreateConversationBody(req.body);
-  const conversation = await startConversation(session, requestIdOf(req));
+  const idempotencyKey = validateConversationCreateIdempotencyKey(req.header('idempotency-key'));
+  const result = await startConversation(session, requestIdOf(req), idempotencyKey);
 
-  res.status(201).json({ conversation: serializeConversation(conversation) });
+  res.status(result.created ? 201 : 200).json({
+    conversation: serializeConversation(result.conversation),
+    idempotentReplay: !result.created,
+  });
 }
 
 export async function handleListConversations(req: Request, res: Response): Promise<void> {
