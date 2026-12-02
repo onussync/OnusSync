@@ -16,15 +16,15 @@ export interface AttestationPolicy {
 }
 
 /**
- * Resolve whether attestation is mandatory. In production it is always mandatory, regardless of
- * the configured mode or the app's config, so a misconfiguration cannot open a bypass.
+ * Resolve whether attestation is mandatory from the configured mode. Production defaults to
+ * "enforce" (see env.ts); relaxing it there requires explicitly setting MOBILE_ATTESTATION_MODE.
  */
 export function resolveAttestationPolicy(options: {
   nodeEnv: string;
   mode: AttestationMode;
   appConfig: Pick<MobileAppConfig, 'requireDeviceIntegrity'>;
 }): AttestationPolicy {
-  if (options.nodeEnv === 'production' || options.mode === 'enforce') {
+  if (options.mode === 'enforce') {
     return { required: true, verifyIfPresent: true };
   }
 

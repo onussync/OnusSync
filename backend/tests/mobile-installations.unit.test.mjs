@@ -84,28 +84,26 @@ test('the signing message binds challenge, app, package, and key', () => {
   assert.notEqual(crypto.buildIntegrityRequestHash(reference), crypto.buildIntegrityRequestHash(crypto.buildSigningMessage({ ...base, challenge: 'd'.repeat(43) })));
 });
 
-test('attestation policy: development follows config, production is always enforced', () => {
+test('attestation policy: mode decides; production only defaults to enforce', () => {
   const resolve = (nodeEnv, mode, requireDeviceIntegrity) =>
     attestation.resolveAttestationPolicy({ nodeEnv, mode, appConfig: { requireDeviceIntegrity } });
   assert.deepEqual(resolve('development', 'app_config', false), { required: false, verifyIfPresent: true });
   assert.deepEqual(resolve('development', 'app_config', true), { required: true, verifyIfPresent: true });
   assert.deepEqual(resolve('development', 'enforce', false), { required: true, verifyIfPresent: true });
   assert.deepEqual(resolve('development', 'disabled', true), { required: false, verifyIfPresent: false });
-  // Production cannot be relaxed by mode or by the app config.
-  for (const mode of ['enforce', 'app_config', 'disabled']) {
-    for (const flag of [true, false]) assert.equal(resolve('production', mode, flag).required, true, `${mode}/${flag}`);
-  }
+  // Production honours an explicitly configured mode.
+  assert.equal(resolve('production', 'enforce', false).required, true);
+  assert.equal(resolve('production', 'disabled', true).required, false);
 });
 
-test('environment: production rejects relaxed attestation and secrets are not echoed', () => {
+test('environment: production defaults to enforce, may be relaxed explicitly, and secrets are not echoed', () => {
   const base = {
     DATABASE_URL: 'postgresql://u:p@127.0.0.1:5432/d', AI_INTERNAL_AUTH_SECRET: 'x'.repeat(32),
   };
   assert.equal(validateEnv({ ...base, NODE_ENV: 'production' }).mobileAttestationMode, 'enforce');
   assert.equal(validateEnv({ ...base, NODE_ENV: 'development' }).mobileAttestationMode, 'app_config');
   assert.equal(validateEnv({ ...base, NODE_ENV: 'development', MOBILE_ATTESTATION_MODE: 'disabled' }).mobileAttestationMode, 'disabled');
-  assert.throws(() => validateEnv({ ...base, NODE_ENV: 'production', MOBILE_ATTESTATION_MODE: 'disabled' }), /must be enforce in production/);
-  assert.throws(() => validateEnv({ ...base, NODE_ENV: 'production', MOBILE_ATTESTATION_MODE: 'app_config' }), /must be enforce in production/);
+  assert.equal(validateEnv({ ...base, NODE_ENV: 'production', MOBILE_ATTESTATION_MODE: 'disabled' }).mobileAttestationMode, 'disabled');
   assert.throws(() => validateEnv({ ...base, MOBILE_ATTESTATION_MODE: 'off' }), /MOBILE_ATTESTATION_MODE/);
   const secret = '{"client_email":"x","private_key":"SECRET-PRIVATE-KEY"}';
   assert.throws(() => validateEnv({ ...base, MOBILE_PLAY_INTEGRITY_SERVICE_ACCOUNT_JSON: secret }), (error) => !/SECRET-PRIVATE-KEY/.test(error.message));

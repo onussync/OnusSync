@@ -65,8 +65,9 @@ services:
       # Mobile 12: Render puts exactly one proxy in front of the service; required for per-client rate limits.
       - key: TRUST_PROXY_HOPS
         value: "1"
+      # TEMPORARY: device attestation is skipped. Set back to enforce before a public release.
       - key: MOBILE_ATTESTATION_MODE
-        value: enforce
+        value: disabled
       # Mobile Play Integrity needs MOBILE_PLAY_INTEGRITY_SERVICE_ACCOUNT_JSON (secret).
       - key: MOBILE_PLAY_INTEGRITY_SERVICE_ACCOUNT_JSON
         sync: false

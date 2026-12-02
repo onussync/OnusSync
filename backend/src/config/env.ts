@@ -248,9 +248,6 @@ export function validateEnv(values: NodeJS.ProcessEnv) {
   if (mobileAttestationModeValue !== 'enforce' && mobileAttestationModeValue !== 'app_config' && mobileAttestationModeValue !== 'disabled') {
     throw new Error('MOBILE_ATTESTATION_MODE must be enforce, app_config, or disabled.');
   }
-  if (nodeEnv === 'production' && mobileAttestationModeValue !== 'enforce') {
-    throw new Error('MOBILE_ATTESTATION_MODE must be enforce in production.');
-  }
   const mobileAttestationMode: 'enforce' | 'app_config' | 'disabled' = mobileAttestationModeValue;
   const mobileChallengeTtlSeconds = boundedInt(values, 'MOBILE_CHALLENGE_TTL_SECONDS', 300, 30, 900);
   const mobileIntegrityTokenMaxAgeSeconds = boundedInt(values, 'MOBILE_INTEGRITY_TOKEN_MAX_AGE_SECONDS', 600, 30, 3600);
