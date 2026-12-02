@@ -31,7 +31,9 @@ export type IconName =
   | 'upload'
   | 'more'
   | 'smartphone'
-  | 'creditCard';
+  | 'creditCard'
+  | 'globe'
+  | 'code';
 
 interface IconProps extends SVGProps<SVGSVGElement> {
   name: IconName;
@@ -255,6 +257,21 @@ export function Icon({ name, size = 16, ...props }: IconProps) {
       return (
         <svg {...common}>
           <polyline points="20 6 9 17 4 12" />
+        </svg>
+      );
+    case 'globe':
+      return (
+        <svg {...common}>
+          <circle cx="12" cy="12" r="10" />
+          <line x1="2" y1="12" x2="22" y2="12" />
+          <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" />
+        </svg>
+      );
+    case 'code':
+      return (
+        <svg {...common}>
+          <polyline points="16 18 22 12 16 6" />
+          <polyline points="8 6 2 12 8 18" />
         </svg>
       );
   }

@@ -25,7 +25,7 @@ export function DashboardHomePage() {
   } = useTenant();
 
   const workspaceModules = getVisibleNavItems(activeMembership?.role).filter(
-    (item) => item.section === 'workspace' && item.path !== ROUTES.overview,
+    (item) => item.section !== 'system' && item.path !== ROUTES.overview,
   );
 
   return (

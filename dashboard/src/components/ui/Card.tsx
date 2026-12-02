@@ -15,7 +15,7 @@ export function Card({ accent = false, className, children, ...rest }: CardProps
 }
 
 interface CardHeaderProps {
-  title: string;
+  title: ReactNode;
   subtitle?: string;
   actions?: ReactNode;
 }

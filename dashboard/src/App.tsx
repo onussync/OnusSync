@@ -69,6 +69,7 @@ function DashboardRoutes() {
           <Route path={ROUTES.conversations} element={<ConversationsPage />} />
           <Route path={ROUTES.billing} element={<BillingPage />} />
           <Route path={ROUTES.widget} element={<WidgetPage />} />
+          <Route path="/web-apps" element={<Navigate to={ROUTES.widget} replace />} />
           <Route path={ROUTES.mobileApps} element={<MobileAppsPage />} />
           <Route
             path={ROUTES.diagnostics}

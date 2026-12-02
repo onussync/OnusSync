@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { defaultBranding, getBrandInitials, parsePublicBranding } from '../src/config/branding.ts';
-import { DASHBOARD_NAV_ITEMS, getRouteTitle, ROUTES } from '../src/config/routes.ts';
+import { DASHBOARD_NAV_ITEMS, getRouteTitle, getVisibleNavItems, ROUTES } from '../src/config/routes.ts';
 import { ApiClientError } from '../src/services/api/client.ts';
 import { getBranding } from '../src/services/api/system.ts';
 
@@ -18,6 +18,29 @@ test('every route title comes from its nav label; login and unknown paths are ex
   assert.equal(getRouteTitle(ROUTES.login), 'Sign in');
   assert.equal(getRouteTitle('/does-not-exist'), 'Overview');
   assert.equal(new Set(DASHBOARD_NAV_ITEMS.map((item) => item.path)).size, DASHBOARD_NAV_ITEMS.length);
+});
+
+test('integrations nav section groups Web Apps and Mobile Apps without duplicating entries', () => {
+  const integrations = DASHBOARD_NAV_ITEMS.filter((item) => item.section === 'integrations');
+  assert.deepEqual(
+    integrations.map((item) => ({ path: item.path, label: item.label })),
+    [
+      { path: ROUTES.widget, label: 'Web Apps' },
+      { path: ROUTES.mobileApps, label: 'Mobile Apps' },
+    ],
+  );
+  assert.equal(DASHBOARD_NAV_ITEMS.some((item) => item.label === 'Chat Widget'), false);
+  assert.equal(getRouteTitle(ROUTES.widget), 'Web Apps');
+  assert.equal(getRouteTitle(ROUTES.mobileApps), 'Mobile Apps');
+
+  const ownerPaths = getVisibleNavItems('owner').map((item) => item.path);
+  const operatorPaths = getVisibleNavItems('operator').map((item) => item.path);
+  assert.ok(ownerPaths.includes(ROUTES.widget));
+  assert.ok(ownerPaths.includes(ROUTES.mobileApps));
+  assert.ok(operatorPaths.includes(ROUTES.widget));
+  assert.ok(operatorPaths.includes(ROUTES.mobileApps));
+  assert.ok(ownerPaths.includes(ROUTES.staff));
+  assert.ok(!operatorPaths.includes(ROUTES.staff));
 });
 
 test('bundled dashboard branding equals the shared packages/branding config', () => {

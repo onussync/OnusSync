@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Alert } from '../components/ui/Alert';
+import { Badge } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
 import { Card, CardBody, CardHeader } from '../components/ui/Card';
 import { Icon } from '../components/ui/Icons';
@@ -11,6 +12,7 @@ import { useTenant } from '../features/businesses/useTenant';
 import { listWidgetInstallations } from '../features/widget/api.ts';
 import { CreateInstallationForm, type AssistantOptionsState } from '../features/widget/components/CreateInstallationForm';
 import { InstallationDetails } from '../features/widget/components/InstallationDetails';
+import { ReactWebSdkCard } from '../features/widget/components/ReactWebSdkCard';
 import { getWidgetEmbedConfig } from '../features/widget/embed.ts';
 import type { WidgetInstallation, WidgetTemplate } from '../features/widget/types.ts';
 import { getAssistantLabel } from '../features/widget/validation.ts';
@@ -148,16 +150,37 @@ function WidgetWorkspace({ membership }: { membership: UserMembershipSummary }) 
     return <main className="widget-page"><Spinner label="Loading widget settings" /></main>;
   }
 
+  const activeCount = installations?.filter((item) => item.status === 'active').length ?? 0;
+
   return (
     <main className="widget-page">
       <header className="widget-page__heading">
-        <div><h1>Chat Widget</h1><p>Choose how the visitor chat appears on each website.</p></div>
+        <div>
+          <h1>Web Apps</h1>
+          <p>Manage website chat widget installations and web SDK integrations for {businessName}.</p>
+        </div>
         {isOwner && !creating && (
           <Button onClick={() => { setCreating(true); setCreated(null); }}>
             <Icon name="plus" size={16} />Create installation
           </Button>
         )}
       </header>
+
+      <section className="web-integration__section" aria-labelledby="chat-widget-section-heading">
+        <div className="web-integration__section-header">
+          <div className="web-integration__title">
+            <span className="web-integration__icon" aria-hidden="true">
+              <Icon name="globe" size={18} />
+            </span>
+            <div>
+              <h2 id="chat-widget-section-heading">Chat Widget</h2>
+              <p>Script tag widget for embedding visitor chat on your websites.</p>
+            </div>
+          </div>
+          <Badge tone={activeCount > 0 ? 'success' : 'neutral'}>
+            {activeCount > 0 ? `${activeCount} active` : 'Inactive'}
+          </Badge>
+        </div>
 
       {created && (
         <div ref={createdNoticeRef} tabIndex={-1} className="widget-page__notice">
@@ -234,6 +257,11 @@ function WidgetWorkspace({ membership }: { membership: UserMembershipSummary }) 
           {isOwner && <div className="widget-page__actions"><span>Changes apply to new visitor sessions.</span><Button onClick={() => void saveTemplate()} disabled={saving || template === selectedInstallation.template}>{saving ? 'Saving…' : 'Save template'}</Button></div>}
         </>
       )}
+      </section>
+
+      <section className="web-integration__section" aria-label="React Web SDK integration">
+        <ReactWebSdkCard businessName={businessName} isOwner={isOwner} />
+      </section>
     </main>
   );
 }

@@ -27,7 +27,7 @@ export interface NavItemConfig {
   description: string;
   icon: IconName;
   implemented: boolean;
-  section: 'workspace' | 'system';
+  section: 'workspace' | 'integrations' | 'system';
 }
 
 export const DASHBOARD_NAV_ITEMS: readonly NavItemConfig[] = [
@@ -105,11 +105,11 @@ export const DASHBOARD_NAV_ITEMS: readonly NavItemConfig[] = [
   },
   {
     path: ROUTES.widget,
-    label: 'Chat Widget',
-    description: 'Choose and preview the visitor chat template for each website installation.',
-    icon: 'message',
+    label: 'Web Apps',
+    description: 'Manage website chat widget installations and React Web SDK integration.',
+    icon: 'globe',
     implemented: true,
-    section: 'workspace',
+    section: 'integrations',
   },
   {
     path: ROUTES.mobileApps,
@@ -117,7 +117,7 @@ export const DASHBOARD_NAV_ITEMS: readonly NavItemConfig[] = [
     description: 'Register Android apps, copy their public app IDs, and enable or disable them.',
     icon: 'smartphone',
     implemented: true,
-    section: 'workspace',
+    section: 'integrations',
   },
   {
     path: ROUTES.billing,

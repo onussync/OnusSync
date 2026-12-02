@@ -117,6 +117,7 @@ export function AppShell({
 
   const visibleNavItems = getVisibleNavItems(activeMembership?.role);
   const workspaceNavItems = visibleNavItems.filter((item) => item.section === 'workspace');
+  const integrationsNavItems = visibleNavItems.filter((item) => item.section === 'integrations');
   const systemNavItems = visibleNavItems.filter((item) => item.section === 'system');
 
   const handleSignOut = async () => {
@@ -195,6 +196,27 @@ export function AppShell({
               key={item.path}
               to={item.path}
               end={item.path === ROUTES.overview}
+              className="app-shell__nav-link"
+              title={sidebarCollapsed ? item.label : undefined}
+              onClick={closeMobileMenu}
+            >
+              <span className="app-shell__nav-link-main">
+                <Icon name={item.icon} size={17} className="app-shell__nav-icon" />
+                <span className="app-shell__nav-label">{item.label}</span>
+              </span>
+              {!item.implemented && (
+                <span className="app-shell__nav-soon">Soon</span>
+              )}
+            </NavLink>
+          ))}
+
+          <span className="app-shell__nav-section" style={{ marginTop: 'var(--space-5)' }}>
+            Integrations
+          </span>
+          {integrationsNavItems.map((item) => (
+            <NavLink
+              key={item.path}
+              to={item.path}
               className="app-shell__nav-link"
               title={sidebarCollapsed ? item.label : undefined}
               onClick={closeMobileMenu}
