@@ -24,15 +24,11 @@ services:
         sync: false
       - key: AI_BACKEND_SERVICE_URL
         value: https://onussync-backend.onrender.com
-      - key: QDRANT_URL
+      - key: AI_QDRANT_URL
         sync: false
-      - key: QDRANT_API_KEY
+      - key: AI_QDRANT_API_KEY
         sync: false
-      - key: LANGGRAPH_POSTGRES_DSN
-        fromDatabase:
-          name: onussync-postgres
-          property: connectionString
-      - key: LANGSMITH_API_KEY
+      - key: AI_LANGSMITH_API_KEY
         sync: false
 
   - type: web

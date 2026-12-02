@@ -55,10 +55,9 @@ services:
       PORT: "8001"
       AI_GENERATION_MODE: ${AI_GENERATION_MODE:-mock}
       AI_INTERNAL_AUTH_SECRET: ${AI_INTERNAL_AUTH_SECRET:-local-compose-internal-auth-secret-32c}
-      AI_BACKEND_INTERNAL_API_URL: http://backend:3000/api/v1/internal
-      QDRANT_URL: http://qdrant:6333
-      REDIS_URL: redis://redis:6379/0
-      LANGGRAPH_POSTGRES_DSN: postgresql://onussync:onussync_local_dev@postgres:5432/onussync
+      AI_BACKEND_SERVICE_URL: http://backend:3000
+      AI_QDRANT_URL: http://qdrant:6333
+      AI_REDIS_URL: redis://redis:6379/0
     ports:
       - "127.0.0.1:8001:8001"
     depends_on:

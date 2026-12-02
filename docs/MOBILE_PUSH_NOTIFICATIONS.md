@@ -93,7 +93,7 @@ The backend authenticates to FCM with a Google service account. **This is a secr
 ```
 MOBILE_PUSH_WORKER_ENABLED=true
 MOBILE_FCM_PROJECT_ID=your-firebase-project-id
-MOBILE_FCM_SERVICE_ACCOUNT_JSON={"client_email":"…","private_key":"-----BEGIN PRIVATE KEY-----\n…"}
+MOBILE_FCM_SERVICE_ACCOUNT_JSON={"client_email":"…","private_key":"<pem-private-key>"}
 ```
 
 The backend validates the variable at startup (it must contain `client_email` and `private_key`; the value is never echoed in errors). If the worker is enabled without the project ID and credential it logs that it did not start and nothing is sent; notifications keep queuing safely and are delivered once configured (rows older than their retry budget fail rather than pile up).
