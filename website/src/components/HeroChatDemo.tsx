@@ -246,13 +246,10 @@ export function HeroChatDemo() {
 
   return (
     <section aria-labelledby="hero-chat-title" className="relative">
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute -inset-6 rounded-[2rem] bg-gradient-to-br from-electric-400/20 via-indigo-500/15 to-transparent blur-2xl"
-      />
+      
 
       {/* Gradient border: 1px padding around the inner card. */}
-      <div className="relative rounded-2xl bg-gradient-to-br from-electric-400/50 via-indigo-400/25 to-indigo-400/10 p-px shadow-2xl shadow-navy-950">
+      <div className="relative rounded-2xl bg-line p-px shadow-lg">
         <div className="overflow-hidden rounded-2xl bg-navy-850">
           {/* Chat header */}
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-indigo-400/15 px-3.5 py-3 sm:px-5">

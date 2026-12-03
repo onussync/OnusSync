@@ -23,9 +23,9 @@ const ICON_MAP: Record<string, LucideIcon> = {
 }
 
 const STATUS_STYLE: Record<CapabilityStatus, string> = {
-  'Core Capability': 'border-sky-400/30 bg-sky-500/10 text-sky-300',
-  'In Development': 'border-amber-400/30 bg-amber-500/10 text-amber-300',
-  Planned: 'border-indigo-400/30 bg-indigo-500/10 text-indigo-300',
+  'Core Capability': 'border-accent/40 bg-accent/10 text-accent',
+  'In Development': 'border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300',
+  Planned: 'border-line bg-ink/5 text-ink-muted',
 }
 
 /* ---------- Decorative mini-visuals (hidden from screen readers) ---------- */
@@ -38,26 +38,26 @@ const RAG_CHUNKS = [
 
 function RagVisual() {
   return (
-    <div className="rounded-xl border border-indigo-400/15 bg-navy-950/80 p-4">
-      <div className="flex items-center gap-2 rounded-lg border border-slate-700/70 bg-navy-900 px-3 py-2 text-xs text-slate-300">
-        <Search className="h-3.5 w-3.5 text-electric-400" />
+    <div className="rounded-xl border border-line bg-surface p-4">
+      <div className="flex items-center gap-2 rounded-lg border border-line bg-surface px-3 py-2 text-xs text-ink-muted">
+        <Search className="h-3.5 w-3.5 text-accent" />
         <span className="truncate">“What is your refund window?”</span>
       </div>
-      <p className="mt-3 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+      <p className="mt-3 text-[10px] font-semibold uppercase tracking-wider text-ink-muted">
         Top matching chunks
       </p>
       <ul className="mt-2 space-y-2">
         {RAG_CHUNKS.map((chunk) => (
           <li key={chunk.source} className="text-xs">
-            <div className="flex items-center justify-between gap-2 text-slate-300">
+            <div className="flex items-center justify-between gap-2 text-ink-muted">
               <span className="truncate">{chunk.source}</span>
-              <span className="font-mono text-[11px] text-electric-400">
+              <span className="font-mono text-[11px] text-accent">
                 {chunk.score.toFixed(2)}
               </span>
             </div>
-            <div className="mt-1 h-1 rounded-full bg-slate-800">
+            <div className="mt-1 h-1 rounded-full bg-line">
               <div
-                className="h-1 rounded-full bg-gradient-to-r from-indigo-500 to-electric-400"
+                className="h-1 rounded-full bg-accent"
                 style={{ width: `${chunk.score * 100}%` }}
               />
             </div>
@@ -76,17 +76,17 @@ const ASSISTANT_RULES = [
 
 function AssistantVisual() {
   return (
-    <div className="flex h-full flex-col justify-between gap-4 rounded-xl border border-indigo-400/15 bg-navy-950/80 p-4">
+    <div className="flex h-full flex-col justify-between gap-4 rounded-xl border border-line bg-surface p-4">
       <div>
-        <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Persona</p>
+        <p className="text-[10px] font-semibold uppercase tracking-wider text-ink-muted">Persona</p>
         <div className="mt-2 flex flex-wrap gap-1.5">
           {['Friendly', 'Concise', 'Formal'].map((tone, index) => (
             <span
               key={tone}
-              className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
+              className={`rounded-md px-2.5 py-0.5 text-[11px] font-medium ${
                 index === 0
-                  ? 'bg-indigo-600 text-white'
-                  : 'border border-slate-700/80 text-slate-400'
+                  ? 'bg-accent text-canvas'
+                  : 'border border-line text-ink-muted'
               }`}
             >
               {tone}
@@ -96,27 +96,27 @@ function AssistantVisual() {
       </div>
       {/* Only shown where the tile is two rows tall (lg), to fill that extra height. */}
       <div className="hidden lg:block">
-        <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+        <p className="text-[10px] font-semibold uppercase tracking-wider text-ink-muted">
           Sample reply
         </p>
-        <p className="mt-2 rounded-xl rounded-bl-sm border border-indigo-400/20 bg-navy-800/90 px-3 py-2 text-xs leading-relaxed text-slate-200">
+        <p className="mt-2 rounded-xl rounded-bl-sm border border-line bg-surface px-3 py-2 text-xs leading-relaxed text-ink">
           Happy to help! You can return items within 30 days of delivery.
         </p>
       </div>
       <div>
-        <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+        <p className="text-[10px] font-semibold uppercase tracking-wider text-ink-muted">
           Guardrails
         </p>
         <ul className="mt-2 space-y-2">
           {ASSISTANT_RULES.map((rule) => (
             <li
               key={rule}
-              className="flex items-center justify-between gap-2 text-xs text-slate-300"
+              className="flex items-center justify-between gap-2 text-xs text-ink-muted"
             >
               <span>{rule}</span>
               {/* Static "on" toggle */}
-              <span className="relative h-4 w-7 shrink-0 rounded-full bg-electric-500/80">
-                <span className="absolute right-0.5 top-0.5 h-3 w-3 rounded-full bg-white" />
+              <span className="relative h-4 w-7 shrink-0 rounded-full bg-accent">
+                <span className="absolute right-0.5 top-0.5 h-3 w-3 rounded-full bg-canvas" />
               </span>
             </li>
           ))}
@@ -130,13 +130,13 @@ const TOOL_CHIPS = ['CRM', 'Calendar', 'Webhooks', 'MCP server']
 
 function IntegrationsVisual() {
   return (
-    <div className="rounded-xl border border-indigo-400/15 bg-navy-950/80 p-4">
-      <div className="flex items-center gap-2 text-xs text-slate-300">
-        <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-gradient-to-br from-electric-400 to-indigo-600 text-white">
+    <div className="rounded-xl border border-line bg-surface p-4">
+      <div className="flex items-center gap-2 text-xs text-ink-muted">
+        <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-accent text-canvas">
           <Bot className="h-3.5 w-3.5" />
         </span>
-        <span className="h-px flex-1 bg-gradient-to-r from-electric-400/60 to-indigo-400/20" />
-        <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+        <span className="h-px flex-1 bg-line" />
+        <span className="text-[10px] font-semibold uppercase tracking-wider text-ink-muted">
           Scoped access
         </span>
       </div>
@@ -144,9 +144,9 @@ function IntegrationsVisual() {
         {TOOL_CHIPS.map((tool) => (
           <span
             key={tool}
-            className="flex items-center gap-1.5 rounded-lg border border-slate-700/80 bg-navy-900 px-2.5 py-1.5 text-xs text-slate-300"
+            className="flex items-center gap-1.5 rounded-lg border border-line bg-surface px-2.5 py-1.5 text-xs text-ink-muted"
           >
-            <Lock className="h-3 w-3 text-electric-400" />
+            <Lock className="h-3 w-3 text-accent" />
             {tool}
           </span>
         ))}
@@ -212,39 +212,33 @@ function FeatureTile({ feature }: { feature: FeatureItem }) {
 
   return (
     <article
-      className={`group relative flex min-w-0 overflow-hidden rounded-2xl border border-indigo-400/20 bg-navy-800/60 p-6 transition duration-300 hover:-translate-y-0.5 hover:border-electric-400/50 hover:shadow-glow motion-reduce:transition-none motion-reduce:hover:translate-y-0 ${span}`}
+      className={`group relative flex min-w-0 overflow-hidden rounded-xl border border-line bg-surface p-6 transition duration-300 hover:-translate-y-0.5 hover:border-ink-muted  motion-reduce:transition-none motion-reduce:hover:translate-y-0 ${span}`}
     >
-      {/* Hover glow layer */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 bg-gradient-to-br from-electric-400/10 via-transparent to-indigo-500/10 opacity-0 transition-opacity duration-300 group-hover:opacity-100"
-      />
-
       <div className={`relative flex w-full min-w-0 flex-col gap-6 ${inner}`}>
         <div className={`flex min-w-0 flex-1 flex-col ${text}`}>
           <div className="flex items-start justify-between gap-3">
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-indigo-400/25 bg-navy-900 text-electric-400 transition-colors group-hover:bg-indigo-600 group-hover:text-white">
+            <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-line bg-surface text-accent transition-colors group-hover:bg-accent group-hover:text-canvas">
               <Icon className="h-5 w-5" />
             </div>
             <span
-              className={`whitespace-nowrap rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${STATUS_STYLE[feature.status]}`}
+              className={`whitespace-nowrap rounded-md border px-2.5 py-0.5 text-[11px] font-semibold ${STATUS_STYLE[feature.status]}`}
             >
               {feature.status}
             </span>
           </div>
 
-          <h3 className="mt-5 text-lg font-bold text-white">{feature.title}</h3>
-          <p className="mt-2 flex-1 text-sm leading-relaxed text-slate-300">
+          <h3 className="mt-5 text-lg font-bold text-ink">{feature.title}</h3>
+          <p className="mt-2 flex-1 text-sm leading-relaxed text-ink-muted">
             {feature.description}
           </p>
 
-          <ul className="mt-5 space-y-2 border-t border-slate-700/70 pt-4">
+          <ul className="mt-5 space-y-2 border-t border-line pt-4">
             {feature.highlights.map((highlight) => (
               <li
                 key={highlight}
-                className="flex items-center gap-2 text-xs font-medium text-slate-300"
+                className="flex items-center gap-2 text-xs font-medium text-ink-muted"
               >
-                <Check className="h-3.5 w-3.5 shrink-0 text-electric-400" />
+                <Check className="h-3.5 w-3.5 shrink-0 text-accent" />
                 <span>{highlight}</span>
               </li>
             ))}
@@ -270,28 +264,28 @@ export function Features() {
   }))
 
   return (
-    <section id="features" className="relative bg-navy-900 py-20 sm:py-24">
+    <section id="features" className="relative bg-canvas py-20 sm:py-24">
       <div data-reveal className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        <div className="mx-auto max-w-2xl text-center">
-          <p className="text-xs font-semibold uppercase tracking-widest text-electric-400">
-            Platform Capabilities
+        <div className="max-w-2xl">
+          <p className="text-xs font-semibold uppercase tracking-widest text-accent">
+            What it does
           </p>
-          <h2 className="mt-2 text-3xl font-bold tracking-tight text-white sm:text-4xl">
-            Built for reliable AI operations
+          <h2 className="mt-2 text-3xl font-bold tracking-tight text-ink sm:text-4xl">
+            The parts that make it work
           </h2>
-          <p className="mt-4 text-base text-slate-300">
-            Core foundations are designed around multi-tenant isolation and grounded retrieval, with
-            agentic automation and integrations rolling out in structured phases.
+          <p className="mt-4 text-base text-ink-muted">
+            Answers from your documents and separate setups per business are ready now. Task automation
+            and tool connections are being built in stages.
           </p>
 
           <ul
             aria-label="Capability roadmap summary"
-            className="mt-6 flex flex-wrap items-center justify-center gap-2"
+            className="mt-6 flex flex-wrap items-center gap-2"
           >
             {statusCounts.map(({ status, count }) => (
               <li
                 key={status}
-                className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold ${STATUS_STYLE[status]}`}
+                className={`inline-flex items-center gap-1.5 rounded-md border px-3 py-1 text-xs font-semibold ${STATUS_STYLE[status]}`}
               >
                 <span>{count}</span>
                 <span>{status}</span>

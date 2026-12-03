@@ -43,82 +43,82 @@ export const NAV_ITEMS: NavItem[] = [
 export const FEATURES: FeatureItem[] = [
   {
     id: 'ai-assistants',
-    title: 'AI Assistants',
+    title: 'Assistants that sound like you',
     description:
-      'Deploy multi-tenant conversational assistants tailored to each business workspace, tone, and operational boundary.',
+      'Set up an assistant for each business with its own tone, topics, and limits. It stays on what you allow.',
     status: 'Core Capability',
-    highlights: ['Tenant-isolated configuration', 'Guided brand persona & guardrails'],
+    highlights: ['Separate setup per business', 'Your tone and guardrails'],
   },
   {
     id: 'rag',
-    title: 'Retrieval-Augmented Generation (RAG)',
+    title: 'Answers from your documents',
     description:
-      'Ground every answer in your verified documents, FAQs, policies, and catalogs using semantic vector retrieval.',
+      'Upload policies, FAQs, and price lists. The assistant finds the right passage and answers from it, and shows where the answer came from.',
     status: 'Core Capability',
-    highlights: ['Document & knowledge indexing', 'Source-grounded responses'],
+    highlights: ['Search across your documents', 'Every answer shows its source'],
   },
   {
     id: 'ai-agents',
-    title: 'AI Agents',
+    title: 'Assistants that get things done',
     description:
-      'Move beyond static Q&A with stateful agent workflows that reason across context, validate inputs, and execute tasks.',
+      'Beyond answering questions, an assistant can walk through several steps, check the details, and complete a task. A person can step in at any point.',
     status: 'In Development',
-    highlights: ['Multi-step workflow orchestration', 'Human-in-the-loop handoff'],
+    highlights: ['Multi-step tasks', 'Hand-off to a person'],
   },
   {
     id: 'business-automation',
-    title: 'Business Automation',
+    title: 'Less repetitive work',
     description:
-      'Automate repetitive intake, routing, scheduling, and follow-up operations without writing brittle glue code.',
+      'Handle intake, routing, scheduling, and follow-ups automatically, with rules for when to ask for approval.',
     status: 'Planned',
-    highlights: ['Event-driven triggers', 'Approval & escalation rules'],
+    highlights: ['Start on an event', 'Approval and escalation rules'],
   },
   {
     id: 'customer-engagement',
-    title: 'Customer Engagement',
+    title: 'On your website, any hour',
     description:
-      'Deliver responsive, consistent support and lead capture experiences across web widgets and customer touchpoints.',
+      'Add a chat widget to your site so visitors get answers and leave their details, with the whole conversation saved.',
     status: 'In Development',
-    highlights: ['Embeddable web chat widget', 'Unified conversation history'],
+    highlights: ['Embeddable chat widget', 'Full conversation history'],
   },
   {
     id: 'integrations',
-    title: 'Integrations & Tooling',
+    title: 'Connects to your tools',
     description:
-      'Connect assistants to internal APIs, CRMs, and Model Context Protocol (MCP) tools with strict permission controls.',
+      'Link the assistant to your CRM, calendar, and internal APIs. Each connection gets only the access it needs.',
     status: 'Planned',
-    highlights: ['MCP-ready tool adapters', 'Scoped API credentials'],
+    highlights: ['MCP-ready tool connections', 'Limited, per-tool access'],
   },
 ]
 
 export const WORKFLOW_STEPS: WorkflowStep[] = [
   {
     step: '01',
-    title: 'Connect Business Knowledge',
+    title: 'Add your knowledge',
     description:
-      'Upload policies, service catalogs, SOPs, and help articles into an isolated tenant knowledge base.',
-    detail: 'Indexed for semantic retrieval',
+      'Upload your policies, service lists, procedures, and help articles. They stay in your own private space.',
+    detail: 'Searchable in seconds',
   },
   {
     step: '02',
-    title: 'Configure AI Assistants',
+    title: 'Set up the assistant',
     description:
-      'Define assistant behavior, response boundaries, escalation rules, and workspace branding.',
-    detail: 'Tailored to your operations',
+      'Choose its tone, what it can and cannot talk about, and when it should pass a conversation to your team.',
+    detail: 'Matches how you work',
   },
   {
     step: '03',
-    title: 'Connect Tools',
+    title: 'Connect your tools',
     description:
-      'Authorize business APIs, booking endpoints, and MCP tools so assistants can act safely on verified requests.',
-    detail: 'Least-privilege tool access',
+      'Give it access to booking and business systems it can use, and nothing more.',
+    detail: 'Only the access it needs',
   },
   {
     step: '04',
-    title: 'Automate Operations',
+    title: 'Go live',
     description:
-      'Launch across customer channels to resolve inquiries, capture structured requests, and streamline workflows.',
-    detail: 'Continuous monitoring & control',
+      'Put it on your website to answer questions and collect requests, while you keep an eye on every conversation.',
+    detail: 'You stay in control',
   },
 ]
 

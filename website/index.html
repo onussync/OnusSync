@@ -8,6 +8,16 @@
       name="description"
       content="OnusSync — AI-Powered Business Automation & Customer Engagement Platform. Connect. Automate. Grow."
     />
+    <script>
+      // Apply the saved (or OS) theme before first paint to avoid a flash.
+      try {
+        var t = localStorage.getItem('onussync-theme')
+        if (t !== 'light' && t !== 'dark') {
+          t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+        }
+        document.documentElement.classList.toggle('dark', t === 'dark')
+      } catch (e) {}
+    </script>
     <title>OnusSync — Connect. Automate. Grow.</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -16,7 +26,7 @@
       rel="stylesheet"
     />
   </head>
-  <body class="bg-navy-900 text-slate-100 antialiased selection:bg-indigo-600 selection:text-white">
+  <body class="bg-canvas text-ink antialiased selection:bg-accent selection:text-canvas">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

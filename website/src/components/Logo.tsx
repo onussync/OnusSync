@@ -1,12 +1,13 @@
 import { BRANDING } from '../config/branding'
 
 interface LogoProps {
-  variant?: 'light' | 'dark'
+  variant?: 'light' | 'dark' | 'auto'
   className?: string
 }
 
 export function Logo({ variant = 'dark', className = '' }: LogoProps) {
-  const textColor = variant === 'light' ? 'text-white' : 'text-slate-900'
+  const textColor =
+    variant === 'light' ? 'text-white' : variant === 'auto' ? 'text-ink' : 'text-slate-900'
 
   return (
     <span className={`inline-flex items-center gap-2.5 ${className}`}>
