@@ -255,8 +255,8 @@ export function HeroChatDemo() {
       <div className="relative rounded-2xl bg-gradient-to-br from-electric-400/50 via-indigo-400/25 to-indigo-400/10 p-px shadow-2xl shadow-navy-950">
         <div className="overflow-hidden rounded-2xl bg-navy-850">
           {/* Chat header */}
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-indigo-400/15 px-4 py-3 sm:px-5">
-            <div className="flex min-w-0 items-center gap-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-indigo-400/15 px-3.5 py-3 sm:px-5">
+            <div className="flex min-w-0 flex-1 items-center gap-2.5">
               <span className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-electric-400 to-indigo-600 text-white">
                 <Bot className="h-4 w-4" aria-hidden="true" />
                 <span
@@ -274,7 +274,7 @@ export function HeroChatDemo() {
               </div>
             </div>
 
-            <div className="flex shrink-0 items-center gap-2">
+            <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
               {canStartNew && (
                 <button
                   type="button"
@@ -322,7 +322,7 @@ export function HeroChatDemo() {
             aria-live="polite"
             aria-relevant="additions"
             aria-label="Chat conversation"
-            className="flex h-[320px] flex-col gap-3 overflow-y-auto overscroll-contain px-4 py-4 sm:h-[340px] sm:px-5"
+            className="flex h-[280px] flex-col gap-3 overflow-y-auto overscroll-contain px-3.5 py-3.5 sm:h-[340px] sm:px-5 sm:py-4"
           >
             {!configured ? (
               <div
@@ -356,10 +356,10 @@ export function HeroChatDemo() {
                       aria-busy={message.local === 'sending' || undefined}
                       className={
                         isUser
-                          ? `ml-auto max-w-[85%] rounded-2xl rounded-br-md bg-indigo-600 px-3.5 py-2.5 text-sm text-white ${
+                          ? `ml-auto max-w-[85%] animate-fade-up rounded-2xl rounded-br-md bg-indigo-600 px-3.5 py-2.5 text-sm text-white shadow-sm ${
                               isFailed ? 'opacity-75 ring-2 ring-rose-400/70' : ''
                             }`
-                          : 'max-w-[92%] rounded-2xl rounded-bl-md border border-indigo-400/20 bg-navy-800/90 px-3.5 py-2.5 text-sm leading-relaxed text-slate-100'
+                          : 'max-w-[92%] animate-fade-up rounded-2xl rounded-bl-md border border-indigo-400/20 bg-navy-800/90 px-3.5 py-2.5 text-sm leading-relaxed text-slate-100'
                       }
                     >
                       <span
@@ -408,7 +408,7 @@ export function HeroChatDemo() {
                 {state.sending && !inHandoff && (
                   <div
                     role="status"
-                    className="inline-flex items-center gap-2 self-start rounded-xl border border-indigo-400/15 bg-navy-950/70 px-3 py-2 text-xs text-slate-300"
+                    className="inline-flex items-center gap-2 self-start rounded-xl border border-indigo-400/20 bg-navy-950/80 px-3 py-2 text-xs text-slate-300"
                   >
                     <Loader2 className="h-3.5 w-3.5 animate-spin text-electric-400 motion-reduce:animate-none" aria-hidden="true" />
                     <span>{assistantName} is thinking…</span>
@@ -461,7 +461,7 @@ export function HeroChatDemo() {
                         key={reply}
                         type="button"
                         onClick={() => sendMessage(reply)}
-                        className="rounded-full border border-electric-400/40 bg-navy-900/70 px-3 py-1 text-left text-xs font-medium text-electric-400 transition-colors hover:border-electric-400 hover:bg-electric-400/10 hover:text-sky-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-electric-400"
+                        className="max-w-full rounded-2xl border border-electric-400/40 bg-navy-900/70 px-3 py-1.5 text-left text-xs font-medium text-electric-400 transition-colors hover:border-electric-400 hover:bg-electric-400/10 hover:text-sky-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-electric-400"
                       >
                         {reply}
                       </button>
@@ -494,7 +494,7 @@ export function HeroChatDemo() {
                 }
                 onChange={(event) => setDraft(event.target.value)}
                 onKeyDown={onInputKeyDown}
-                className="max-h-24 min-w-0 flex-1 resize-none bg-transparent py-1 text-sm text-slate-100 placeholder:text-slate-500 focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
+                className="max-h-24 min-w-0 flex-1 resize-none bg-transparent py-1 text-base text-slate-100 placeholder:text-slate-500 focus:outline-none disabled:cursor-not-allowed disabled:opacity-60 sm:text-sm"
               />
               <button
                 type="submit"

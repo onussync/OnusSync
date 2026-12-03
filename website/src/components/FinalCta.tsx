@@ -35,10 +35,10 @@ export function FinalCta() {
                     ? BRANDING.dashboard.getStartedHref
                     : `mailto:${BRANDING.contactEmail}?subject=OnusSync%20Early%20Access`
                 }
-                className="inline-flex items-center gap-2 rounded-full bg-white px-7 py-3.5 text-sm font-semibold text-navy-900 shadow-lg transition-all hover:bg-sky-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-electric-400"
+                className="group inline-flex items-center gap-2 rounded-full bg-white px-7 py-3.5 text-sm font-semibold text-navy-900 shadow-lg transition-all hover:bg-sky-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-electric-400"
               >
-                Get Started
-                <ArrowRight className="h-4 w-4" />
+                <span>Get Started</span>
+                <ArrowRight className="h-4 w-4 transition-transform duration-150 group-hover:translate-x-0.5" />
               </a>
 
               <a

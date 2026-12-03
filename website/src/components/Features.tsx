@@ -43,7 +43,7 @@ function RagVisual() {
         <Search className="h-3.5 w-3.5 text-electric-400" />
         <span className="truncate">“What is your refund window?”</span>
       </div>
-      <p className="mt-3 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+      <p className="mt-3 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
         Top matching chunks
       </p>
       <ul className="mt-2 space-y-2">
@@ -78,7 +78,7 @@ function AssistantVisual() {
   return (
     <div className="flex h-full flex-col justify-between gap-4 rounded-xl border border-indigo-400/15 bg-navy-950/80 p-4">
       <div>
-        <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Persona</p>
+        <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Persona</p>
         <div className="mt-2 flex flex-wrap gap-1.5">
           {['Friendly', 'Concise', 'Formal'].map((tone, index) => (
             <span
@@ -96,7 +96,7 @@ function AssistantVisual() {
       </div>
       {/* Only shown where the tile is two rows tall (lg), to fill that extra height. */}
       <div className="hidden lg:block">
-        <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+        <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
           Sample reply
         </p>
         <p className="mt-2 rounded-xl rounded-bl-sm border border-indigo-400/20 bg-navy-800/90 px-3 py-2 text-xs leading-relaxed text-slate-200">
@@ -104,7 +104,7 @@ function AssistantVisual() {
         </p>
       </div>
       <div>
-        <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+        <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
           Guardrails
         </p>
         <ul className="mt-2 space-y-2">
@@ -136,7 +136,7 @@ function IntegrationsVisual() {
           <Bot className="h-3.5 w-3.5" />
         </span>
         <span className="h-px flex-1 bg-gradient-to-r from-electric-400/60 to-indigo-400/20" />
-        <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+        <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
           Scoped access
         </span>
       </div>
@@ -212,7 +212,7 @@ function FeatureTile({ feature }: { feature: FeatureItem }) {
 
   return (
     <article
-      className={`group relative flex overflow-hidden rounded-2xl border border-indigo-400/20 bg-navy-800/60 p-6 transition duration-300 hover:-translate-y-0.5 hover:border-electric-400/50 hover:shadow-glow motion-reduce:transition-none motion-reduce:hover:translate-y-0 ${span}`}
+      className={`group relative flex min-w-0 overflow-hidden rounded-2xl border border-indigo-400/20 bg-navy-800/60 p-6 transition duration-300 hover:-translate-y-0.5 hover:border-electric-400/50 hover:shadow-glow motion-reduce:transition-none motion-reduce:hover:translate-y-0 ${span}`}
     >
       {/* Hover glow layer */}
       <div
@@ -220,8 +220,8 @@ function FeatureTile({ feature }: { feature: FeatureItem }) {
         className="pointer-events-none absolute inset-0 bg-gradient-to-br from-electric-400/10 via-transparent to-indigo-500/10 opacity-0 transition-opacity duration-300 group-hover:opacity-100"
       />
 
-      <div className={`relative flex w-full flex-col gap-6 ${inner}`}>
-        <div className={`flex flex-1 flex-col ${text}`}>
+      <div className={`relative flex w-full min-w-0 flex-col gap-6 ${inner}`}>
+        <div className={`flex min-w-0 flex-1 flex-col ${text}`}>
           <div className="flex items-start justify-between gap-3">
             <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-indigo-400/25 bg-navy-900 text-electric-400 transition-colors group-hover:bg-indigo-600 group-hover:text-white">
               <Icon className="h-5 w-5" />
@@ -252,7 +252,7 @@ function FeatureTile({ feature }: { feature: FeatureItem }) {
         </div>
 
         {Visual && (
-          <div aria-hidden="true" className={visualBox}>
+          <div aria-hidden="true" className={`min-w-0 ${visualBox}`}>
             <Visual />
           </div>
         )}
@@ -261,7 +261,14 @@ function FeatureTile({ feature }: { feature: FeatureItem }) {
   )
 }
 
+const STATUS_ORDER: CapabilityStatus[] = ['Core Capability', 'In Development', 'Planned']
+
 export function Features() {
+  const statusCounts = STATUS_ORDER.map((status) => ({
+    status,
+    count: ORDERED_FEATURES.filter((feature) => feature.status === status).length,
+  }))
+
   return (
     <section id="features" className="relative bg-navy-900 py-20 sm:py-24">
       <div data-reveal className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
@@ -276,9 +283,24 @@ export function Features() {
             Core foundations are designed around multi-tenant isolation and grounded retrieval, with
             agentic automation and integrations rolling out in structured phases.
           </p>
+
+          <ul
+            aria-label="Capability roadmap summary"
+            className="mt-6 flex flex-wrap items-center justify-center gap-2"
+          >
+            {statusCounts.map(({ status, count }) => (
+              <li
+                key={status}
+                className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold ${STATUS_STYLE[status]}`}
+              >
+                <span>{count}</span>
+                <span>{status}</span>
+              </li>
+            ))}
+          </ul>
         </div>
 
-        <div className="mt-14 grid grid-flow-dense gap-5 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="mt-12 grid grid-flow-dense gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {ORDERED_FEATURES.map((feature) => (
             <FeatureTile key={feature.id} feature={feature} />
           ))}

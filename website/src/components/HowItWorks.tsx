@@ -24,17 +24,17 @@ export function HowItWorks() {
           </p>
         </div>
 
-        <ol className="mx-auto mt-14 grid max-w-2xl gap-10 lg:max-w-none lg:grid-cols-4 lg:gap-8">
+        <ol className="mx-auto mt-14 grid max-w-2xl gap-6 lg:max-w-none lg:grid-cols-4 lg:gap-6">
           {WORKFLOW_STEPS.map((item, index) => {
             const Icon = STEP_ICONS[index] ?? Zap
             const isLast = index === WORKFLOW_STEPS.length - 1
             return (
-              <li key={item.step} className="relative pl-16 lg:pl-0">
+              <li key={item.step} className="relative flex flex-col pl-16 lg:pl-0">
                 {/* Connector to the next step: down (mobile) or across the gap (lg). */}
                 {!isLast && (
                   <span
                     aria-hidden="true"
-                    className="absolute -bottom-10 left-6 top-12 w-px bg-gradient-to-b from-electric-400/60 to-indigo-400/20 lg:-right-8 lg:bottom-auto lg:left-12 lg:top-6 lg:h-px lg:w-auto lg:bg-gradient-to-r"
+                    className="absolute -bottom-6 left-6 top-12 w-px bg-gradient-to-b from-electric-400/60 to-indigo-400/20 lg:-right-6 lg:bottom-auto lg:left-12 lg:top-6 lg:h-px lg:w-auto lg:bg-gradient-to-r"
                   />
                 )}
 
@@ -42,13 +42,15 @@ export function HowItWorks() {
                   <Icon className="h-5 w-5" />
                 </span>
 
-                <div className="lg:mt-6 lg:pr-2">
+                <div className="flex flex-1 flex-col rounded-2xl border border-indigo-400/15 bg-navy-900/75 p-5 transition-colors hover:border-electric-400/35 lg:mt-5">
                   <p className="font-display text-xs font-bold uppercase tracking-widest text-indigo-300">
                     Step {item.step}
                   </p>
                   <h3 className="mt-1.5 text-lg font-bold text-white">{item.title}</h3>
-                  <p className="mt-2 text-sm leading-relaxed text-slate-300">{item.description}</p>
-                  <span className="mt-4 inline-flex items-center gap-1.5 rounded-full border border-sky-400/25 bg-sky-500/10 px-2.5 py-1 text-xs font-semibold text-sky-300">
+                  <p className="mt-2 flex-1 text-sm leading-relaxed text-slate-300">
+                    {item.description}
+                  </p>
+                  <span className="mt-4 inline-flex w-fit items-center gap-1.5 rounded-full border border-sky-400/25 bg-sky-500/10 px-2.5 py-1 text-xs font-semibold text-sky-300">
                     <Check className="h-3.5 w-3.5" />
                     {item.detail}
                   </span>

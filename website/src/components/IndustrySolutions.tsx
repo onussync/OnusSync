@@ -98,7 +98,7 @@ export function IndustrySolutions() {
                 aria-controls={PANEL_ID}
                 tabIndex={isSelected ? 0 : -1}
                 onClick={() => setSelectedId(solution.id)}
-                className={`inline-flex items-center gap-2 rounded-full border px-4 py-2.5 text-sm font-semibold transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-electric-400 ${
+                className={`inline-flex items-center gap-2 rounded-full border px-3.5 py-2 text-xs font-semibold transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-electric-400 sm:px-4 sm:py-2.5 sm:text-sm ${
                   isSelected
                     ? 'border-white bg-white text-navy-900 shadow-sm'
                     : 'border-indigo-400/25 bg-navy-800/80 text-slate-300 hover:border-electric-400/50 hover:text-white'
@@ -123,7 +123,7 @@ export function IndustrySolutions() {
         >
           {/* key re-mounts the content so the fade plays on every tab change */}
           <div key={active.id} className="grid items-center gap-8 animate-fade-up lg:grid-cols-12">
-            <div className="lg:col-span-6">
+            <div className="min-w-0 lg:col-span-6">
               <div className="inline-flex items-center gap-2.5">
                 <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-600 text-white">
                   <ActiveIcon className="h-5 w-5" />
@@ -144,9 +144,9 @@ export function IndustrySolutions() {
             </div>
 
             {/* Sample conversation for this industry */}
-            <figure className="overflow-hidden rounded-xl border border-indigo-400/20 bg-navy-950/90 lg:col-span-6">
+            <figure className="min-w-0 overflow-hidden rounded-xl border border-indigo-400/25 bg-navy-950/90 shadow-lg shadow-navy-950/60 lg:col-span-6">
               <div className="flex items-center justify-between gap-3 border-b border-indigo-400/15 px-4 py-3">
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2.5">
                   <span className="flex h-7 w-7 items-center justify-center rounded-full bg-gradient-to-br from-electric-400 to-indigo-600 text-white">
                     <Bot className="h-3.5 w-3.5" />
                   </span>
@@ -154,13 +154,13 @@ export function IndustrySolutions() {
                     {BRANDING.name} Assistant
                   </span>
                 </div>
-                <span className="whitespace-nowrap rounded-full border border-sky-400/30 bg-sky-500/10 px-2 py-0.5 text-[10px] font-medium text-sky-300">
-                  Sample chat
+                <span className="whitespace-nowrap rounded-full border border-sky-400/30 bg-sky-500/10 px-2.5 py-0.5 text-[10px] font-medium text-sky-300">
+                  Illustrative example
                 </span>
               </div>
 
-              <div className="space-y-3 p-4">
-                <p className="ml-auto max-w-[85%] rounded-2xl rounded-br-md bg-indigo-600 px-3.5 py-2.5 text-sm text-white">
+              <div className="space-y-3.5 p-4 sm:p-5">
+                <p className="ml-auto max-w-[85%] rounded-2xl rounded-br-md bg-indigo-600 px-3.5 py-2.5 text-sm text-white shadow-sm">
                   <span className="sr-only">Customer: </span>
                   {active.examplePrompt}
                 </p>
@@ -177,7 +177,7 @@ export function IndustrySolutions() {
                 </div>
               </div>
 
-              <figcaption className="border-t border-indigo-400/15 px-4 py-2.5 text-[11px] text-slate-400">
+              <figcaption className="border-t border-indigo-400/15 bg-navy-900/50 px-4 py-2.5 text-[11px] text-slate-400">
                 Answered from tenant-specific knowledge, with escalation rules applied.
               </figcaption>
             </figure>

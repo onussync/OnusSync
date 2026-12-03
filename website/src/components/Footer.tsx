@@ -1,5 +1,5 @@
-import { Mail, X } from 'lucide-react'
-import { useState } from 'react'
+import { ArrowUp, Mail, X } from 'lucide-react'
+import { useEffect, useState } from 'react'
 import { BRANDING } from '../config/branding'
 import { NAV_ITEMS } from '../data/landing'
 import { Logo } from './Logo'
@@ -9,9 +9,18 @@ type LegalModalType = 'privacy' | 'terms' | null
 export function Footer() {
   const [legalModal, setLegalModal] = useState<LegalModalType>(null)
 
+  useEffect(() => {
+    if (!legalModal) return
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setLegalModal(null)
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [legalModal])
+
   return (
-    <footer className="bg-navy-950 text-slate-300">
-      <div className="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:px-8">
+    <footer className="border-t border-indigo-400/15 bg-navy-950 text-slate-300">
+      <div className="mx-auto max-w-7xl px-4 pb-20 pt-14 sm:px-6 sm:pb-14 lg:px-8">
         <div className="grid gap-10 md:grid-cols-12">
           {/* Brand */}
           <div className="md:col-span-5">
@@ -63,32 +72,39 @@ export function Footer() {
                 <Mail className="h-4 w-4 text-indigo-400" />
                 <span>{BRANDING.contactEmail}</span>
               </a>
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-slate-400">
                 Questions about early access, architecture, or partnerships? Reach out by email.
               </p>
             </div>
           </div>
         </div>
 
-        <div className="mt-12 flex flex-col items-start justify-between gap-4 border-t border-slate-800 pt-8 text-xs text-slate-500 sm:flex-row sm:items-center">
+        <div className="mt-12 flex flex-col items-start justify-between gap-4 border-t border-slate-800 pt-8 text-xs text-slate-400 sm:flex-row sm:items-center">
           <p>
             &copy; {new Date().getFullYear()} {BRANDING.name}. All rights reserved.
           </p>
-          <div className="flex items-center gap-6">
+          <div className="flex flex-wrap items-center gap-6">
             <button
               type="button"
               onClick={() => setLegalModal('privacy')}
-              className="transition-colors hover:text-slate-300"
+              className="transition-colors hover:text-white"
             >
               Privacy Policy
             </button>
             <button
               type="button"
               onClick={() => setLegalModal('terms')}
-              className="transition-colors hover:text-slate-300"
+              className="transition-colors hover:text-white"
             >
               Terms of Service
             </button>
+            <a
+              href="#home"
+              className="inline-flex items-center gap-1 transition-colors hover:text-electric-400"
+            >
+              <span>Back to top</span>
+              <ArrowUp className="h-3.5 w-3.5" aria-hidden="true" />
+            </a>
           </div>
         </div>
       </div>
@@ -99,9 +115,13 @@ export function Footer() {
           role="dialog"
           aria-modal="true"
           aria-labelledby="legal-modal-title"
+          onClick={() => setLegalModal(null)}
           className="fixed inset-0 z-50 flex items-center justify-center bg-navy-950/80 p-4 backdrop-blur-xs"
         >
-          <div className="w-full max-w-lg rounded-2xl border border-slate-700 bg-navy-900 p-6 text-slate-200 shadow-2xl">
+          <div
+            onClick={(event) => event.stopPropagation()}
+            className="w-full max-w-lg animate-fade-up rounded-2xl border border-slate-700 bg-navy-900 p-6 text-slate-200 shadow-2xl"
+          >
             <div className="flex items-center justify-between border-b border-slate-800 pb-3">
               <h4 id="legal-modal-title" className="text-lg font-bold text-white">
                 {legalModal === 'privacy' ? 'Privacy Policy' : 'Terms of Service'}
@@ -169,4 +189,3 @@ export function Footer() {
     </footer>
   )
 }
-
