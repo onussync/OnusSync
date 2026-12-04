@@ -129,8 +129,12 @@ async function seedStaffAccount(input: StaffSeedInput): Promise<void> {
         throw new SeedError('Target SEED_BUSINESS_ID does not exist.');
       }
     } else if (input.businessName) {
+      // Development provisioning only (production is refused above). Since migration 0049 a business
+      // created without this column requires a subscription and is refused service until it has a
+      // trial or plan. A seeded development tenant is intentionally unmetered, like the legacy
+      // tenants, so it keeps working without any billing setup.
       const businessResult = await client.query<{ id: string }>(
-        'INSERT INTO businesses (name) VALUES ($1) RETURNING id',
+        'INSERT INTO businesses (name, subscription_required) VALUES ($1, false) RETURNING id',
         [input.businessName],
       );
       resolvedBusinessId = businessResult.rows[0]?.id ?? null;

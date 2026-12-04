@@ -70,6 +70,50 @@ async function ensureBusiness(call, log) {
   return created.business.id;
 }
 
+/**
+ * Explains whether the demo tenant can be served. The seed only uses the staff API, so it cannot
+ * assign a trial or plan itself (that is a platform-admin action); it reports the state instead of
+ * leaving a silently blocked demo. A tenant created after the free-trial migration needs a trial or
+ * plan; one created before it is unmetered. Both look like "no subscription" to the staff API.
+ */
+export function describeDemoEntitlement(usage) {
+  const subscription = usage?.subscription ?? null;
+  if (subscription === null) {
+    return {
+      level: 'warning',
+      message:
+        'no subscription is attached. If this backend has the free-trial migration, a business created by this seed is refused AI service until it has a trial or plan. ' +
+        'Enable the automatic trial with an active plan (Super Admin, Free Trials) before seeding, or assign a trial or plan to this business there. Businesses created before the migration are unmetered and unaffected.',
+    };
+  }
+  if (!subscription.serviceable) {
+    return {
+      level: 'warning',
+      message: `the ${subscription.status} subscription is not serviceable, so the demo is refused AI service. Extend the trial or assign a plan in Super Admin.`,
+    };
+  }
+  if (subscription.status === 'trialing') {
+    return {
+      level: 'info',
+      message: `on a free trial until ${subscription.periodEnd}. The demo stops being served then; assign a plan in Super Admin for a long-lived demo.`,
+    };
+  }
+  return { level: 'ok', message: `${subscription.status} subscription, serviceable` };
+}
+
+async function reportEntitlement(call, businessId, log) {
+  try {
+    const { usage } = await call('GET', `/businesses/${businessId}/analytics/usage`);
+    const entitlement = describeDemoEntitlement(usage);
+    log('subscription', `${entitlement.level === 'warning' ? 'WARNING: ' : ''}${entitlement.message}`);
+    return entitlement;
+  } catch {
+    // Informational only: never fail the seed because usage reporting is unavailable.
+    log('subscription', 'could not be checked (usage endpoint unavailable)');
+    return { level: 'unknown', message: 'not checked' };
+  }
+}
+
 const ASSISTANT_FIELDS = Object.keys(ASSISTANT);
 const sameConfig = (version) =>
   ASSISTANT_FIELDS.every((field) => JSON.stringify(version?.[field] ?? null) === JSON.stringify(ASSISTANT[field]));
@@ -191,17 +235,21 @@ export async function seedTuneOnusDemo(env = process.env, log = (label, outcome)
   const options = readOptions(env);
   const call = await createStaffClient(options.apiUrl, options.email, options.password);
   const businessId = await ensureBusiness(call, log);
+  const entitlement = await reportEntitlement(call, businessId, log);
   const assistantId = await ensureAssistant(call, businessId, log);
   const uploads = await ensureDocuments(call, businessId, log);
   await ensureSlots(call, businessId, log);
   const installation = await ensureInstallation(call, businessId, assistantId, options.origins, log);
-  return { businessId, installationId: installation.id, allowedOrigins: installation.allowedOrigins, uploads, apiUrl: options.apiUrl };
+  return { businessId, installationId: installation.id, allowedOrigins: installation.allowedOrigins, uploads, apiUrl: options.apiUrl, entitlement };
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
   try {
     const result = await seedTuneOnusDemo();
     console.log('\nTuneOnus demo is seeded.');
+    if (result.entitlement.level === 'warning') {
+      console.log(`\nATTENTION: ${result.entitlement.message}`);
+    }
     if (result.uploads > 0) {
       console.log('Index the new documents: cd ../ai-backend && .venv/bin/python -m app.modules.ingestion.run_once');
     }

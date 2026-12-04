@@ -8,6 +8,7 @@ import { once } from 'node:events';
 import test from 'node:test';
 
 import { resolveTestDatabaseUrl } from './helpers/test-database.mjs';
+import { useLegacyTenantDefaults } from './helpers/legacy-tenant-defaults.mjs';
 
 const databaseUrl = resolveTestDatabaseUrl().url;
 
@@ -35,6 +36,7 @@ test('live TuneOnus demo seed: idempotent tenant, knowledge, slots, and origin-b
   const { postgresPool, closeDatabasePool } = await import('../dist/integrations/database/postgres.js');
   t.after(() => closeDatabasePool());
   await (await import('../dist/integrations/database/migrations.js')).runMigrations();
+  await useLegacyTenantDefaults();
   const { hashPassword } = await import('../dist/utils/password.js');
   const { app } = await import('../dist/app.js');
   const server = app.listen(0, '127.0.0.1');

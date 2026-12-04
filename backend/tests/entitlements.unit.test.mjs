@@ -70,3 +70,28 @@ test('widget limit: null is unlimited; the count may not reach the limit', () =>
   assert.equal(exceedsWidgetLimit(2, 2), true);
   assert.equal(exceedsWidgetLimit(0, 0), true);
 });
+
+test('a business that requires a subscription is refused without one (fail-closed)', () => {
+  const required = { businessStatus: 'active', subscriptionRequired: true, subscription: null };
+  const decision = evaluateTenantService(required, NOW);
+  assert.equal(decision.allowed, false);
+  assert.equal(decision.error.code, 'SUBSCRIPTION_INACTIVE');
+  assert.equal(decision.error.statusCode, 403);
+});
+
+test('a legacy business without a subscription stays unmetered, but suspension still wins', () => {
+  const legacy = { businessStatus: 'active', subscriptionRequired: false, subscription: null };
+  assert.deepEqual(evaluateTenantService(legacy, NOW), { allowed: true, subscription: null });
+  const suspended = evaluateTenantService({ ...legacy, subscriptionRequired: true, businessStatus: 'suspended' }, NOW);
+  assert.equal(suspended.error.code, 'TENANT_SUSPENDED');
+});
+
+test('a required business with a trial is served until the trial ends, then refused', () => {
+  const trial = (endsInHours) => ({
+    businessStatus: 'active',
+    subscriptionRequired: true,
+    subscription: subscription({ status: 'trialing', trialEndsAt: hoursFromNow(endsInHours), currentPeriodEnd: hoursFromNow(endsInHours) }),
+  });
+  assert.equal(evaluateTenantService(trial(24), NOW).allowed, true);
+  assert.equal(evaluateTenantService(trial(-1), NOW).allowed, false);
+});

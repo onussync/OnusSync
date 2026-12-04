@@ -1,11 +1,14 @@
 import { z } from 'zod';
 import { HttpError } from '../../utils/http-error.js';
+import { isValidTrialDuration } from './trials.domain.js';
 import {
   getEditablePlatformSetting,
   isPlatformSettingCategory,
   type PlatformSettingCategory,
   type SettingValue,
 } from './settings.service.js';
+
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const reasonSchema = z.string().trim().min(1).max(500).refine((value) => /\S/.test(value), 'A change reason is required.');
 
@@ -58,7 +61,14 @@ function validateValue(category: PlatformSettingCategory, key: string, value: un
     if (key === 'mobileUiDefaultHeaderTitle' && (trimmed.length < 1 || trimmed.length > 80)) {
       throw new HttpError(400, 'INVALID_SETTING_VALUE', 'Mobile UI default header title must be 1–80 characters.');
     }
+    if (key === 'autoTrialPlanId' && trimmed !== '' && !UUID_PATTERN.test(trimmed)) {
+      throw new HttpError(400, 'INVALID_SETTING_VALUE', 'Automatic trial plan must be a plan id or empty.');
+    }
     return trimmed;
+  }
+
+  if (key === 'autoTrialDurationDays' && !isValidTrialDuration(value)) {
+    throw new HttpError(400, 'INVALID_SETTING_VALUE', 'Automatic trial duration must be a whole number of days from 1 to 90.');
   }
 
   return value as SettingValue;

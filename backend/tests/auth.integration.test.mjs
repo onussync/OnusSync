@@ -122,6 +122,8 @@ test('live authentication, sessions, CSRF, RBAC, and tenant isolation', {
   assert.ok(!seedAlice.output().includes(scopedUrl.href));
 
   const alphaBusinessId = (await postgresPool.query("SELECT id FROM businesses WHERE name = 'Alpha Dental'")).rows[0].id;
+  // Development seed businesses stay unmetered (not blocked by the fail-closed default of migration 0049).
+  assert.equal((await postgresPool.query('SELECT subscription_required FROM businesses WHERE id = $1', [alphaBusinessId])).rows[0].subscription_required, false);
   const betaBusinessId = (await postgresPool.query("INSERT INTO businesses (name) VALUES ('Beta Studio') RETURNING id")).rows[0].id;
   await postgresPool.query("INSERT INTO business_locations (business_id, name) VALUES ($1, 'Beta North')", [betaBusinessId]);
 

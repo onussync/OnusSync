@@ -7,6 +7,7 @@ export type PlatformSection =
   | 'apps'
   | 'ai-usage'
   | 'billing'
+  | 'trials'
   | 'infrastructure'
   | 'platform-settings'
   | 'users'
@@ -21,6 +22,7 @@ export const SECTION_TITLES: Record<PlatformSection, string> = {
   apps: 'Mobile & Web Apps',
   'ai-usage': 'AI Usage & Costs',
   billing: 'Billing & Subscriptions',
+  trials: 'Free Trials',
   infrastructure: 'Infrastructure',
   'platform-settings': 'Platform Settings',
   users: 'Users & Access',
@@ -36,6 +38,7 @@ export const SECTION_PATHS: Record<PlatformSection, string> = {
   apps: '/apps',
   'ai-usage': '/ai-usage',
   billing: '/billing',
+  trials: '/trials',
   infrastructure: '/infrastructure',
   'platform-settings': '/platform-settings',
   users: '/users',
@@ -52,6 +55,7 @@ const PATH_TO_SECTION: Record<string, PlatformSection> = {
   '/apps': 'apps',
   '/ai-usage': 'ai-usage',
   '/billing': 'billing',
+  '/trials': 'trials',
   '/infrastructure': 'infrastructure',
   '/platform-settings': 'platform-settings',
   '/users': 'users',

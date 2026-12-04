@@ -940,3 +940,63 @@ export interface PlatformInfrastructureHistoryResponse {
 }
 
 
+
+// --- Free trials (Phase 2 APIs under /platform/billing) ---
+
+export type TrialStatus = 'active' | 'expired' | 'converted' | 'ended' | 'no_subscription';
+export type TrialSource = 'auto' | 'admin' | 'legacy';
+export type TrialSettingsWarning =
+  | 'NO_PLAN_CONFIGURED'
+  | 'PLAN_NOT_FOUND'
+  | 'PLAN_INACTIVE'
+  | 'INVALID_DURATION';
+
+export interface TrialSettings {
+  autoTrialEnabled: boolean;
+  durationDays: number;
+  presets: number[];
+  minDays: number;
+  maxDays: number;
+  planId: string | null;
+  plan: { id: string; name: string; currency: string; isActive: boolean } | null;
+  manualAssignmentEnabled: boolean;
+  warning: TrialSettingsWarning | null;
+}
+
+export interface TrialRecord {
+  claimId: string;
+  businessId: string;
+  businessName: string;
+  subscriptionId: string | null;
+  planId: string | null;
+  planName: string | null;
+  source: TrialSource;
+  status: TrialStatus;
+  durationDays: number;
+  startedAt: string;
+  endsAt: string;
+  remainingDays: number;
+  totalDays: number;
+}
+
+export interface TrialEventRecord {
+  id: string;
+  eventType: 'assigned' | 'extended';
+  actorType: 'system' | 'platform_admin';
+  platformAdminId: string | null;
+  daysDelta: number;
+  previousEndsAt: string | null;
+  newEndsAt: string;
+  reason: string | null;
+  createdAt: string;
+}
+
+export interface PlatformTrialsResponse {
+  trials: TrialRecord[];
+  pagination: PaginationMeta;
+}
+
+export interface PlatformTrialHistoryResponse {
+  trial: TrialRecord;
+  events: TrialEventRecord[];
+}

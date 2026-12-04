@@ -34,7 +34,7 @@ function getInitials(name: string): string {
 
 const NAV_GROUPS: Array<{ label: string; sections: PlatformSection[] }> = [
   { label: 'Overview', sections: ['overview'] },
-  { label: 'Tenants & Access', sections: ['tenants', 'users', 'billing'] },
+  { label: 'Tenants & Access', sections: ['tenants', 'users', 'billing', 'trials'] },
   { label: 'AI & Channels', sections: ['assistants', 'knowledge-bases', 'widgets', 'apps', 'ai-usage'] },
   { label: 'System & Governance', sections: ['infrastructure', 'platform-settings', 'audit-logs'] },
 ];
@@ -84,6 +84,13 @@ function SectionIcon({ section }: { section: PlatformSection }) {
         <svg {...common}>
           <rect x="2" y="5" width="20" height="14" rx="2" />
           <path d="M2 10h20" />
+        </svg>
+      );
+    case 'trials':
+      return (
+        <svg {...common}>
+          <circle cx="12" cy="13" r="8" />
+          <path d="M12 9v4l2.5 2.5M9 2h6" />
         </svg>
       );
     case 'assistants':

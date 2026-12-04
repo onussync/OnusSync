@@ -23,7 +23,12 @@ export interface SubscriptionEntitlement {
 
 export interface TenantEntitlement {
   businessStatus: string;
-  /** Null when the tenant has never had a subscription (legacy/unmanaged: not metered). */
+  /**
+   * True for businesses created after migration 0049: they must hold a serviceable subscription (a
+   * trial or a plan). False for tenants that predate it, which keep their legacy behaviour.
+   */
+  subscriptionRequired: boolean;
+  /** Null when the tenant has never had a subscription. Metered only if `subscriptionRequired` is false. */
   subscription: SubscriptionEntitlement | null;
 }
 
@@ -86,13 +91,19 @@ export function isSubscriptionServiceable(subscription: SubscriptionEntitlement,
   return now < serviceEnd;
 }
 
-/** Tenant suspension wins over any subscription state; no subscription means unmetered. */
+/**
+ * Tenant suspension wins over any subscription state. A business that requires a subscription and
+ * has none is refused (fail-closed); only legacy tenants without one remain unmetered.
+ */
 export function evaluateTenantService(entitlement: TenantEntitlement, now: Date): ServiceDecision {
   if (entitlement.businessStatus !== 'active') {
     return { allowed: false, error: tenantSuspendedError() };
   }
 
   if (entitlement.subscription === null) {
+    if (entitlement.subscriptionRequired) {
+      return { allowed: false, error: subscriptionInactiveError() };
+    }
     return { allowed: true, subscription: null };
   }
 

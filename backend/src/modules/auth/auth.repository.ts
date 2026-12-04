@@ -1,5 +1,6 @@
 import type { PoolClient } from 'pg';
 import { postgresPool } from '../../integrations/database/postgres.js';
+import { autoAssignTrial } from '../platform-admin/trials.service.js';
 import type { AuthContext, AuthenticatedUser, BusinessRole } from '../../types/express.js';
 import { HttpError } from '../../utils/http-error.js';
 
@@ -310,6 +311,9 @@ export async function registerCustomerAccount(params: {
     if (!memberRow) {
       throw new Error('Failed to create business owner membership.');
     }
+
+    // Automatic free trial in the same transaction: a rollback removes it with the business.
+    await autoAssignTrial(client, { businessId: bizRow.id, ownerUserId: userRow.id });
 
     const sessionRes = await client.query<{ expires_at: Date }>(
       `INSERT INTO staff_sessions (user_id, token_hash, csrf_token_hash, expires_at)

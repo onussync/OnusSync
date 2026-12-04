@@ -10,6 +10,7 @@ import http from 'node:http';
 import test from 'node:test';
 
 import { resolveTestDatabaseUrl, withSearchPath } from './helpers/test-database.mjs';
+import { useLegacyTenantDefaults } from './helpers/legacy-tenant-defaults.mjs';
 
 const databaseUrl = resolveTestDatabaseUrl().url;
 
@@ -72,6 +73,7 @@ test('live Web SDK API (/api/v1/web/*)', { skip: !databaseUrl && 'TEST_DATABASE_
   t.after(() => closeDatabasePool());
   const { runMigrations } = await import('../dist/integrations/database/migrations.js');
   await runMigrations();
+  await useLegacyTenantDefaults();
   const { app } = await import('../dist/app.js');
 
   const server = app.listen(0, '127.0.0.1');

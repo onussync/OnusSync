@@ -1,5 +1,6 @@
 import type { PoolClient } from 'pg';
 import { postgresPool } from '../../integrations/database/postgres.js';
+import { autoAssignTrial } from '../platform-admin/trials.service.js';
 import type { BusinessRole } from '../../types/express.js';
 import { HttpError } from '../../utils/http-error.js';
 import type { AccountInvitation, InvitationDeliveryStatus, InvitationStatus } from './account-onboarding.types.js';
@@ -121,6 +122,8 @@ export async function createBusinessWithOwnerInvitation(params: {
     );
     const membership = memberResult.rows[0];
     if (!membership) throw new Error('Failed to create owner membership.');
+    // The trial starts at business creation, in this transaction (a rollback removes it).
+    await autoAssignTrial(client, { businessId: business.id, ownerUserId: user.id });
     const invitation = await insertInvitation(client, {
       businessId: business.id, userId: user.id, membershipId: membership.id,
       email: params.ownerEmail, role: 'owner', invitationType: 'business_owner',

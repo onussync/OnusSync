@@ -13,6 +13,7 @@ import type {
   SubscriptionStatus,
   TenantSubscriptionRecord,
 } from './billing.types.js';
+import { extendTrial } from './trials.repository.js';
 
 interface PlanRow {
   id: string;
@@ -105,7 +106,7 @@ function mapSubscriptionRow(row: SubscriptionRow): TenantSubscriptionRecord {
   };
 }
 
-async function insertBillingAuditLog(
+export async function insertBillingAuditLog(
   client: PoolClient,
   params: {
     platformAdminId: string;
@@ -911,6 +912,36 @@ export async function extendSubscriptionWithAudit(params: {
     const existing = subRes.rows[0];
     if (!existing) {
       throw new HttpError(404, 'SUBSCRIPTION_NOT_FOUND', 'Subscription not found.');
+    }
+
+    // A free trial is extended through the trial rules (1-90 days per extension, 180 days in total,
+    // recorded in the trial history) so this generic route cannot bypass them.
+    if (existing.status === 'trialing' && existing.trial_ends_at) {
+      const extension = await extendTrial(client, {
+        subscriptionId: existing.id,
+        extendDays: params.extendDays,
+        platformAdminId: params.platformAdminId,
+        reason: params.reason,
+      });
+      const trialAuditLogId = await insertBillingAuditLog(client, {
+        platformAdminId: params.platformAdminId,
+        actorUserId: params.actorUserId,
+        action: 'billing.trial_extended',
+        targetType: 'tenant_subscription',
+        targetId: existing.id,
+        reason: params.reason,
+        metadata: {
+          businessId: existing.business_id,
+          extendDays: params.extendDays,
+          previousEndsAt: extension.previousEndsAt.toISOString(),
+          newEndsAt: extension.newEndsAt.toISOString(),
+          totalDays: extension.totalDays,
+        },
+        requestId: params.requestId,
+      });
+      await client.query('COMMIT');
+      const trialSubscription = await findTenantSubscriptionById(existing.id);
+      return { subscription: trialSubscription!, auditLogId: trialAuditLogId };
     }
 
     if (existing.status === 'cancelled' || existing.status === 'expired') {

@@ -7,6 +7,7 @@ import { once } from 'node:events';
 import test from 'node:test';
 
 import { resolveTestDatabaseUrl, withSearchPath } from './helpers/test-database.mjs';
+import { useLegacyTenantDefaults } from './helpers/legacy-tenant-defaults.mjs';
 
 const databaseUrl = resolveTestDatabaseUrl().url;
 const sha256 = (value) => createHash('sha256').update(value).digest('hex');
@@ -39,6 +40,7 @@ test('live mobile push', { skip: !databaseUrl && 'TEST_DATABASE_URL is not confi
   t.after(() => closeDatabasePool());
   const { runMigrations } = await import('../dist/integrations/database/migrations.js');
   await runMigrations();
+  await useLegacyTenantDefaults();
   const { hashPassword } = await import('../dist/utils/password.js');
   const { app } = await import('../dist/app.js');
   const { runPushDeliveryBatch } = await import('../dist/modules/mobile-push/mobile-push.worker.js');

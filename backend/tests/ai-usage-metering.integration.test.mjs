@@ -8,6 +8,7 @@ import { createServer } from 'node:http';
 import test from 'node:test';
 
 import { resolveTestDatabaseUrl } from './helpers/test-database.mjs';
+import { useLegacyTenantDefaults } from './helpers/legacy-tenant-defaults.mjs';
 
 const databaseUrl = resolveTestDatabaseUrl().url;
 const SITE = 'https://shop.example';
@@ -75,6 +76,7 @@ test('AI usage metering, shared allowance, refunds, idempotency and reporting', 
   t.after(() => closeDatabasePool());
   const { runMigrations } = await import('../dist/integrations/database/migrations.js');
   await runMigrations();
+  await useLegacyTenantDefaults();
   const { reserveAiRequest, recordAiTokenUsage, releaseAiRequest } = await import('../dist/modules/entitlements/entitlements.repository.js');
   const { hashPassword } = await import('../dist/utils/password.js');
   const { app } = await import('../dist/app.js');

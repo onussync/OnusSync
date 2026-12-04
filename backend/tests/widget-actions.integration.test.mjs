@@ -9,6 +9,7 @@ import { createServer } from 'node:http';
 import test from 'node:test';
 
 import { resolveTestDatabaseUrl } from './helpers/test-database.mjs';
+import { useLegacyTenantDefaults } from './helpers/legacy-tenant-defaults.mjs';
 
 const databaseUrl = resolveTestDatabaseUrl().url;
 
@@ -110,6 +111,7 @@ test('live visitor actions: consent, approval, handoff, handoff messages, idempo
   t.after(() => closeDatabasePool());
   const { runMigrations } = await import('../dist/integrations/database/migrations.js');
   await runMigrations();
+  await useLegacyTenantDefaults();
   const { hashPassword } = await import('../dist/utils/password.js');
   const { app } = await import('../dist/app.js');
   const server = app.listen(0, '127.0.0.1');

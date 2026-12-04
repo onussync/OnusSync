@@ -6,6 +6,7 @@ import { test } from 'node:test';
 import { Pool } from 'pg';
 
 import { resolveTestDatabaseUrl } from './helpers/test-database.mjs';
+import { useLegacyTenantDefaults } from './helpers/legacy-tenant-defaults.mjs';
 
 const databaseUrl = resolveTestDatabaseUrl().url;
 
@@ -134,6 +135,7 @@ test('live conversation & message persistence, ordering, pagination, idempotency
   const { app } = await import('../dist/app.js');
 
   await runMigrations();
+  await useLegacyTenantDefaults();
 
   let server = app.listen(0, '127.0.0.1');
   await once(server, 'listening');

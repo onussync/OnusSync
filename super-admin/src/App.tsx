@@ -18,6 +18,7 @@ import { PlatformSettingsView } from './features/settings/PlatformSettingsView.t
 import { KnowledgeBasesView } from './features/knowledge-bases/KnowledgeBasesView.tsx';
 import { OverviewView } from './features/overview/OverviewView.tsx';
 import { TenantsView } from './features/tenants/TenantsView.tsx';
+import { TrialsView } from './features/trials/TrialsView.tsx';
 import { UsersView } from './features/users/UsersView.tsx';
 import { WidgetsView } from './features/widgets/WidgetsView.tsx';
 import { useTheme } from './hooks/useTheme.ts';
@@ -210,6 +211,7 @@ export function App() {
       {activeSection === 'billing' && (
         <BillingView onViewAuditLogs={handleOpenTenantAuditLogs} />
       )}
+      {activeSection === 'trials' && <TrialsView />}
       {activeSection === 'infrastructure' && <InfrastructureView />}
       {activeSection === 'platform-settings' && <PlatformSettingsView />}
       {activeSection === 'users' && (

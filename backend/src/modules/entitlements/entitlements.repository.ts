@@ -15,6 +15,7 @@ type Queryable = Pick<PoolClient, 'query'>;
 
 interface EntitlementRow {
   business_status: string;
+  subscription_required: boolean;
   subscription_id: string | null;
   subscription_status: string | null;
   current_period_start: Date | null;
@@ -33,7 +34,7 @@ interface EntitlementRow {
  */
 export async function loadTenantEntitlement(db: Queryable, businessId: string): Promise<TenantEntitlement> {
   const result = await db.query<EntitlementRow>(
-    `SELECT b.status AS business_status,
+    `SELECT b.status AS business_status, b.subscription_required,
             sub.id AS subscription_id, sub.status AS subscription_status,
             sub.current_period_start, sub.current_period_end,
             sub.trial_ends_at, sub.grace_period_ends_at,
@@ -62,6 +63,7 @@ export async function loadTenantEntitlement(db: Queryable, businessId: string): 
 
   return {
     businessStatus: row.business_status,
+    subscriptionRequired: row.subscription_required,
     subscription:
       row.subscription_id === null
         ? null

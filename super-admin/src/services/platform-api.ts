@@ -62,6 +62,11 @@ import type {
   SubscriptionStatus,
   TenantStatus,
   TenantSubscriptionRecord,
+  PlatformTrialHistoryResponse,
+  PlatformTrialsResponse,
+  TrialRecord,
+  TrialSettings,
+  TrialStatus,
 } from '../types/platform.ts';
 import { apiRequest } from './api-client.ts';
 
@@ -1078,3 +1083,71 @@ export function fetchPlatformWebApps(options?: { signal?: AbortSignal }) {
 }
 
 
+
+// --- Free trials ---
+
+export function fetchPlatformTrialSettings(options?: { signal?: AbortSignal }) {
+  return apiRequest<{ settings: TrialSettings }>('/platform/billing/trial-settings', {
+    signal: options?.signal,
+  });
+}
+
+export function updatePlatformTrialSettings(input: {
+  autoTrialEnabled?: boolean;
+  autoTrialDurationDays?: number;
+  autoTrialPlanId?: string | null;
+  reason: string;
+}) {
+  return apiRequest<{ settings: TrialSettings }>('/platform/billing/trial-settings', {
+    method: 'PATCH',
+    body: input,
+  });
+}
+
+export function fetchPlatformTrials(
+  params: { status?: TrialStatus | ''; search?: string; limit?: number; offset?: number },
+  options?: { signal?: AbortSignal },
+) {
+  const query = new URLSearchParams();
+  if (params.status) query.set('status', params.status);
+  if (params.search && params.search.trim()) query.set('search', params.search.trim());
+  if (params.limit !== undefined) query.set('limit', String(params.limit));
+  if (params.offset !== undefined) query.set('offset', String(params.offset));
+  const qs = query.toString();
+  return apiRequest<PlatformTrialsResponse>(`/platform/billing/trials${qs ? `?${qs}` : ''}`, {
+    signal: options?.signal,
+  });
+}
+
+export function assignPlatformTrial(input: {
+  businessId: string;
+  planId: string;
+  durationDays: number;
+  billingInterval: BillingInterval;
+  reason: string;
+}) {
+  return apiRequest<{ trial: TrialRecord; auditLogId: string }>('/platform/billing/trials', {
+    method: 'POST',
+    body: input,
+  });
+}
+
+export function extendPlatformTrial(
+  subscriptionId: string,
+  input: { extendDays: number; reason: string },
+) {
+  return apiRequest<{ trial: TrialRecord; auditLogId: string }>(
+    `/platform/billing/subscriptions/${encodeURIComponent(subscriptionId)}/trial/extend`,
+    { method: 'POST', body: input },
+  );
+}
+
+export function fetchPlatformTrialHistory(
+  subscriptionId: string,
+  options?: { signal?: AbortSignal },
+) {
+  return apiRequest<PlatformTrialHistoryResponse>(
+    `/platform/billing/subscriptions/${encodeURIComponent(subscriptionId)}/trial-history`,
+    { signal: options?.signal },
+  );
+}

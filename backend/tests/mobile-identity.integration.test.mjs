@@ -11,6 +11,7 @@ import test from 'node:test';
 
 import { makeBusinessKey, signAssertion } from './helpers/mobile-identity-assertions.mjs';
 import { resolveTestDatabaseUrl, withSearchPath } from './helpers/test-database.mjs';
+import { useLegacyTenantDefaults } from './helpers/legacy-tenant-defaults.mjs';
 
 const databaseUrl = resolveTestDatabaseUrl().url;
 
@@ -44,6 +45,7 @@ test('live mobile customer identity', { skip: !databaseUrl && 'TEST_DATABASE_URL
   t.after(() => closeDatabasePool());
   const { runMigrations } = await import('../dist/integrations/database/migrations.js');
   await runMigrations();
+  await useLegacyTenantDefaults();
   const { hashPassword } = await import('../dist/utils/password.js');
   const { app } = await import('../dist/app.js');
   const server = app.listen(0, '127.0.0.1');

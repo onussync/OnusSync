@@ -23,10 +23,13 @@ Update bodies contain `settings` and a required `reason`. Reset bodies require `
 | General | Support website URL | Empty | Returned as `null` until configured |
 | General | Maintenance mode | Off | Blocks `/api/v1/businesses/*` with `503`; platform administration, authentication, health, and public widget routes stay available |
 | General | Maintenance announcement | “The platform is temporarily undergoing maintenance.” | Returned in the maintenance error response |
-| Registration | New business registration | Enabled | Disabling rejects `POST /api/v1/businesses`; existing sign-in, membership access, and tenant operations stay available |
+| Registration | New business registration | Enabled | Disabling rejects both customer creation paths with `403 BUSINESS_REGISTRATION_DISABLED`: public self-registration (`POST /api/v1/auth/register`) and additional businesses (`POST /api/v1/businesses`). Platform-admin account creation (`POST /api/v1/platform/accounts`) is not affected. Existing sign-in, membership access, and tenant operations stay available |
 | Widget | Global widget availability | Enabled | Disabling returns `503` from public widget endpoints, including active visitor sessions. Sessions remain valid until normal expiry if availability is restored before expiry |
 | Billing | Subscription creation | Enabled | Disabling rejects new subscription creation. Existing subscriptions and billing records are unchanged |
-| Billing | Trial availability | Enabled | Disabling rejects creation requests that specify trial days. Existing trial subscriptions are unchanged |
+| Billing | Trial availability | Enabled | Disabling stops platform admins from manually assigning a trial (including trial days on a new subscription). It does not affect automatic trials, extensions, or existing trials |
+| Billing | Automatic free trial | Enabled | Each business created afterwards receives a free trial in the same transaction, only when an active plan is selected and the duration is valid. Existing businesses and trials are never changed. Without an active plan the new business is created but refused AI service until a trial or plan is assigned (see the [trial runbook](TRIAL_ROLLOUT_RUNBOOK.md)) |
+| Billing | Automatic trial duration (days) | 14 | Whole days from 1 to 90 for trials created from now on |
+| Billing | Automatic trial plan | None | An active subscription plan. Managed on the Super Admin Free Trials page, which warns when none is usable |
 
 Settings are cached per backend process for up to five seconds. A successful update or reset immediately invalidates the cache on the process handling that request; other backend replicas may retain the old value for at most five seconds. Public branding uses a five-second HTTP cache lifetime.
 

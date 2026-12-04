@@ -6,6 +6,7 @@ import { test } from 'node:test';
 import { Pool } from 'pg';
 
 import { resolveTestDatabaseUrl } from './helpers/test-database.mjs';
+import { useLegacyTenantDefaults } from './helpers/legacy-tenant-defaults.mjs';
 
 const databaseUrl = resolveTestDatabaseUrl().url;
 
@@ -91,6 +92,7 @@ test('live tool proposal execution: consented lead, pending booking, consent gua
 
   closeDatabasePool = closePool;
   await runMigrations();
+  await useLegacyTenantDefaults();
 
   const passwordHash = await hashPassword('StrongPass123!');
   const userId = (

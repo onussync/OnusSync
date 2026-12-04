@@ -53,10 +53,21 @@ Selected target (Step `13.04`): **Render** (Dockerized `backend` + `ai-backend` 
 2. Before deploying a schema change, run `cd backend && npm run db:verify` against staging/local to confirm zero checksum drift and clean isolated-schema execution.
 3. Render runs `preDeployCommand: npm run db:migrate` before routing traffic to the new `onussync-backend` container.
 4. For the `website/` live demo tenant, run `npm run demo:seed` once against the target backend, then `python -m app.modules.ingestion.run_once` against `ai-backend` to index the seed documents into Qdrant.
+5. Migration `0049_create_tenant_trials.sql` changes the default for every business created afterwards (see *Free trials and the active-plan prerequisite* below). Follow [Free Trial Rollout and Recovery Runbook](TRIAL_ROLLOUT_RUNBOOK.md) instead of deploying it as an ordinary migration.
 
 ### Platform Settings (Phase 14.12)
 
 Migration `0036_create_platform_settings.sql` adds persistent platform settings and immutable setting history. This implementation does not apply the migration or alter production configuration. Validate the full migration chain with `cd backend && npm run db:verify` before applying it through the deployment process. Platform settings add no environment variables; current security and AI provider controls remain environment-managed. See [Platform Settings](PLATFORM_SETTINGS.md) for supported runtime behavior, API routes, and restart requirements.
+
+### Free trials and the active-plan prerequisite
+
+Migration `0049` adds `businesses.subscription_required` and flips its column default to `true`. Businesses that already exist keep `false` and stay unmetered; **every business created afterwards must have a serviceable subscription or it is refused AI service (`SUBSCRIPTION_INACTIVE`, fail-closed).** Automatic trials supply that subscription only when all of the following hold:
+
+1. At least one **active** subscription plan exists (Super Admin, Billing).
+2. Super Admin, Free Trials: automatic trials are **enabled**, a **valid duration (1-90 days)** is saved, and that **active plan is selected**.
+3. The backend that serves registration includes the trial code (migration and code ship together; the Render pre-deploy command migrates first).
+
+If any item is missing, registration still succeeds but the new business is blocked until an administrator assigns a trial or plan. The Free Trials page shows a warning in that state. Before deploying the migration, pause customer business creation (Platform Settings, Registration, *New business registration*; this gates `POST /auth/register` and `POST /businesses`, not platform-admin account creation), configure the plan and trial settings, then resume. The development seed `db:seed:staff` creates unmetered businesses (it refuses production), and `demo:seed` reports the demo tenant's trial state and prints a warning when it cannot be served.
 
 ## 5. Backups, Restore Drill, and Rollback
 
@@ -69,6 +80,7 @@ Migration `0036_create_platform_settings.sql` adds persistent platform settings 
 - **Application Rollback:**
   - **Render:** Trigger **Rollback to previous deploy** in the Render Dashboard. Because migrations are forward-only and backward-compatible within a release window, the previous container continues serving against the migrated schema.
   - **Vercel:** Use **Instant Rollback** in the Vercel Dashboard to restore the previous immutable frontend deployment.
+  - **Migration `0049`:** the previous backend container is compatible with the migrated schema (it ignores the new column and tables). Schema recovery options and the approval gate are in the [trial runbook](TRIAL_ROLLOUT_RUNBOOK.md#recovery).
 
 ## 6. Protected Delivery and Budget Measurements
 

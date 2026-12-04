@@ -21,6 +21,15 @@ import {
   updateBillingPlanHandler,
 } from './billing.controller.js';
 
+import {
+  assignTrialHandler,
+  extendTrialHandler,
+  getTrialHistoryHandler,
+  getTrialSettingsHandler,
+  listTrialsHandler,
+  updateTrialSettingsHandler,
+} from './trials.controller.js';
+
 export const platformBillingRouter = Router();
 
 platformBillingRouter.get('/overview', billingOverviewHandler);
@@ -47,3 +56,9 @@ platformBillingRouter.get('/payments/:paymentId', getBillingPaymentDetailHandler
 platformBillingRouter.get('/invoices', listBillingInvoicesHandler);
 platformBillingRouter.get('/invoices/:invoiceId', getBillingInvoiceDetailHandler);
 
+platformBillingRouter.get('/trial-settings', getTrialSettingsHandler);
+platformBillingRouter.patch('/trial-settings', updateTrialSettingsHandler);
+platformBillingRouter.get('/trials', listTrialsHandler);
+platformBillingRouter.post('/trials', assignTrialHandler);
+platformBillingRouter.post('/subscriptions/:subscriptionId/trial/extend', extendTrialHandler);
+platformBillingRouter.get('/subscriptions/:subscriptionId/trial-history', getTrialHistoryHandler);

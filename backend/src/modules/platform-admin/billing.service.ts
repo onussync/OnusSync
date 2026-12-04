@@ -23,6 +23,7 @@ import type {
   BillingPaymentStatus,
   SubscriptionStatus,
 } from './billing.types.js';
+import { assignPlatformTrial } from './trials.service.js';
 
 export async function getPlatformBillingOverview() {
   return queryBillingOverview();
@@ -123,6 +124,21 @@ export async function createPlatformBillingSubscription(params: {
   actorUserId: string;
   requestId: string | null;
 }) {
+  // A subscription that starts with trial days is a free trial: it goes through the trial rules
+  // (one claim per business, history, audit) instead of being inserted directly.
+  if (params.trialDays > 0) {
+    const { subscription, auditLogId } = await assignPlatformTrial({
+      businessId: params.businessId,
+      planId: params.planId,
+      durationDays: params.trialDays,
+      billingInterval: params.billingInterval,
+      reason: params.reason,
+      platformAdminId: params.platformAdminId,
+      actorUserId: params.actorUserId,
+      requestId: params.requestId,
+    });
+    return { subscription, auditLogId };
+  }
   return createTenantSubscriptionWithAudit(params);
 }
 
